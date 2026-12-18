@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<controller schema="1" id="teleos.switch-pro" name="Nintendo Switch Pro Controller" version="1.0" driver="switch-pro" layout="switch">
+  <device vendorID="0x057e" productID="0x2009" product="Pro Controller" transport="Bluetooth" usage="gamepad"/>
+  <match vendor="Pro Controller"/>
+  <match category="Switch Pro Controller"/>
+</controller>

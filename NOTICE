@@ -1,0 +1,29 @@
+TeleOS media and attribution
+Copyright (c) 2026 someone-in-texas
+
+The MIT license in LICENSE covers source code, documentation text, scripts,
+examples and tests. This includes the source of Comet Run and the example
+controller profiles. The following terms apply separately to supplied media,
+including artwork embedded in XML, recorded sound, music, narration,
+screenshots, video, game sprites and the TeleOS logo.
+
+To the extent the project holds these rights, you may use, adapt and
+redistribute those media as part of TeleOS, Comet Run, their documentation,
+demonstrations and forks. Keep this notice with redistributions. This
+permission does not offer the media as a standalone asset library or grant a
+license to represent your project as an official release or endorsement.
+Third-party marks belong to their owners. This notice does not restrict
+rights you already have or extend to games or profiles obtained separately.
+
+The controller mark and Dock icon were drawn in Core Graphics. Night Window
+and the menu cues were synthesized for TeleOS. Blender rendered the ships,
+obstacles, effects and pickups. Generated illustrations include the Home sky
+and course paintings. See docs/ART.md for details and production tools.
+
+Comet Run music and sampled sound effects were created with ElevenLabs
+through voice-agent. Any TeleOS overview video uses generated narration
+and a separate instrumental score. Do not extract the music for a library
+or assume these assets are available under the software license.
+
+https://elevenlabs.io/music-terms
+https://elevenlabs.io/terms-of-use

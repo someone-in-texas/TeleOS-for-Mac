@@ -1,0 +1,496 @@
+import CartridgeKit
+import SwiftUI
+
+struct PanelScreen: View {
+    @ObservedObject var console: Console
+    @ObservedObject var hub: ControllerHub
+    @ObservedObject var paired: PairedControllers
+    let l: Layout
+    var body: some View {
+        let shape = RoundedRectangle(cornerRadius: l.s * 32, style: .continuous)
+        let rows = console.choices
+        ZStack {
+            Color.night.opacity(0.67).onTapGesture { console.dismissPanel() }
+            VStack(alignment: .leading, spacing: l.s * 17) {
+                HStack(spacing: 14 * l.s) {
+                    Text(title)
+                        .font(l.font(34, .bold)).lineLimit(1).minimumScaleFactor(0.6)
+                    Spacer()
+                    Button {
+                        console.dismissPanel()
+                    } label: {
+                        Image(systemName: "xmark").font(.system(size: 17 * l.s, weight: .bold))
+                            .frame(width: 37 * l.s, height: 37 * l.s).background(.white.opacity(0.12), in: Circle())
+                    }.buttonStyle(.plain).accessibilityLabel("Close")
+                }
+                header
+                ScrollViewReader { scroll in
+                    ScrollView {
+                        VStack(spacing: l.s * rowGap) {
+                            ForEach(Array(rows.enumerated()), id: \.offset) { index, item in
+                                choice(item, index: index, count: rows.count).id(index)
+                            }
+                        }
+                        .padding(.vertical, l.s * 2)
+                    }
+                    .scrollBounceBehavior(.basedOnSize)
+                    .scrollIndicators(.automatic)
+                    .frame(maxHeight: rowsHeight(rows))
+                    .onChange(of: console.row) { _, row in scroll.scrollTo(row) }
+                    .onChange(of: title) { _, _ in scroll.scrollTo(console.row) }
+                    .onAppear { scroll.scrollTo(console.row) }
+                }
+            }
+            .padding((controllerPanel ? 28 : 32) * l.s)
+            .frame(width: 710 * l.s)
+            .background {
+                shape.fill(
+                    LinearGradient(
+                        colors: [
+                            Color(red: 0.12, green: 0.18, blue: 0.39),
+                            Color(red: 0.046, green: 0.064, blue: 0.18),
+                        ],
+                        startPoint: .topLeading, endPoint: .bottomTrailing))
+            }
+            .overlay(shape.strokeBorder(.white.opacity(0.22), lineWidth: 1.4 * l.s))
+            .shadow(color: .black.opacity(0.45), radius: 48 * l.s, y: 16 * l.s)
+            .frame(maxHeight: 0.90 * l.h)
+        }
+    }
+
+    private var controllerPanel: Bool {
+        if case .controllers = console.panel { return true }
+        return false
+    }
+    private var rowGap: CGFloat { controllerPanel ? 4 : 7 }
+
+    private func rowsHeight(_ rows: [Choice]) -> CGFloat {
+        let height = rows.reduce(CGFloat.zero) { $0 + rowHeight($1) + rowGap }
+        return min((height + 2) * l.s, l.h * (controllerPanel ? 0.70 : 0.67))
+    }
+
+    private func rowHeight(_ item: Choice) -> CGFloat {
+        if controllerPanel { return item.detail == nil ? 42 : 53 }
+        return item.detail == nil ? 58 : 72
+    }
+
+    private var title: String {
+        switch console.panel {
+        case .library: return "All Games"
+        case .libraryGame(let id): return console.libraryGame(id)?.title ?? "Game"
+        case .gameStats: return "Play Stats"
+        case .stats: return "Play Stats"
+        case .gallery: return "Gallery"
+        case .controllers: return "Controllers"
+        case .controllerTypes: return "Controller Types"
+        case .profile(let id): return hub.catalog.profiles.first { $0.id == id }?.name ?? "Controller"
+        case .controllerProblem: return "Controller Profiles"
+        case .order: return "Change Order"
+        case .power: return "Power off TeleOS?"
+        case .paired: return "Paired Controllers"
+        case .player(let i): return "Player \(i+1)"
+        case .testPad(let i): return "Player \(i+1)  ·  Test Controls"
+        case .updates: return "Updates"
+        case .updateItem(let id): return console.software.packages.first { $0.id == id }?.title ?? "Updates"
+        case .settings: return "Settings"
+        case .teleOSLog: return "TeleOS Developer Log"
+        case .help: return "Controls & AirPlay"
+        case .details: return console.selected?.title ?? "Game Details"
+        case .closeGame: return "Close the suspended game?"
+        case .problem(let title, _): return title
+        case nil: return ""
+        }
+    }
+
+    @ViewBuilder private var header: some View {
+        switch console.panel {
+        case .power:
+            note(
+                "TeleOS will put supported controllers to sleep, disconnect other compatible gamepads and quit. Your Mac will stay on."
+            )
+            if let game = console.session?.game {
+                note("This closes \(game.title). Unsaved progress may be lost.")
+            }
+            note("Use the mouse or keyboard to confirm.")
+        case .library:
+            HStack {
+                Text("\(console.games.count) \(console.games.count == 1 ? "game" : "games")  ·  ← → Sort").font(
+                    l.font(18)
+                ).foregroundStyle(Color.mist)
+                Spacer()
+                OrderControl(
+                    l: l, label: console.libraryOrder.rawValue, previous: { console.sortLibrary(-1) },
+                    next: { console.sortLibrary(1) })
+            }
+            if let issue = console.issues.first { note(issue) }
+        case .libraryGame(let id):
+            if let game = console.libraryGame(id) { gameHeading(game) }
+        case .gameStats(let id, _):
+            if let game = console.libraryGame(id) {
+                Text(game.title).font(l.font(24, .semibold)).lineLimit(1).minimumScaleFactor(0.65)
+                GameStatsCard(
+                    game: game, image: console.images[id], record: console.stats.records[id] ?? .init(),
+                    lastPlayed: console.lastPlayed[id], l: l)
+            }
+        case .details:
+            if let game = console.selected { details(game) }
+        case .controllers:
+            note(
+                hub.notice.isEmpty
+                    ? "Press a button to wake a paired controller. Select a player for lights and connection options."
+                    : hub.notice)
+        case .controllerTypes:
+            note(
+                hub.catalog.issues.first
+                    ?? "Choose a profile for details. Refresh after editing a mapping in MyControllers.")
+        case .profile(let id):
+            if let profile = hub.catalog.profiles.first(where: { $0.id == id }) {
+                note("\(profile.id)  ·  v\(profile.version)")
+                note(profile.switchLayout ? "Switch button layout" : "Standard button layout")
+                if let device = profile.device {
+                    note(
+                        "\(device.product)  ·  \(device.transport)  ·  "
+                            + String(format: "%04X:%04X", device.vendorID, device.productID))
+                }
+                if let report = profile.report {
+                    note("Read-only HID  ·  Report \(report.id)  ·  \(report.byteCount) bytes")
+                    note(report.hasCapture ? "Capture button mapped" : "Use ⇧⌘S for screenshots.")
+                } else if profile.driver.model != nil {
+                    note("Verified Switch driver with player lights, battery, sleep and screenshot controls.")
+                } else {
+                    note("Uses the macOS Game Controller framework.")
+                }
+            }
+        case .controllerProblem(let error): note(error)
+        case .paired: note(paired.message)
+        case .order(let source):
+            if let source {
+                note(
+                    "Choose a new number for Player \(source + 1). If another controller has that number, the two will swap."
+                )
+            } else if !hub.players.contains(where: { $0 != nil }) {
+                note("Press a button to wake a paired controller.")
+            } else {
+                note(
+                    (console.orderFeedback ?? "Select a controller to move it.")
+                        + " Press X on any controller to make it Player 1.")
+            }
+        case .testPad(let i):
+            PadTester(hub: hub, index: i, l: l, done: console.dismissPanel)
+        case .player(let i):
+            if let pad = hub.players[i] {
+                HStack(spacing: 14 * l.s) {
+                    Image(systemName: "gamecontroller.fill").font(l.font(36)).foregroundStyle(Color.padColors[i])
+                    VStack(alignment: .leading, spacing: 3 * l.s) {
+                        Text(pad.name).font(l.font(19, .semibold)).lineLimit(2).minimumScaleFactor(0.8)
+                        let layout = pad.switchLayout ? "Switch layout" : "Standard layout"
+                        HStack(spacing: 12 * l.s) {
+                            Text(layout).font(l.font(16, .medium)).foregroundStyle(Color.mist)
+                            if pad.canRumble { rumbleIndicator }
+                        }
+                    }
+                    if let battery = pad.battery {
+                        Spacer(minLength: 0)
+                        batteryLabel(battery)
+                    }
+                }
+            } else {
+                note("Controller disconnected. Press a button to wake it and restore this player’s connection.")
+            }
+        case .updates:
+            note(console.updateSummary)
+        case .updateItem(let id):
+            if let item = console.software.packages.first(where: { $0.id == id }) {
+                VStack(alignment: .leading, spacing: 6 * l.s) {
+                    Text(item.source.url).font(l.font(19, .semibold)).foregroundStyle(Color.ice)
+                        .lineLimit(3).minimumScaleFactor(0.82).textSelection(.enabled)
+                    note(console.packageSummary(item))
+                }
+            }
+        case .teleOSLog:
+            VStack(alignment: .leading, spacing: 5 * l.s) {
+                release(
+                    Resources.versionLabel,
+                    "Add games and controllers from GitHub and review updates in Settings.")
+                release(
+                    "Version 1.4.0  ·  Build 10",
+                    "Player 1 leads Home. Screenshots chime. Comet Run gains night races.")
+                release(
+                    "Version 1.3.0  ·  Build 9",
+                    "Capture screenshots, try filters, sort games and add controller profiles.")
+                release("Version 1.2.1  ·  Build 8", "Player lights stay in order. Press A to open All Games.")
+                release(
+                    "Version 1.2.0  ·  Build 7", "Switch Pro lights, sleep, game rumble and low battery alerts.")
+                release(
+                    "Version 1.1.1  ·  Build 6", "Unplayed games glow gold at the left of Home until you play them."
+                )
+                release(
+                    "Version 1.1.0  ·  Build 5", "A blue dot marks updated games. Comet Run adds a solo campaign.")
+                release(
+                    "Version 1.0.3  ·  Build 4",
+                    "Read release notes in Settings. Home now dims unavailable game logs.")
+                release(
+                    "Version 1.0.2  ·  Build 3", "Power puts supported controllers to sleep before TeleOS quits.")
+                release("Version 1.0.1  ·  Build 2", "Change player order from Home while a game is suspended.")
+                release(
+                    "Version 1.0.0  ·  Build 1", "Play local games, resume from Home and track play time by day.")
+            }
+        case .help:
+            VStack(alignment: .leading, spacing: 15 * l.s) {
+                note(
+                    "Use the arrows or left stick to move. Return or A selects. Escape or B goes back. I or X shows details. Press G or move down twice for All Games."
+                )
+                note(
+                    "In a game, press Home or ⌘ Return to suspend. Press Home again to resume. On a pad without Home, press Menu and View together. Escape stays available to the game."
+                )
+                note(
+                    "Press Capture or ⇧⌘S in a game or on any TeleOS menu. Choose Gallery or press V on Home to view screenshots and save filtered copies."
+                )
+                note(
+                    "In Control Center on your Mac, choose Screen Mirroring and select your TV. Switch display modes with the mouse or ⌃ ⌘ F. Use the mouse or keyboard in windowed mode to import games or controller profiles."
+                )
+            }
+        case .closeGame(let target, _):
+            let name = console.session?.game.title ?? "the current game"
+            let action = target.map { " to play \($0.title)" } ?? ""
+            note("Close \(name)\(action)? Unsaved progress may be lost.")
+        case .problem(_, let why): note(why)
+        default: EmptyView()
+        }
+    }
+
+    private func release(_ version: String, _ change: String) -> some View {
+        VStack(alignment: .leading, spacing: 2 * l.s) {
+            Text(version).font(l.font(18, .semibold)).foregroundStyle(Color.ice)
+            Text(change).font(l.font(17)).foregroundStyle(Color.mist).lineLimit(2).minimumScaleFactor(0.9)
+        }
+        .accessibilityElement(children: .combine)
+    }
+
+    private func gameHeading(_ game: Cartridge) -> some View {
+        HStack(spacing: 20 * l.s) {
+            if let image = console.images[game.id] {
+                Image(nsImage: image).resizable().scaledToFill().frame(width: 110 * l.s, height: 110 * l.s)
+                    .clipShape(RoundedRectangle(cornerRadius: 15 * l.s, style: .continuous))
+            }
+            VStack(alignment: .leading, spacing: 6 * l.s) {
+                if console.unread.contains(game.id) {
+                    HStack(spacing: 9 * l.s) {
+                        UpdateDot(size: 12 * l.s)
+                        Text("Unread update").font(l.font(17, .semibold))
+                    }
+                }
+                Text(
+                    [game.genre, game.playerLabel, game.developer].compactMap { $0 }.joined(separator: "  ·  ")
+                )
+                .font(l.font(21, .semibold)).lineLimit(1).minimumScaleFactor(0.7)
+                Text(
+                    [game.version.map { "v" + $0 }, game.updated.map { "Updated " + $0 }].compactMap { $0 }
+                        .joined(separator: "  ·  ")
+                )
+                .font(l.font(17)).foregroundStyle(Color.mist).lineLimit(1)
+                if let last = console.lastPlayed[game.id] ?? console.stats.records[game.id]?.last {
+                    Text(
+                        "Last played \(last.formatted(date: .abbreviated, time: console.lastPlayed[game.id] == nil ? .omitted : .shortened))"
+                    )
+                    .font(l.font(17)).foregroundStyle(Color.ice)
+                } else {
+                    Text("New  ·  Never played").font(l.font(17)).foregroundStyle(Color.amber)
+                }
+            }
+        }
+    }
+
+    private func details(_ game: Cartridge) -> some View {
+        VStack(alignment: .leading, spacing: l.s * 13) {
+            gameHeading(game)
+            if let summary = game.summary { note(summary) }
+            if let controls = game.controls { note(controls) }
+        }
+    }
+
+    private func note(_ message: String) -> some View {
+        Text(message).font(l.font(18, .medium)).foregroundStyle(Color.mist)
+            .lineSpacing(2 * l.s).lineLimit(5).minimumScaleFactor(0.87).fixedSize(horizontal: false, vertical: true)
+    }
+
+    private var rumbleIndicator: some View {
+        HStack(spacing: 4 * l.s) {
+            Image(systemName: "waveform")
+            Text("Rumble")
+        }
+        .font(l.font(15, .semibold)).foregroundStyle(Color.ice)
+        .fixedSize().accessibilityElement(children: .ignore)
+        .accessibilityLabel("Supports vibration")
+    }
+
+    private func batteryLabel(_ battery: PadBattery) -> some View {
+        let fill: Int
+        let level: String
+        switch battery.level {
+        case .percent(let percent):
+            fill = min(100, ((percent + 12) / 25) * 25)
+            level = "\(percent)%"
+        case .bars(let bars):
+            fill = bars * 25
+            level = "\(bars)/4"
+        case nil:
+            fill = 0
+            level = ""
+        }
+        let charging = battery.state == .charging
+        let status = charging ? "Charging" : battery.needsCharge ? "Critical" : battery.state == .full ? "Full" : ""
+        let text = [level, status].filter { !$0.isEmpty }.joined(separator: " · ")
+        return HStack(spacing: l.s * 6) {
+            Image(systemName: battery.level == nil ? "bolt.fill" : "battery.\(fill)percent")
+            Text(text).lineLimit(1).minimumScaleFactor(0.78)
+        }
+        .font(l.font(16, .semibold))
+        .foregroundStyle(charging ? Color.mint : battery.needsCharge ? Color.orange : Color.mist)
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel("Battery \(text)")
+    }
+
+    private func choice(_ item: Choice, index: Int, count: Int) -> some View {
+        let active = item.available(toPad: console.usingPad) && min(console.row, max(0, count - 1)) == index
+        let shape = RoundedRectangle(cornerRadius: l.s * 15, style: .continuous)
+        return HStack(spacing: 14 * l.s) {
+            Button(action: item.action) {
+                HStack(spacing: 15 * l.s) {
+                    if case .library = console.panel, let image = console.images[item.id] {
+                        Image(nsImage: image).resizable().scaledToFill().frame(width: 42 * l.s, height: 42 * l.s)
+                            .clipShape(RoundedRectangle(cornerRadius: 7 * l.s))
+                    } else {
+                        Image(systemName: item.icon).font(.system(size: 22 * l.s, weight: .medium))
+                            .frame(width: 32 * l.s)
+                            .foregroundStyle(item.danger ? Color.pink : active ? Color.ice : Color.mist)
+                    }
+                    VStack(alignment: .leading, spacing: 3 * l.s) {
+                        HStack(spacing: l.s * 14) {
+                            Text(item.title).font(l.font(21, .semibold)).lineLimit(1).minimumScaleFactor(0.72)
+                            if case .library = console.panel, console.unread.contains(item.id) {
+                                UpdateDot(size: 12 * l.s).accessibilityLabel("Updated")
+                            }
+                            if let index = item.lights {
+                                PlayerIndicators(index: index, scale: l.s)
+                            }
+                            if let battery = item.controller?.battery { batteryLabel(battery) }
+                        }
+                        if let detail = item.detail {
+                            HStack(spacing: 12 * l.s) {
+                                Text(detail).font(l.font(16, .medium)).foregroundStyle(Color.mist)
+                                    .lineLimit(1).minimumScaleFactor(0.78)
+                                if item.controller?.canRumble == true { rumbleIndicator }
+                            }
+                        }
+                    }
+                    Spacer(minLength: 0)
+                    if item.adjust == nil {
+                        if (item.desktopOnly || !item.enabled) && item.value == nil {
+                            Image(systemName: "macwindow").font(l.font(19))
+                        } else if let value = item.value {
+                            Text(value).font(l.font(17, .semibold)).lineLimit(1).minimumScaleFactor(0.69)
+                                .foregroundStyle(active ? Color.ice : Color.mist)
+                        } else {
+                            Image(systemName: "chevron.right").font(l.font(15, .bold)).opacity(0.6)
+                        }
+                    }
+                }.contentShape(Rectangle())
+            }.buttonStyle(.plain)
+            if let adjust = item.adjust {
+                Button {
+                    adjust(-1)
+                } label: {
+                    Image(systemName: "minus.circle.fill").font(l.font(25))
+                }.accessibilityLabel("Quieter").buttonStyle(.plain)
+                Text(item.value ?? "").font(l.font(18, .semibold)).frame(minWidth: 60 * l.s)
+                Button {
+                    adjust(1)
+                } label: {
+                    Image(systemName: "plus.circle.fill").font(l.font(25))
+                }.accessibilityLabel("Louder").buttonStyle(.plain)
+            }
+        }
+        .padding(.horizontal, 18 * l.s)
+        .frame(height: rowHeight(item) * l.s)
+        .background(shape.fill(active ? Color.ice.opacity(0.14) : .white.opacity(0.065)))
+        .overlay(shape.strokeBorder(active ? Color.ice : .clear, lineWidth: 2.4 * l.s).allowsHitTesting(false))
+        .disabled(!item.enabled)
+        .saturation(item.enabled ? 1 : 0)
+        .opacity(item.available(toPad: console.usingPad) ? 1 : 0.60)
+        .help(
+            item.desktopOnly
+                ? "Mouse or keyboard in windowed mode"
+                : item.enabled ? item.title : item.value ?? "Available in windowed mode"
+        )
+        .onHover { over in
+            if over && item.enabled && console.pointerNavigation && console.row != index { console.row = index }
+        }
+    }
+}
+
+struct ReaderScreen: View {
+    @ObservedObject var log: LogReader
+    let l: Layout
+    let resume: Bool
+
+    var body: some View {
+        VStack(spacing: 0) {
+            HStack(spacing: 24 * l.s) {
+                Button {
+                    log.dismiss?()
+                } label: {
+                    Label("Home", systemImage: "house.fill")
+                }
+                if log.canGoBack {
+                    Button {
+                        log.view.goBack()
+                    } label: {
+                        Image(systemName: "chevron.backward")
+                    }.accessibilityLabel("Back")
+                }
+                Spacer()
+                Text(log.game.title + "  ·  Developer Log").lineLimit(1).minimumScaleFactor(0.7)
+                Spacer()
+                if log.loading { ProgressView().controlSize(.small) }
+                Button {
+                    log.reload()
+                } label: {
+                    Image(systemName: "arrow.clockwise")
+                }
+                .help("Reload from disk").accessibilityLabel("Reload from disk")
+                Button {
+                    log.play?(nil)
+                } label: {
+                    Label(resume ? "Resume" : "Play", systemImage: "play.fill")
+                }
+                .foregroundStyle(Color.ice)
+            }
+            .font(l.font(20, .semibold)).buttonStyle(.plain)
+            .padding(.horizontal, l.margin)
+            .frame(height: max(68 * l.s, 55))
+            .padding(.top, 16)
+            if let error = log.error {
+                Spacer()
+                Text(error).font(l.font(22)).padding()
+                Button("Try Again") { log.reload() }.font(l.font(20))
+                Spacer()
+            } else {
+                ReaderView(log: log)
+            }
+        }
+        .frame(width: l.w, height: l.h).background(Color.night)
+    }
+}
+
+private struct ReaderView: NSViewRepresentable {
+    let log: LogReader
+    func makeNSView(context: Context) -> NSView {
+        DispatchQueue.main.async {
+            log.resize(to: log.view.bounds.size)
+            log.view.window?.makeFirstResponder(log.view)
+        }
+        return log.view
+    }
+    func updateNSView(_ nsView: NSView, context: Context) {}
+}

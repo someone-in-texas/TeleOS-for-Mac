@@ -1,0 +1,60 @@
+# Artwork and sound
+
+The app ships its assets. Building and playing it require no image or audio services.
+
+## Native art and music
+
+[The controller mark](../Resources/Mark.png) and [Dock icon](../Resources/TeleOS.icns) are original Core Graphics drawings. Re-render with `swift scripts/icon.swift` from the project root. The scene uses a static painting. [Starlight](../Sources/TeleOS/Home/Starlight.swift) adds twinkling points, light traveling on both ring arcs and faint pools of light on the rim, aurora and clouds. Their positions follow the trailing edge and aspect-fill crop of the painting. Core Animation runs these layers only on the open Home screen, with motion enabled in both TeleOS and macOS. Home typography, selection rings and controls scale independently at the display’s backing resolution.
+
+[Night Window](../Resources/Audio/NightWindow.m4a) is an original 131.2-second stereo loop. Slowly detuned chords sit under sparse, panned bell notes. Delay tails wrap back to the first measure. The six menu sounds use the same synthesis. The 180 ms shutter adds two soft ticks and a rising glass interval after the PNG is saved. To regenerate the packaged audio with NumPy and Apple’s afconvert, run `uv run --no-project --with numpy --python 3.12 scripts/score.py`.
+
+## Comet Run studio
+
+[The Blender scene generator](../scripts/comet-models.py) builds the fleet from hulls, canopies, beveled wings, engines and lacquered trim. Cycles traces the lighting on 25 yaw and roll poses per paint finish, seven Hangar views, three spinning meteor shapes with cool and molten surfaces, the crystals, rings and four power cells. The script projects the engine mounts using the same matrices as the hull. Those coordinates keep live exhaust attached during a turn.
+
+The smoke sheet comes from 20 small Cycles volumes with turbulent density and colored scattering. A denoised black plate supplies the light, and FFmpeg converts it to straight alpha before WebP compression. The [flight renderer](../Cartridges/CometRun/site/flight-view.js) combines the baked artwork with live headlight beams, colored ground reflections, impact plumes and changing thrust. The [track projection](../Cartridges/CometRun/site/skyway.js) keeps the contact plane fixed through changes in slope, banking and field of view. All gameplay runs on Canvas 2D.
+
+To rebuild the shipped sheets, use Blender 5.3, FFmpeg and libwebp’s `cwebp` on your path. Run `blender -b --factory-startup --python-exit-code 2 -P scripts/comet-models.py`. Append `-- --proof` for small previews or `-- --only magma` to rebuild just the night meteors. `-- --project` saves an editable contact sheet in `.build/comet-studio/`.
+
+The [flight radio](../Cartridges/CometRun/site/sound.js) mixes seven instrumental tracks and four sampled effects with live synthesis. The [local MP3s](../Cartridges/CometRun/site/audio/) were made with voice-agent and ElevenLabs Music and Sound Effects. The ignition burst, stone impact, flypast and finish beacon have no narration. A stereo panner follows ship position. The mixer keeps at most two decoded music tracks in its cache, fades between sectors and limits overlapping effects. The original sequencer follows the flight clock and doubles as a fallback. Crystal sounds climb with a streak. Choose **Music + FX**, **FX only** or **Off** from the title, radio or pause screen.
+
+| World | Instrumental track |
+| --- | --- |
+| Sunset Canyon | Salt Flats Radio |
+| Aurora Fjord | Glasswing |
+| Voltage City | Night Market |
+| Glow Gardens | Phototropism |
+| Black Sun | Last Red Giant |
+| Ember Gorge | Afterburners |
+| Midnight Fjord | Under the Ice |
+
+## Illustration prompts
+
+These paintings and covers were made with the built-in image generation tool. The prompts below document art direction and requested sizes. The shipped paintings are 1672 × 941. The covers are square and larger than a tile on a 4K TV.
+
+### [Home sky](../Resources/Twilight.png)
+
+Use case: stylized-concept. Asset type: 4K landscape screen wallpaper for an original premium game console. 3840x2160, wide 16:9, full bleed artwork only. A tranquil cinematic night sky above a sea of clouds. Deep rich dark inky indigo, ultramarine and midnight blue sky across the entire top and left 65%, subtle fine twinkling stars with lots of negative space. The single focal point is a large luminous pearl crescent of a mysterious blue-violet PLANET in the RIGHTMOST quarter at x=82% y=39% (diameter 31% of screen height). Delicate thin luminous orbital rings of cyan and periwinkle stardust wrap around the planet on a diagonal, trailing off frame to the upper right, like an elegant drawn arc. Its shadowed face just barely visible. Very soft flowing translucent aurora ribbons in turquoise and violet drift horizontally near horizon, casting a glow. At the lower right beneath it billowy dreamy clouds tinted with lilac, lavender and pale cyan light, gently falling away into the distance toward the LEFT. Overlapping deep navy shadowed cloud silhouettes fading to dark at the bottom. Beautifully art-directed, refined painterly Japanese animated film background, atmospheric depth, silky clean gradients, dreamy and ethereal. Quiet, minimal, clean. Keep the top left and center dark calm blue. No foreground objects, people, buildings, land or vegetation. NO text, NO logos, NO UI, no panels, no icons, no frame. Full image edge to edge.
+
+### [Lantern Isles](../Examples/LanternIsles/cartridge.xml)
+
+The sample embeds the Lantern Isles JPEG cover in the XML. It demonstrates shipping a game tile in a manifest without requiring a second image file. The example contains no playable build or private repository link.
+
+### [Comet Run](../Cartridges/CometRun/cover.jpg)
+
+Use case: illustration-story. Square 1:1, 1536x1536, finished vivid key art for a premium indie arcade game cover. Full-bleed edge to edge square illustration, no outside border, no rounded corners. A small dynamic white and tangerine ORANGE delta-winged rocket racing diagonally up and to the right through an endless dusky COSMIC CANYON of purple asteroids. Rear three-quarter view. Bold beautiful clear silhouette in the upper-middle, with two glowing bright cyan engine trails curving back towards the lower left, passing through a floating golden ring. Strong perspective, the horizon has a dazzling gradient from a warm apricot orange glowing sun and coral pink sky over the horizon to deep plum and dark indigo shadows at bottom. A few sharp stars and orbiting golden diamonds. Polished stylized modern retro sci fi poster art, clean graphic shapes, deep atmospheric perspective, simple high contrast, iconic chunky forms, joyful speed. Include a large readable custom italic bold white sporty racing logotype near the bottom, centered and stacked on 2 lines, exactly "COMET" over "RUN" with RUN in golden yellow. Chic slanted angular letterforms with subtle extrusion, slight forward sweep, two short racing lines beside RUN. Cover logo occupies lower 40 percent. No other text. No branding, age rating, badges, or UI. No characters.
+
+### [Canyon background](../Cartridges/CometRun/site/canyon.jpg)
+
+Use case: stylized-concept. Image 1 is the cover for my local original game Comet Run. Make a wide 16:9 full-bleed landscape illustration for its in-game background. Use the same exact vivid polygonal color palette and art direction as the background on that cover, but show ONLY a landscape: sunset purple rocky canyon with dramatic cliffs on the far left and far right edges and violet mist receding into the distance. Central perspective looking straight down a wide valley toward a large glowing peach-orange setting sun near the top third at x=50% y=28%. Arching exposed rocks off to the sides. Rays of coral peach sunset and magenta violet sky. Strong atmospheric perspective, angular painterly faceted stylized game art. A clear bright opening at the center. The lower half must be quiet, dark and deep purple, clean mist in the middle with the canyon walls only at the far edges. It's a background plate for a 3D arcade game, so keep the middle and lower center open and simple. No text, no logo, no border, no HUD or UI, no rocket, no engine trails, no diamonds, no rings, no roads or track and no foreground floating asteroids. Only an extraordinarily beautiful landscape.
+
+### Comet Run campaign
+
+The built-in image generation tool made four new background paintings. Each prompt used this shared direction followed by the course description.
+
+Use case: stylized-concept. Original video game background plate for Comet Run. Create a breathtaking single wide cinematic landscape illustration, horizontal 16:9 full bleed edge to edge. Bold angular faceted hand-painted forms like premium anime arcade racing concept art, saturated luminous atmospheric perspective. View looking straight ahead into a VAST empty space with a central vanishing point halfway across and 38% down. Frame on extreme left and right, detailed sky in upper third, receding haze. Critical negative space for moving gameplay: the LOWER HALF is quiet, simple deep midnight mist or dark water, low contrast, dark, soft, most of the center is empty. No text, logos, vehicles, road, foreground objects, racetrack, characters, stars as collectibles, UI, border or game props. Environment:
+
+* [polar](../Cartridges/CometRun/site/polar.jpg) — Glacier fjord on a foreign moon. Giant luminous crystalline shards and angular ice bluffs framing the extreme side edges, dark royal blue shadows with frosted cyan edges. Overhead a beautiful sweeping band of green-turquoise aurora with hints of ultraviolet winds across an inky starry sky, under a slim high silvery white crescent. A far icy mountain range and blue fog at the horizon. Deep navy unbroken mist below. Gorgeous cold electric blue, ethereal, clean and dreamy.
+* [neon](../Cartridges/CometRun/site/neon.jpg) — Aerial canyon BETWEEN two impossibly tall art-deco futuristic megacity districts in the clouds at night. Tiers of charcoal indigo towers lightly outlined in hot pink, laser-violet and electric blue neon at the far edges. Stylized dashes of glowing windows, no writing or signs. A huge hot pink and red luminous striped synthwave sun low on the horizon between the skylines. Warm coral horizon cloud line. Open air, purple-pink mist fills the gap and fades to plain navy in the lower half. Horizontal clouds and tiny twinkles. Iconic graphic shapes, mysterious and fast.
+* [bloom](../Cartridges/CometRun/site/bloom.jpg) — Enchanted bioluminescent alien rainforest over a sweeping open sea of mist. Dark wildly curved arching ancient tree trunks draped in tendrils on BOTH FAR SIDES, sprays of glowing translucent aqua and electric lime leaves, a few glowing pink bell blossoms on their branches. Faraway floating islands with long thin waterfalls in a green jade haze. Bright mint sky opening at the horizon. Center dark peacock blue and teal fog fading into deep ink. A sense of soaring through the canopy at night. Magical and otherworldly.
+* [eclipse](../Cartridges/CometRun/site/eclipse.jpg) — A black sun eclipse in a blazing golden halo with several luminous arcs in an ember red cosmic sky over a volcanic moon. Monumental pillars of floating obsidian, angular broken basalt cliffs with hair-thin streams of orange lava pouring off the extreme side edges, backlit against receding layers of bright crimson haze. Distant sparks. Deep, very dark warm plum burgundy fog below. Huge scale, cinematic drama and a sense of hurtling into the unknown.

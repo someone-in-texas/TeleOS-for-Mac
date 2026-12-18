@@ -1,0 +1,156 @@
+import AppKit
+import CartridgeKit
+
+@MainActor
+extension Console {
+    var updateSummary: String {
+        if let work = software.checking { return work }
+        if let message = software.message { return message }
+        if session != nil { return "Close your suspended game before installing. You can check for updates now." }
+        let checked =
+            software.lastCheck.map { "Last checked " + $0.formatted(date: .abbreviated, time: .shortened) + "." }
+            ?? "Check GitHub for new versions."
+        return checked + " You choose what to install."
+    }
+
+    var updateChoices: [Choice] {
+        let busy = software.checking != nil
+        var items = [
+            Choice(
+                busy ? "stop.circle" : "arrow.clockwise", busy ? "Stop Checking" : "Check Now",
+                detail: "Checks TeleOS, games and controllers that have a GitHub source.", id: "checkNow"
+            ) {
+                if busy { self.software.stop() } else { self.software.refresh(online: true) }
+            },
+            Choice(
+                "calendar", "Automatic checks", detail: "Check GitHub once a day when you open Home.",
+                value: software.automatic ? "On" : "Off", id: "automatic"
+            ) {
+                self.software.setAutomatic(!self.software.automatic)
+            },
+            Choice(
+                "key", "GitHub CLI access", detail: "Use your existing login for private repositories.",
+                value: software.useLogin ? "On" : "Off", id: "login", enabled: allowsDesktop && !busy,
+                desktopOnly: true
+            ) {
+                self.configureLogin()
+            },
+        ]
+        for item in software.packages {
+            let symbol: String
+            switch item.kind {
+            case .controller: symbol = "gamecontroller"
+            case .game: symbol = "play.rectangle"
+            case .system: symbol = "desktopcomputer"
+            }
+            var subtitle = item.kind.label + "  ·  " + item.displayVersion
+            if software.muted(item) {
+                subtitle += "  ·  Muted"
+            } else if software.hidden(item) {
+                subtitle += "  ·  Hidden on Home"
+            } else if software.detail(item) != nil {
+                subtitle += "  ·  Check availability"
+            }
+            items.append(
+                Choice(
+                    software.version(item) != nil ? "arrow.down.circle.fill" : symbol,
+                    item.title, detail: subtitle, value: software.status(item), id: item.id
+                ) {
+                    self.present(.updateItem(item.id))
+                })
+        }
+        if !software.issues.isEmpty {
+            items.append(
+                Choice("folder", "Managed Locally", value: String(software.issues.count)) {
+                    self.present(
+                        .problem("Managed Locally", self.software.issues.prefix(3).joined(separator: "\n")))
+                })
+        }
+        if software.packages.isEmpty && !busy {
+            items.append(
+                Choice("info.circle", "Where are my updates?", id: "local") {
+                    self.present(
+                        .problem(
+                            "Local installations",
+                            "A normal GitHub checkout or a repository URL in a shared package enables updates. Bundled games and controllers update with TeleOS. A portable app has no linked checkout."
+                        ))
+                })
+        }
+        return items
+    }
+
+    func packageSummary(_ item: InstalledPackage) -> String {
+        var line = "Installed " + item.displayVersion
+        if let source = item.revision {
+            line += "  ·  " + source.branch + "  ·  " + source.short
+        } else {
+            line += "  ·  Shared copy"
+        }
+        if let detail = software.detail(item) { return line + "\n" + detail }
+        if let next = software.display(item) {
+            line += "\nAvailable " + next + ". Review the repository before installing."
+        }
+        if session != nil {
+            line += "\nClose your game first."
+        } else if !allowsDesktop || usingPad {
+            line += "\nUse a mouse or keyboard in windowed mode to install."
+        }
+        return line
+    }
+
+    func packageActions(for id: String) -> [Choice] {
+        guard let item = software.packages.first(where: { $0.id == id }) else {
+            return [Choice("chevron.left", "Back") { self.dismissPanel() }]
+        }
+        var entries = [Choice]()
+        let busy = software.checking != nil
+        if let next = software.display(item) {
+            entries.append(
+                Choice(
+                    "arrow.down.circle.fill", "Review & Install…", detail: next,
+                    id: "install", enabled: allowsDesktop && !busy && session == nil && !gallery.writing,
+                    desktopOnly: true
+                ) {
+                    self.reviewGitHub(item.source, kind: item.kind, updating: item)
+                })
+            entries.append(
+                Choice(
+                    "eye.slash", software.hidden(item) ? "Show This Version on Home" : "Hide This Version on Home",
+                    detail: "Later versions can still appear.", id: "hide"
+                ) {
+                    self.software.toggleVersion(item)
+                })
+        } else {
+            entries.append(
+                Choice("arrow.clockwise", busy ? "Stop Checking" : "Check Now", id: "checkNow") {
+                    if busy { self.software.stop() } else { self.software.refresh(online: true) }
+                })
+        }
+        entries.append(
+            Choice(
+                "bell", software.muted(item) ? "Allow Update Reminders" : "Mute All Updates for This Item",
+                detail: "You can always check here.", id: "mute"
+            ) {
+                self.software.toggleMute(item)
+            })
+        entries.append(
+            Choice("doc.on.doc", "Copy Repository URL", id: "copy", enabled: allowsDesktop, desktopOnly: true) {
+                guard self.allowsDesktop, !self.usingPad else { return }
+                NSPasteboard.general.clearContents()
+                NSPasteboard.general.setString(item.source.url, forType: .string)
+                self.audio.play(.select)
+            })
+        if let backup = software.backup(item) {
+            entries.append(
+                Choice(
+                    "folder", "Show Previous Copy in Finder", id: "backup", enabled: allowsDesktop,
+                    desktopOnly: true
+                ) {
+                    guard self.allowsDesktop, !self.usingPad else { return }
+                    NSWorkspace.shared.activateFileViewerSelecting([backup])
+                })
+        }
+        entries.append(Choice("chevron.left", "Back") { self.dismissPanel() })
+        return entries
+    }
+}

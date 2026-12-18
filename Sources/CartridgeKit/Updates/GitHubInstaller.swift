@@ -1,0 +1,246 @@
+import Foundation
+
+public struct UpdateResult: Sendable {
+    public let receipt: InstallReceipt
+    public let folder: URL
+    public let backup: URL?
+    public let application: SystemReplacement?
+}
+
+/// Inspect metadata before asking for approval. Only a confirmed release
+/// reaches this installer. No package scripts run for games or controllers.
+public struct GitHubInstaller: Sendable {
+    public let gamesFolder: URL
+    public let controllers: ControllerCatalog
+    public let games: [Cartridge]
+    public let application: URL?
+    let client: GitHubClient
+    var transfer: @Sendable (GitCheckout, GitRevision, GitHubClient, Bool) throws -> Void = {
+        try $0.fetch($1, client: $2, shallow: $3)
+    }
+
+    public init(
+        client: GitHubClient, personal: URL, games: [Cartridge], controllers: ControllerCatalog,
+        application: URL? = nil
+    ) {
+        self.client = client
+        self.games = games
+        self.controllers = controllers
+        self.application = application
+        gamesFolder = personal.appendingPathComponent("MyCartridges", isDirectory: true)
+    }
+
+    static func temporary(in folder: URL, prefix: String = "TeleOS") throws -> URL {
+        let path = folder.appendingPathComponent("." + prefix + "-" + UUID().uuidString, isDirectory: true)
+        try FileManager.default.createDirectory(
+            at: path, withIntermediateDirectories: false, attributes: [.posixPermissions: 0o700])
+        return path
+    }
+
+    private func checkDestination(_ release: GitHubRelease, old: InstalledPackage?) throws {
+        if let old {
+            try old.verify(release)
+            let file = old.folder.appendingPathComponent(old.kind.manifest)
+            guard old.folder.resolvingSymlinksInPath().path == old.folder.path,
+                file.resolvingSymlinksInPath().path == file.path,
+                try ReleaseInfo.hash(LocalFile.read(file, limit: 8 * 1024 * 1024)) == old.digest
+            else { throw CartridgeError("The installed manifest changed. Refresh and review the update again.") }
+            guard old.hasUpdate(release) else { throw CartridgeError("This copy is already up to date.") }
+            if let previous = old.checkout {
+                guard try GitCheckout(old.folder).revision(requireClean: true) == previous else {
+                    throw CartridgeError("Local Git changes need review. Check for updates again.")
+                }
+            } else if FileManager.default.fileExists(atPath: old.folder.appendingPathComponent(".git").path) {
+                throw CartridgeError("A checkout appeared during review. Check again.")
+            }
+        } else if release.info.kind == .system {
+            throw CartridgeError("System updates must match a locally installed checkout.")
+        }
+        if release.info.kind == .game {
+            if games.contains(where: {
+                $0.id == release.info.id && $0.manifest.deletingLastPathComponent().path != old?.folder.path
+            }) {
+                throw CartridgeError(
+                    "A different game already uses this ID. Its files and saves will stay separate.")
+            }
+        } else if release.info.kind == .controller {
+            if let old {
+                guard old.folder.deletingLastPathComponent().path == controllers.personal.standardizedFileURL.path
+                else {
+                    throw CartridgeError("Only personal controller profiles can be updated.")
+                }
+            } else if controllers.profiles.contains(where: { $0.id == release.info.id }) {
+                throw CartridgeError("This controller is already installed. Check Updates for a newer version.")
+            }
+        }
+    }
+
+    private func checkSource(_ release: GitHubRelease) async throws {
+        let current = try await client.release(
+            source: release.revision.source, branch: release.revision.branch, kind: release.info.kind)
+        try current.verify(release)
+    }
+
+    private func verifyFiles(_ release: GitHubRelease, in folder: URL, old: InstalledPackage?) throws {
+        let info = release.info
+        let manifest = try LocalFile.resolve(info.kind.manifest, under: folder)
+        let data = try LocalFile.read(manifest, limit: 8 * 1024 * 1024)
+        guard try ReleaseInfo(kind: info.kind, data: data) == info else {
+            throw CartridgeError("The downloaded manifest differs from the one reviewed.")
+        }
+        switch info.kind {
+        case .game:
+            do {
+                let game = try Cartridge(at: manifest)
+                guard game.id == info.id, game.allowHTTPS == info.allowsHTTPS else {
+                    throw CartridgeError("Package identity changed.")
+                }
+            } catch {
+                throw CartridgeError(
+                    "The repository needs a playable build. \(error.localizedDescription) Ask the author for a ready-to-play ZIP or have your agent review and build the game separately. No game scripts were run."
+                )
+            }
+        case .controller:
+            let catalog = ControllerCatalog(bundled: controllers.bundled, personal: controllers.personal)
+            let prior = try old.map { try ControllerProfile(at: $0.folder) }
+            if let prior {
+                guard prior.id == info.id, catalog.profiles.contains(prior) else {
+                    throw CartridgeError("The installed controller changed. Refresh controller types.")
+                }
+            }
+            try catalog.check(ControllerProfile(at: manifest), replacing: prior)
+        case .system:
+            guard old?.checkout != nil, application != nil else {
+                throw CartridgeError("Rebuild from the local TeleOS checkout.")
+            }
+        }
+    }
+
+    private func publishMapping(_ release: GitHubRelease, at folder: URL, old: InstalledPackage?) throws
+        -> UpdateResult
+    {
+        let receipt = InstallReceipt(release, xmlOnly: true)
+        let data = try ControllerProfile.read(folder)
+        if let old {
+            let file = old.folder.appendingPathComponent("Controller.xml")
+            let backup = try Self.temporary(in: controllers.personal, prefix: "Mapping-Recovery")
+                .appendingPathComponent("Controller.xml")
+            try data.write(to: backup, options: .withoutOverwriting)
+            do {
+                try checkDestination(release, old: old)
+                try SystemReplacement.exchange(file, backup)
+            } catch {
+                try? FileManager.default.removeItem(at: backup.deletingLastPathComponent())
+                throw error
+            }
+            return UpdateResult(receipt: receipt, folder: old.folder, backup: backup, application: nil)
+        }
+        let installed = try controllers.install(folder)
+        return UpdateResult(
+            receipt: receipt, folder: controllers.personal.appendingPathComponent(installed.name), backup: nil,
+            application: nil)
+    }
+
+    private func publishGame(_ release: GitHubRelease, at folder: URL, old: InstalledPackage?) throws
+        -> UpdateResult
+    {
+        let fm = FileManager.default
+        let receipt = InstallReceipt(release)
+        if let old, old.folder.deletingLastPathComponent().path == gamesFolder.standardizedFileURL.path {
+            // Swap only a direct, non-Git personal subfolder. Preserve all
+            // original ZIP contents in a hidden sibling for recovery.
+            let backup = try Self.temporary(in: gamesFolder, prefix: "Game-Recovery").appendingPathComponent(
+                old.folder.lastPathComponent, isDirectory: true)
+            try fm.moveItem(at: folder, to: backup)
+            do {
+                try checkDestination(release, old: old)
+                try SystemReplacement.exchange(old.folder, backup)
+            } catch {
+                try? fm.removeItem(at: backup.deletingLastPathComponent())
+                throw error
+            }
+            return UpdateResult(receipt: receipt, folder: old.folder, backup: backup, application: nil)
+        }
+        // Never exchange an arbitrary external directory, which may contain
+        // unrelated documents. Install a new personal copy and keep the old one.
+        let target = gamesFolder.appendingPathComponent(release.revision.source.folder, isDirectory: true)
+        guard !fm.fileExists(atPath: target.path) else {
+            throw CartridgeError("A folder with this name already exists in MyCartridges.")
+        }
+        try fm.moveItem(at: folder, to: target)
+        return UpdateResult(receipt: receipt, folder: target, backup: old?.folder, application: nil)
+    }
+
+    public func install(
+        _ release: GitHubRelease, updating old: InstalledPackage? = nil,
+        confirmedNativeBuild: Bool = false,
+        progress: @Sendable (String) -> Void = { _ in }
+    ) async throws -> UpdateResult {
+        let kind = release.info.kind
+        guard kind != .system || (confirmedNativeBuild && application != nil && old?.checkout != nil) else {
+            throw CartridgeError("Building TeleOS requires separate confirmation.")
+        }
+        let fm = FileManager.default
+        try checkDestination(release, old: old)
+        progress("Rechecking the reviewed GitHub revision…")
+        try await checkSource(release)
+        let checkout = old?.checkout
+        let clone = checkout == nil && kind == .game
+        if clone {
+            try fm.createDirectory(at: gamesFolder, withIntermediateDirectories: true)
+            guard gamesFolder.resolvingSymlinksInPath().path == gamesFolder.path else {
+                throw CartridgeError("Install into a local MyCartridges folder without redirected paths.")
+            }
+        }
+        let temp = try Self.temporary(in: clone ? gamesFolder : fm.temporaryDirectory.resolvingSymlinksInPath())
+        defer { try? fm.removeItem(at: temp) }
+        let repo: GitCheckout
+        if let old, checkout != nil {
+            repo = GitCheckout(old.folder)
+        } else {
+            let dir = temp.appendingPathComponent("package", isDirectory: true)
+            try fm.createDirectory(at: dir, withIntermediateDirectories: false)
+            repo = try GitCheckout.initialize(dir, revision: release.revision)
+        }
+        progress("Fetching " + release.revision.short + " from GitHub…")
+        try transfer(repo, release.revision, client, checkout == nil)
+        try repo.checkTree(release)
+        progress("Checking files and package identity…")
+        let folder: URL
+        if let checkout {
+            try repo.checkForward(from: checkout, to: release.revision)
+            folder = try repo.export(release.revision, under: temp)
+        } else if clone {
+            try repo.checkoutNew(release.revision)
+            folder = repo.root
+        } else {
+            // Only extract Controller.xml, even if other files were published.
+            folder = temp
+            let bytes = try repo.git(["show", release.revision.commit + ":Controller.xml"], limit: 65_536)
+            try bytes.write(to: temp.appendingPathComponent("Controller.xml"), options: .withoutOverwriting)
+        }
+        try verifyFiles(release, in: folder, old: old)
+        try Task.checkCancellation()
+        var swap: SystemReplacement?
+        var committed = false
+        defer { if !committed, let swap { try? fm.removeItem(at: swap.previous.deletingLastPathComponent()) } }
+        if kind == .system, let application {
+            progress("Building and verifying TeleOS. This may take a few minutes…")
+            swap = try SystemReplacement.build(
+                at: folder, application: application, checkout: repo.root, release: release)
+            try await checkSource(release)
+        }
+        try Task.checkCancellation()
+        try checkDestination(release, old: old)
+        progress("Finishing installation…")
+        if let checkout {
+            try repo.advance(from: checkout, to: release.revision)
+            if let swap { try SystemReplacement.exchange(swap.application, swap.previous) }
+            committed = true
+            return UpdateResult(
+                receipt: InstallReceipt(release), folder: repo.root, backup: swap?.previous, application: swap)
+        }
+        if clone { return try publishGame(release, at: folder, old: old) }
+        return try publishMapping(release, at: folder, old: old)
+    }
+}

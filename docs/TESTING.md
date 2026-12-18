@@ -1,0 +1,126 @@
+# Testing TeleOS
+
+## Repeatable checks
+
+Run commands at the repository root. App checks need a macOS login session and WebKit. A test build has its own bundle identifier, a temporary preferences domain and disposable game stores. It uses simulated controllers with the real native input router. It skips physical discovery, hardware commands, `~/Games/TeleOS` and Home audio. In local builds it reads available independent cartridges from `MyCartridges/`. Profile imports and photo writes use a disposable directory under `.build/`. A test run cannot play into an installed game's saves or add to its Play Stats.
+
+| Command | Checks |
+| --- | --- |
+| `make test` | Swift Testing plus JavaScript syntax checks and Comet Run course tests when Node is installed |
+| `make check` | Unit tests, packaged offscreen scenarios and the campaign save test across two app launches |
+| `make previews` | The same suite with app and web view captures in `.build/previews/` |
+| `make fullscreen` | Enter and exit a real macOS full-screen Space. Leave the test app in the foreground during the transition |
+| `make smoke` | Foreground native Home, log, game and pause checks with the normal WebKit clock |
+| `make sizes` | Window size checks, including a 3840 × 2160 backing surface |
+
+To repeat just one isolated run, use `scripts/smoke.sh --offscreen --players`, for example. Append `--quick` to skip exported preview images. The controller and gallery scenarios still save and inspect real screenshots in temporary storage. The offscreen runner uses a display clock and visibility override only in the debug game view so frames advance behind other windows. The foreground runner uses normal display scheduling.
+
+| Option | Coverage |
+| --- | --- |
+| `--library` | Check both bundled profiles, folder and file import, duplicate rejection, refresh, controller and full-screen restrictions, capture through custom profiles, all eight sorts, four game actions, peak day and resume |
+| `--navigation` | Save a Neon copy, leave, capture and reopen Gallery. Check the cursor and painted border on each card, wheel scrolling, paging, shutter success and failure, Player 1 priority and desktop overrides |
+| `--gallery` | Capture with both Switch report formats, the Game menu and ⇧⌘S. Check key repeat, simultaneous players, the native fallback, WebGL 2 when available, and foreground metadata during play and suspension. Exercise paging, six sorts, before and after, cancel, copy, reopening and resume |
+| `--capture-game <id> …` | Inspect a title frame for each listed local cartridge. Use an isolated game store, check for a nonblank PNG and verify the running version |
+| `--developer` | Open Comet Run as an ordinary local file with no bridge. Try Add Game and a cartridge without a log, add a log and refresh, mark unread, reload edited HTML, follow a play link, check TV scaling, windowed-only controls, cooperative suspension, TeleOS release notes, update a suspended game, check close hooks and removal |
+| `--stats` | Empty history, a calendar populated with sample data, days with one game and no games, month, lifetime, filters, Today and back |
+| `--modes` | Focus All Games with repeated Down presses, open with A or Return, restore the previous shortcut, simulate display transitions, try controller activation of a previously focused display button, verify Command-O, library and Finder availability, suspended file controls and live button testing |
+| `--power` | Individual sleep and wake after a player swap, windowed power confirmation, gamepad lockout, cancel, four simulated shutdown requests, timeout, minimum shutdown display time, game close events and orderly quit |
+| `--players` | Four simulated controllers, unused-pad hint and timeout, Home shortcut, X promotion, deliberate swaps, empty seats, reconnect, held buttons, resume and dynamic player limits |
+| `--rumble` | Two identical simulated Pro Controllers, a HORIPAD and a macOS haptic profile. WebKit capability queries, effect requests, native validation, independent output, cancellation, replacement, player limits, focus loss, Home, Change Order, disconnect and close |
+| `--updates` | Exercise the Home badge, hide a version, mute an item, reload preferences, verify desktop-only installation, cancel a real review sheet, and keep private copies usable. The GitHub responses are fixtures. |
+| `--battery` | Switch charge bands, macOS percentages, charging, critical warnings, dismissal, queuing, seat changes and the unused-player shortcut |
+| `--sizes` | Small, tall, wide and 4K layouts. Check that Home lighting stops with Reduce Motion and behind panels |
+| `--solo` | Start a solo Comet Run with one gamepad, score the opening ring, use boosts, finish, compare the result with the saved high score and return to the title |
+| `--flight` | Verify locally decoded music and effects, join the Starting Grid, leave and reconnect, launch four pilots at night, count down to the finish, hold boost through the input lock and start a rematch with the same crew |
+| `--campaign` | Create a named file by controller, suspend, reload and continue a flight. Complete First Light, upgrade the ship, apply paint, replay with a ghost and toggle it off. Try independent pilots, Endless, Daily Run, all worlds, swapping courses, renaming and canceling an erase |
+| `--race` | Launch games, read logs and local video, pause timers and animation frames, resume, check play history, switch games, join four pilots, disconnect, reconnect, finish a race and save a local score |
+
+The `--race` check creates a one-player sample and a developer log in a disposable library. It exercises local video seeking with a tiny color-bar clip, a source log with a bundled script, search, controller settings and opening a reader over a suspended game. Use `--log-only` for just the reader or `--sample-only` for Comet Run. Use `PORTABLE=1 make previews` before exporting documentation images to keep personal libraries out of published examples.
+
+The console test suite needs no private games or credentials. For an independent cartridge, follow its own test instructions in its project folder.
+
+The Swift tests cover manifest parsing, update markers and historical play dates, media types and byte ranges, local asset boundaries, current log imports, cover decoding, recents, real controller input samples, factory and user stick calibration, light and sleep commands, charging and battery thresholds, every advertised rumble strength on both bands and grips, seat assignments, button release, time zones, midnight, daylight saving time and repeated pause events.
+
+### GitHub and installation
+
+The installer tests use disposable repositories, synthetic GitHub responses and a tiny signed app. They exercise repository identity, branch and commit pinning, unsafe URLs and trees, local configuration, clean fast-forwards, ignored files, shared-folder backups, XML-only controller imports, separate native consent and recovery from a failed build. They never need a token. The packaged update check also cancels each new GitHub import, checks the URL checkbox and verifies the default native confirmation action cancels.
+
+For a real upgrade rehearsal, use two trusted revisions of a test checkout and separate writable Applications and Desktop folders. Set `TELEOS_APPLICATIONS` and `TELEOS_DESKTOP` to their absolute paths when running `make install`. Save a disposable file under each personal directory. Verify branch, source, installed version, local signature, launch readiness, recovery app, shortcuts, reminder state and personal files after the upgrade. Keep the working install and real saves out of the rehearsal. Never move a test app over a user's running copy.
+
+Test a fresh checkout in a macOS temporary directory too. Verify the very first screenshot creates MyPhotos and can be indexed and reopened when the system uses different names for the same temporary path.
+
+### Controller profiles and screenshots
+
+Use the [controller authoring guide](../CONTROLLER-SPEC.md) to list device identities and validate sample reports without installing a profile. Unit tests cover invalid XML, overlapping fields, signed and unsigned axes, button remaps, unauthorized drivers, bad lengths, collisions and symlinks. The screenshot tests check duplicate presses, embedded PNG metadata and dimensions, time zones, original bytes, all eight filters, chained copies, missing files and damaged images.
+
+For a hardware check, start on Home with a game selected. Hold Capture on each of the two bundled controller types for a few seconds. Each press should save one image. Take a shot during gameplay, then suspend and capture Settings. Gallery should label the first shots **TeleOS · Home**, the gameplay shot with its game title and version, and the last one **TeleOS · Settings**. Repeat in full screen. Try another player's Capture button while a game limits input to Player 1. No gameplay input or player-switch warning should appear.
+
+For a visual check, use `scripts/smoke.sh --offscreen --gallery`. Inspect `shot-home.png`, `shot-game.png`, `shot-flight.png`, `shot-suspended.png`, `shot-settings.png` and `shot-reader.png`. Verify a readable game frame, the TeleOS toolbar above the reader and the absence of previous capture receipts and battery warnings. Compare `photo-filters.png` with `gallery-by-game.png`.
+
+To inspect your own cartridge, run `scripts/smoke.sh --offscreen --capture-game teleos.comet-run` with your cartridge ID in place of the sample. List additional IDs separated by spaces. The check takes a screenshot shortly after each game loads, before any controller input. Find the PNGs under `.build/previews/shot-<id>.png`. These images stay out of MyPhotos. A deliberately blank or solid-color opening frame can fail the pixel check.
+
+### Campaign and saves
+
+Run `node --test Tests/CometRun/*.test.cjs` for a fast check of the course rules. An automated pilot uses steering and boost to earn all 42 stars with a stock ship. Other tests cover the version 2 save migration, night formations, steering, the position of the contact plane at every camera angle, six save keys, identical checkpoint playback, upgrades, daily courses, survival, ghost scores and multiplayer rules.
+
+Use `scripts/smoke.sh --offscreen --campaign` to exercise the packaged game and capture each world. This scenario uses a nonpersistent store and a simulated clock. Its first pilot earns the credits spent in the Hangar. A prepared sixth file opens late courses for screenshots.
+
+At the end of `make check` and `make previews`, the Checks app creates a fresh, uniquely identified on-disk WebKit store. It fills all six files through the game menus in an 850 × 480 view, starts and saves a flight in each and quits. A second process verifies every name and checkpoint, checks that the controls fit the TV layout and resumes the sixth pilot on a 3840 × 2160 flight canvas. The script removes its temporary store on exit.
+
+### Update dots after testing
+
+The developer scenario captures `update-dot.png` and checks that reading a log preserves the dot, launching the updated game clears it and resuming an old build leaves a newer release unread. Prefer these isolated checks. If you playtest in the installed app, use **Game Details → Mark as Unread** afterward or run the [agent command](../CARTRIDGE-SPEC.md#after-a-playtest) with the game's ID. The dot should still be present after relaunching TeleOS.
+
+## Hardware and visual checks
+
+The native tests below supplement the simulated player and display checks.
+
+1. **Controller** — In Controllers, open a player and select Test Buttons & Sticks. Move both sticks and test the D-pad, triggers, shoulders and face buttons. Hold B to finish. Verify that Home opens the console without sending a game button. Use Menu + View as a fallback.
+2. **Numbering** — Connect two original Nintendo Switch Pro Controllers and a wireless HORIPAD over Bluetooth. Check that three seats are occupied. Swap the two Nintendo pads. Each pad should show as many steady lights as its current player number. Wait through macOS setup and at least one ten-second refresh. Check again after switching away from TeleOS and back. With Restore lights on connect enabled, a late change to one light on Player 2 should correct itself.
+3. **Sleep** — Select Disconnect Controller for one player. The other pads should stay connected. Press a button on the sleeping pad. Confirm that its pairing survives and the player number and lights return when the seat is still free and Restore lights on connect is on.
+4. **Handoff** — In a single-player game, move Player 2’s right stick. The four-second hint should appear without moving the camera. Press Home on that pad, then X in Change Order. Return Home and resume. Check that the former Player 1 now gets the hint and the new one controls the game.
+5. **Window modes** — Leave the keyboard selection on Windowed and press A on a controller. The game should remain in full screen. Test Add Game, Show in Finder, Bluetooth Settings and file import. Return to a normal window with ⌃⌘F and verify that all actions return. Saving within the game should work throughout.
+6. **TV** — Mirror the Mac to an AirPlay display. Check corners, controls, titles, game text and sound from the couch, then compare TV scaling on and off. Check latency and audio routing on the actual receiver. A 4K backing-surface capture alone cannot measure this.
+7. **Saves** — With a disposable cartridge or an unused slot, save, quit, reopen and verify progress. Use a separate browser profile to test export and import. Keep personal saves out of the repository and test fixtures.
+
+For an idle check, leave two original Pro Controllers untouched for at least 16 minutes while TeleOS is active. On the test Mac the GameController HID driver logged `disconnectIfIdle` for each after about 929 seconds, even with charging and regular status reads. A Bluetooth connection request alone could not wake either pad. Press a button on each to reconnect and check the seats and lights again.
+
+To check the power button without affecting hardware, run `scripts/smoke.sh --offscreen --power`. In the real app, verify that **P** opens a prompt on Home and that Escape cancels. Confirm only when you intend to switch off your controllers and close the session.
+
+For the log buttons, run `scripts/smoke.sh --offscreen --developer`. Compare `home.png`, `add-game.png` and `no-log.png`. All five Home buttons should stay in place. Gallery should be available on all three screens regardless of the selected cover. The Game menu still disables Developer Log when there is no log. In `settings-build.png` and `teleos-log.png`, check the build label and short release notes. The test verifies the packaged version and restores the selection while a game remains suspended.
+
+On Home, watch both ring arcs and the cloud tops for a minute. They should change light slowly while the painting stays fixed. Turn on Reduce Motion to stop the lighting and stars. Check the thin gold border on unplayed games in `home.png` and `update-dot.png`. It should pulse gently even when a cover has the outer cyan selection ring. In `new-games-steady.png`, Reduce Motion is on. Only unplayed games should have gold borders, to the left of the selected suspended game. The developer check also verifies failed launches, log reading, first play, restored history and the blue dot after an update.
+
+When preparing a release, update the version and build in [Info.plist](../Resources/Info.plist). In the [TeleOS log panel](../Sources/TeleOS/Home/PanelScreen.swift), label the previous entry with its old version and build, then write one short note for the new release. The current entry and Settings share the installed app’s version label.
+
+For a hardware rumble check, look for the waveform and **Rumble** label on each supported pad in Controllers and in the player details. Use the [cartridge example](../CARTRIDGE-SPEC.md#rumble) in a game with both players enabled. Trigger a short pulse on each player separately, then interrupt a longer pulse with Home. Verify that vibration stops and stays off on resume. Swap the controllers and repeat. The regular test targets never vibrate or put hardware to sleep.
+
+Check battery changes in **Controllers** without pressing a button. Nintendo full reports carry the current charge band. TeleOS polls pads that send only simple reports and macOS battery profiles every ten seconds. Plug in a low controller and look for the green Charging label. Run `scripts/smoke.sh --offscreen --battery` to check the warning and its dismissal without draining a real battery.
+
+The [Switch adapter](../Sources/CartridgeKit/SwitchPad.swift) matches the Bluetooth transport, name, vendor, product and complete HID descriptor before writing. The [report layout](https://github.com/dekuNukem/Nintendo_Switch_Reverse_Engineering/blob/master/bluetooth_hid_notes.md), [subcommands](https://github.com/dekuNukem/Nintendo_Switch_Reverse_Engineering/blob/master/bluetooth_hid_subcommands_notes.md), [calibration blocks](https://github.com/dekuNukem/Nintendo_Switch_Reverse_Engineering/blob/master/spi_flash_notes.md) and [rumble encoding](https://github.com/dekuNukem/Nintendo_Switch_Reverse_Engineering/blob/master/rumble_data_table.md) describe the wire format.
+
+Run `build/TeleOS.app/Contents/MacOS/TeleOS --check-controller` to listen for verified pads and input. With the console closed, append `--light` to assign lights in diagnostic discovery order. The separate `--test-sleep` option requires exactly one supported Bluetooth pad and waits for it to wake after a button press.
+
+## Example captures
+
+| All Games focused on Home | Only the game played on the selected day |
+| --- | --- |
+| ![All Games with the same ring as a highlighted cover](images/all-games-focus.jpg) | ![A day with one game played](images/stats-one-game.jpg) |
+
+| Battery levels and rumble support with four simulated controllers | Player settings while charging |
+| --- | --- |
+| ![Rumble is available on both Switch Pro Controllers](images/controller-batteries.jpg) | ![Player 2 charging at one bar with no critical warning](images/charging-player.jpg) |
+
+| Change Order with simulated controllers | Comet Run developer log |
+| --- | --- |
+| ![Change Order](images/controller-order.jpg) | ![Developer Log](images/developer-log.jpg) |
+
+| Home with a temporary game that has no log | Settings → TeleOS Developer Log |
+| --- | --- |
+| ![Gallery between Controllers and Play Stats](images/no-log.jpg) | ![TeleOS release notes over the suspended test game](images/teleos-log.jpg) |
+
+| Game actions in All Games | Per-game play history |
+| --- | --- |
+| ![Play, Go To, Developer Log and Play Stats](images/library-actions.jpg) | ![Total time, days played, first and last dates and the busiest day in Comet Run](images/game-stats.jpg) |
+
+[Home and Play Stats](../README.md) · [Cartridge specification](../CARTRIDGE-SPEC.md) · [Controller profiles](../CONTROLLER-SPEC.md)

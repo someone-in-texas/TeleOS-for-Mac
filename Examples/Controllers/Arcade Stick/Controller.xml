@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<controller schema="1" id="example.arcade-stick" name="Arcade Stick" version="1.0" driver="gamecontroller" layout="standard">
+  <match vendor="Example Arcade Stick"/>
+  <!-- Exchange the two face buttons and use the right stick click for screenshots. -->
+  <buttons south="east" east="south" rightStick="none" capture="rightStick"/>
+  <axes leftY="-leftY"/>
+</controller>

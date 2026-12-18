@@ -1,0 +1,101 @@
+# Comet Run · Starfall Circuit
+
+![Campaign, Endless, Daily Run and Quick Race on the title screen](images/comet-run.jpg)
+
+Choose **Campaign → New pilot** and give your pilot a name. In the first course, First Light, catch four rings and stay in the air for 90 seconds. A red rock in the way? Tap boost just before it reaches your ship. The shield lasts a little under a second.
+
+## Six pilot files
+
+Each file keeps a name, stars, credits, upgrades, paint, course records, personal ghosts, an Endless best, a daily score and one campaign flight in progress. The six slots are independent. Choose **Manage files** on the pilot screen to rename a pilot or erase a file. Erasing requires confirmation and starts on **Cancel**.
+
+| Choose a pilot | Spend credits in the Hangar |
+| --- | --- |
+| ![A campaign checkpoint and five empty slots](images/comet-files.jpg) | ![Ship paint and the four upgrade paths](images/comet-hangar.jpg) |
+
+* **Name a pilot** with up to 14 characters. Type and press Return or use the on-screen keys. With a controller, A types, X deletes, + saves and B cancels.
+* **Take a break** with Pause → Save & leave. Choose the same pilot and **Continue flight** to pick up in the same lane with your score, hull, items and approaching obstacles intact.
+* **Autosave** runs when a course starts, every ten seconds of campaign flight, on pause, on Home and when the game closes normally. Course results and Hangar purchases save immediately. Starting another campaign flight asks before replacing a checkpoint. Other modes leave it intact.
+* **Storage** is local to the cartridge in TeleOS. The [standalone game](../Cartridges/CometRun/site/index.html) uses the browser’s own storage. If saving is unavailable the game warns you. Keep the cartridge ID `teleos.comet-run` when updating.
+
+## Controls
+
+| Action | Controller | Keyboard or mouse |
+| --- | --- | --- |
+| Navigate, select, back | Stick or D-pad, A, B | Arrows, Return, Esc or click |
+| Browse courses or paint | L / R | Left / Right or click |
+| Steer | Left stick or D-pad | Arrows, A / D or pointer |
+| Boost | A | Space or click on the course |
+| Pause or resume | + or Menu | Esc or the pause button |
+| Suspend in TeleOS | Home | ⌘ Return |
+
+Player 1 flies the solo modes. To hand the ship to another controller, press Home and choose **Controllers → Change Order**. Press X on the controller you want in first position, then resume.
+
+## Campaign
+
+A clean pass through all 14 courses takes **32 minutes and 55 seconds** of flight time. Complete the first goal and reach the finish with hull remaining to unlock the next course. The other two stars reward a course challenge and a high score. Collect them on different successful flights if you like. Previously earned stars stay lit.
+
+Returning from version 2? Your old courses, records, ghosts and active checkpoint move to their new positions automatically. You can keep flying any course you had open. Firefly Pass and Moonwake have six new stars to earn.
+
+| World | Courses | What to watch |
+| --- | --- | --- |
+| Sunset Canyon | First Light · Meteor Alley | Follow the gold line, then use bolts and boosts to smash through rocks. |
+| Ember Gorge | Firefly Pass | Fly by headlight. Choose a fork through the fireflies and boost past the red-hot rocks. |
+| Aurora Fjord | Ice Dance · Whiteout | Follow sweeping crystal trails and watch for drifting ice. |
+| Midnight Fjord | Moonwake | Catch the openings in the fences. Blue reflections on the ice help you see what's coming. |
+| Voltage City | Rush Hour · High Voltage | Aim through fence openings for clean gates. A boost can save your hull but smashing a fence earns no gate. |
+| Glow Gardens | Wild Honey · Afterglow | Sweep wide trails with a magnet, then keep a streak through moving obstacles. |
+| Black Sun | Solar Flare · Event Horizon | Alternate between narrow gates and drifting asteroid fields. |
+| Original five | Relay Run · Starfall Cup | Carry the same ship through five sectors for 3½ and 4 minutes. |
+
+| Aurora Fjord | Voltage City |
+| --- | --- |
+| ![Crystal run under the aurora](images/comet-fjord.jpg) | ![Magnet and gates over city lights](images/comet-city.jpg) |
+| **Glow Gardens** | **Black Sun** |
+| ![Gathering a crystal trail with a magnet](images/comet-gardens.jpg) | ![Dodging rocks under an eclipse](images/comet-eclipse.jpg) |
+| **Ember Gorge** | **Midnight Fjord** |
+| ![Flying under the crescent over Ember Gorge](images/comet-ember.jpg) | ![A clean gate on the ice at midnight](images/comet-midnight.jpg) |
+
+## Scoring and upgrades
+
+A crystal is worth 40 points. A ring earns 100, or 150 for a precise pass through its center. Every five consecutive catches raises the multiplier one step, up to ×4. Missing a row or crashing breaks the streak. A Nova can double the multiplier again.
+
+| Pickup | Effect |
+| --- | --- |
+| Purple magnet | Pulls in nearby crystals and items for seven seconds. You still steer through rings. |
+| Green repair cross | Restores a hull point or awards a bonus at full hull. |
+| Cyan pulse bolt | Recharges boost and breaks nearby rocks ahead. |
+| Pink Nova star | Gives four seconds of protection and double points. |
+
+Crystals, items and points earn credits even when a flight ends early. Each new campaign star adds 15 credits. The four Hangar upgrades each have three tiers costing 45, 100 and 175 credits. **Hull plating** adds hit points. **Boost drive** recharges faster. **Tractor field** widens pickup reach. **Wing jets** improve steering. Upgrades apply to new Campaign and Endless flights. A continued flight keeps the parts it launched with.
+
+Stars unlock six more paint finishes at 3, 7, 12, 20, 28 and 36 stars. Equip a finish in the Hangar.
+
+## Race your best
+
+![A translucent ship marks the previous best line and the score difference appears beneath the score](images/comet-ghost.jpg)
+
+A higher course score replaces that pilot’s ghost. The faint ship shows where you were at the same time in your best flight, and the number beneath your score shows the difference in points. The ghost can’t collect prizes or cause a crash. Toggle **Best ghost** on the pause screen.
+
+## Other ways to fly
+
+* **Endless** changes worlds every 40 seconds and picks new obstacle patterns as the speed climbs. Fly until the hull gives out or choose **Bank & end run** from Pause. Each pilot keeps a high score and longest time.
+* **Daily Run** gives everyone the same stock ship and the same five-world route for 150 seconds. The route changes with the Mac’s local date. Each pilot can try again to improve today’s best.
+* **Quick Race** needs no pilot file. Choose any world for 60 or 150 seconds. Press A on another controller during flight to join, up to four pilots. Each can collect the same prizes. A crash costs 35 points without ending the race. Each world and duration has its own local record.
+
+The original 60-second Sunset Canyon race keeps its existing high score and classic scoring. Rings earn 100, crystals 40 and boosting through a rock earns 30. Other races add streaks, precision bonuses and pickups.
+
+### Race together
+
+![The Starting Grid with four pilots](images/comet-grid.jpg)
+
+1. Choose **Quick Race** with the controller or keyboard that will lead. Pick one of seven worlds and a time. **Fly now** allows drop-in play.
+2. Pick **Start together** to gather two to four pilots before the clock starts. On another controller press A to join or B to leave. A second keyboard player can join with H, steer with J and L, boost with H and leave the grid with Y.
+3. Player 1 selects **Start race**. Wait for GO before boosting. The last three seconds have a separate finish countdown. Give everyone a moment to read the results, then make a fresh selection. **Fly again** keeps the crew together. **Starting grid** lets players change seats between races.
+
+### Flight radio
+
+Choose **Radio** from the title screen. **By world** follows the course, or pick a favorite track and keep it through sector changes. **Original synth** plays the classic score. Use **Audio** on the title, radio or pause screen to switch between music and effects, effects alone and silence. All tracks play from disk.
+
+The ship banks into a turn while the road twists, rises and dips ahead. With the system’s Reduce Motion setting on, the camera stays level and the game skips banking, speed streaks, screen shake and drifting smoke. The turn controls, collision points and countdown stay the same.
+
+[TeleOS Home](../README.md) · [Cartridge manifest](../Cartridges/CometRun/cartridge.xml) · [Flight log](../Cartridges/CometRun/site/flight-log.html) · [Artwork and sound](ART.md)

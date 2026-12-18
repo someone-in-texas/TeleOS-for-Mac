@@ -1,0 +1,35 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Comet Run</title>
+  <link rel="stylesheet" href="game.css">
+  <script defer src="circuit.js"></script>
+  <script defer src="fleet/ports.js"></script>
+  <script defer src="fleet.js"></script>
+  <script defer src="skyway.js"></script>
+  <script defer src="flight-view.js"></script>
+  <script defer src="sound.js"></script>
+  <script defer src="game.js"></script>
+</head>
+<body>
+  <canvas aria-label="Comet Run flight course"></canvas>
+  <main id="menu"></main>
+  <aside hidden id="hud">
+    <div id="timer"></div>
+    <div id="scores"></div>
+    <div id="split" hidden></div>
+    <button id="pause" aria-label="Pause game">Ⅱ</button>
+    <div id="progress"><i></i></div>
+    <div id="objective"></div>
+    <div id="buff"></div>
+    <div id="call"></div>
+    <div id="countdown" hidden aria-live="polite"></div>
+    <div id="join">Extra pilots can join with A</div>
+  </aside>
+  <div id="tip"></div>
+  <div id="toast" hidden role="status"></div>
+  <div id="warning" hidden role="alert"></div>
+</body>
+</html>

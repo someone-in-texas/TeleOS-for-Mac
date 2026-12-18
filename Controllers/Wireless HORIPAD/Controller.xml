@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<controller schema="1" id="teleos.horipad" name="Wireless HORIPAD" version="1.0" driver="horipad" layout="switch">
+  <device vendorID="0x0f0d" productID="0x00f6" product="Lic Pro Controller" transport="Bluetooth" usage="gamepad"/>
+  <match vendor="Lic Pro Controller"/>
+</controller>

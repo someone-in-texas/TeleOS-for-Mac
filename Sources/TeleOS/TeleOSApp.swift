@@ -1,0 +1,151 @@
+import AppKit
+import CartridgeKit
+import Foundation
+
+@main @MainActor
+struct TeleOSApp {
+    static func main() {
+        if CommandLine.arguments.dropFirst().first == "--source-info" {
+            // Used by the local packager. A checkout may have moved ahead
+            // by the time the user next opens the installed application.
+            guard CommandLine.arguments.count == 3,
+                let revision = try? GitCheckout(URL(fileURLWithPath: CommandLine.arguments[2])).revision(),
+                let encoded = try? JSONEncoder().encode(revision)
+            else { exit(1) }
+            FileHandle.standardOutput.write(encoded)
+            return
+        }
+        if CommandLine.arguments.dropFirst().first == "--list-controllers" {
+            ControllerIdentity.list()
+            return
+        }
+        if CommandLine.arguments.dropFirst().first == "--validate-controller" {
+            validateProfile(Array(CommandLine.arguments.dropFirst(2)))
+            return
+        }
+        if CommandLine.arguments.dropFirst().first == "--mark-unread" {
+            let defaults = UserDefaults.standard
+            let library = Resources.library(
+                external: defaults.stringArray(forKey: "cartridges") ?? [], lastPlayed: [:])
+            guard CommandLine.arguments.count == 3,
+                let game = library.games.first(where: { $0.id == CommandLine.arguments[2] })
+            else {
+                let ids = library.games.map(\.id).joined(separator: ", ")
+                FileHandle.standardError.write(
+                    Data("Use --mark-unread with an installed cartridge ID (\(ids)).\n".utf8))
+                exit(64)
+            }
+            GameUpdates(defaults: defaults).markUnread(game)
+            guard defaults.synchronize() else { exit(74) }
+            DistributedNotificationCenter.default().postNotificationName(
+                Resources.updateNotice, object: Bundle.main.bundleIdentifier, userInfo: nil,
+                deliverImmediately: true)
+            print("Marked \(game.id) as unread.")
+            return
+        }
+        if CommandLine.arguments.contains("--check-controller") {
+            checkController()
+            return
+        }
+        let app = NSApplication.shared
+        let delegate = Application()
+        app.delegate = delegate
+        app.setActivationPolicy(.regular)
+        withExtendedLifetime(delegate) { app.run() }
+    }
+
+    /// Offline profile and input fixture check. No app, HID manager or writes.
+    private static func validateProfile(_ arguments: [String]) {
+        do {
+            guard arguments.count == 1 || (arguments.count == 3 && arguments[1] == "--report") else {
+                throw CartridgeError("Use --validate-controller <folder or Controller.xml> [--report <hex bytes>].")
+            }
+            let selection = URL(fileURLWithPath: arguments[0])
+            let profile = try ControllerProfile(at: selection)
+            print("\(profile.name) · \(profile.id) · \(profile.driver.rawValue) · v\(profile.version)")
+            guard arguments.count == 3 else { return }
+            guard let report = profile.report else { throw CartridgeError("Only HID mappings take reports.") }
+            let text = arguments[2].filter { !$0.isWhitespace }
+            let digits = Array(text.utf8)
+            guard digits.count == report.byteCount * 2 else {
+                throw CartridgeError("Expected \(report.byteCount) input bytes.")
+            }
+            let bytes = try stride(from: 0, to: digits.count, by: 2).map { index -> UInt8 in
+                let pair = String(decoding: digits[index...index + 1], as: UTF8.self)
+                guard let value = UInt8(pair, radix: 16) else {
+                    throw CartridgeError("Use hexadecimal byte pairs.")
+                }
+                return value
+            }
+            guard let state = report.decode(id: report.id, bytes: bytes) else {
+                throw CartridgeError("Report ID mismatch.")
+            }
+            print("Buttons \(state.buttons)\nAxes \(state.axes)\nHome \(state.home) · Capture \(state.capture)")
+        } catch {
+            FileHandle.standardError.write(Data((error.localizedDescription + "\n").utf8))
+            exit(64)
+        }
+    }
+
+    /// The sleep diagnostic requires explicit invocation and exactly one pad.
+    static func checkController() {
+        let link = SwitchPadLink()
+        var devices = PlayerSlots<String>()
+        var received = Set<String>()
+        var slept = false
+        var confirmed = Set<String>()
+        let sleepTest = CommandLine.arguments.contains("--test-sleep")
+        let lightTest = CommandLine.arguments.contains("--light")
+        link.connected = { key, model in
+            guard let index = devices.connect(key) else { return }
+            print("Player \(index + 1) verified Bluetooth \(model.displayName)")
+            if slept || lightTest {
+                link.restoreLight(index + 1, on: key) { devices.seats[index] == key }
+            }
+        }
+        link.disconnected = { key, requested in
+            devices.disconnect(key)
+            received.remove(key)
+            confirmed.remove(key)
+            if requested {
+                print("Sleep confirmed. Press a button to wake the controller.")
+                slept = true
+            }
+        }
+        link.report = { key, _ in
+            if received.insert(key).inserted, let index = devices.seats.firstIndex(of: key) {
+                print("Player \(index + 1) input verified")
+            }
+        }
+        link.status = { key, status in
+            guard let index = devices.seats.firstIndex(of: key) else { return }
+            print("Player \(index + 1) \(status ?? "light set")")
+            if status == nil { confirmed.insert(key) }
+        }
+        let catalog = ControllerCatalog(
+            bundled: Resources.controllers,
+            personal: Resources.personal.appendingPathComponent("MyControllers"))
+        guard link.start(catalog.builtIns) else {
+            print("IOHID unavailable")
+            return
+        }
+        defer { link.stop() }
+        RunLoop.main.run(until: Date().addingTimeInterval(lightTest ? 3.0 : 1.5))
+        let keys = devices.seats.compactMap { $0 }
+        if keys.isEmpty { print("No verified Bluetooth Switch controllers") }
+        if sleepTest && !lightTest {
+            guard keys.count == 1, let key = keys.first else {
+                print("Sleep test requires exactly one verified Bluetooth Switch controller")
+                return
+            }
+            link.send(.sleep, to: key)
+            let timeout = Date().addingTimeInterval(180)
+            while Date() < timeout && !(slept && received.contains(key) && confirmed.contains(key)) {
+                RunLoop.main.run(until: Date().addingTimeInterval(0.2))
+            }
+            print(
+                slept && received.contains(key) && confirmed.contains(key)
+                    ? "Sleep, wake, input and light confirmed" : "Timed out")
+        }
+    }
+}

@@ -1,0 +1,13 @@
+.build/
+.swiftpm/
+/Settings/Contributor.local.conf
+/MyCartridges/*
+!/MyCartridges/.gitkeep
+/MyControllers/*
+!/MyControllers/.gitkeep
+/MyPhotos/*
+!/MyPhotos/.gitkeep
+.DS_Store
+build/
+*.xcuserstate
+xcuserdata/

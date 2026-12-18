@@ -1,0 +1,27 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<controller schema="1" id="example.cloud-pad" name="Cloud Pad" version="1.0" driver="hid" layout="standard">
+  <device vendorID="0xf00d" productID="0xcafe" product="Example Cloud Pad" transport="USB" usage="gamepad"/>
+  <match vendor="Example Cloud Pad"/>
+  <!-- Neutral input in hex, including report ID: 01 00 00 08 80 80 80 80 00 00 -->
+  <report id="1" bytes="10">
+    <button name="south" byte="1" bit="0"/>
+    <button name="east" byte="1" bit="1"/>
+    <button name="west" byte="1" bit="2"/>
+    <button name="north" byte="1" bit="3"/>
+    <button name="leftShoulder" byte="1" bit="4"/>
+    <button name="rightShoulder" byte="1" bit="5"/>
+    <button name="view" byte="1" bit="6"/>
+    <button name="menu" byte="1" bit="7"/>
+    <button name="leftStick" byte="2" bit="0"/>
+    <button name="rightStick" byte="2" bit="1"/>
+    <button name="home" byte="2" bit="2"/>
+    <button name="capture" byte="2" bit="3"/>
+    <hat byte="3"/>
+    <axis name="leftX" byte="4" format="u8"/>
+    <axis name="leftY" byte="5" format="u8"/>
+    <axis name="rightX" byte="6" format="u8"/>
+    <axis name="rightY" byte="7" format="u8"/>
+    <trigger name="leftTrigger" byte="8"/>
+    <trigger name="rightTrigger" byte="9"/>
+  </report>
+</controller>

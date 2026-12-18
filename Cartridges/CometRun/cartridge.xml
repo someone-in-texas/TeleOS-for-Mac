@@ -1,0 +1,15 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- Cartridge guide: ../../CARTRIDGE-SPEC.md -->
+<cartridge schema="1" id="teleos.comet-run">
+  <title>Comet Run</title>
+  <version>3.0.0</version>
+  <developer>TeleOS</developer>
+  <updated>2026-12-18</updated>
+  <genre>Arcade</genre>
+  <players min="1" max="4"/>
+  <description>Chase 42 stars on 14 courses, from sunset canyons to a midnight fjord. Upgrade your ship, fly endless routes or race with up to three friends.</description>
+  <controls>Steer with a stick, D-pad, arrow keys, A/D or pointer. Press A, Space or click to boost. Pause with +, Menu or Esc. In Quick Race, press A to join.</controls>
+  <runtime type="web" root="site" entry="index.html" suspension="managed"/>
+  <developerLog src="flight-log.html"/>
+  <icon src="cover.jpg"/>
+</cartridge>

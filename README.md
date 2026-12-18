@@ -1,0 +1,268 @@
+# TeleOS Game Console
+
+Turn a Mac into a living-room console. Pick a game, play solo or with friends, and press Home to suspend and resume. Comet Run and two controller profiles are included.
+
+[**How to install**](#how-to-install) · [Make Your First Game](#make-your-first-game)
+
+**Pass the controller** · 2:20 · TeleOS 1.5.0 · Turn on sound for narration and music.
+
+https://github.com/user-attachments/assets/c2f9548a-d6a9-4240-8bd4-7432af52c1d0
+
+[Download in 1080p](https://github.com/someone-in-texas/TeleOS-for-Mac/releases/download/v1.5.0/TeleOS-1.5.0-Overview.mp4) · [Transcript](docs/overview/Transcript.md) · [English captions](docs/overview/TeleOS.en.vtt)
+
+## How to install
+
+Use macOS 14 or newer and a Swift 6 toolchain from Xcode or the Command Line Tools. Keep the checkout on your Mac for updates and your personal library. Only build a repository you trust. Its scripts run with your account’s permissions.
+
+### Recommended · Paste this into Codex or Claude Code
+
+> Clone https://github.com/someone-in-texas/TeleOS-for-Mac into a new folder on this Mac. Read docs/agent-install-instructions.md there and follow it with me to install and verify TeleOS.
+
+<details>
+<summary>Copy as one line</summary>
+
+```text
+Clone https://github.com/someone-in-texas/TeleOS-for-Mac into a new folder on this Mac. Read docs/agent-install-instructions.md there and follow it with me to install and verify TeleOS.
+```
+
+</details>
+
+[Read the agent installation guide](docs/agent-install-instructions.md) · [Create your own game](docs/agent-game-instructions.md) · [How updates work](docs/UPDATES.md)
+
+### Install by hand
+
+Install the tools with `xcode-select --install` if needed. Choose a new checkout folder. If you already have one, see [Updates](#updates).
+
+```sh
+git clone https://github.com/someone-in-texas/TeleOS-for-Mac.git "$HOME/Games/TeleOS" &&
+  cd "$HOME/Games/TeleOS" &&
+  make install &&
+  open "$HOME/Applications/TeleOS.app"
+```
+
+### Install with curl
+
+Download and inspect [the installer](scripts/install-from-github.sh). Press `q` to leave the viewer. It clones into a new `~/Games/TeleOS` folder, shows the commit and waits for you to type `INSTALL` before running the build.
+
+```sh
+(
+  set -euo pipefail
+  file="$(mktemp -t teleos-install)"
+  trap 'rm -f "$file"' EXIT
+  curl --disable --proto '=https' -fsSL --max-redirs 0 \
+    -H 'Accept: application/vnd.github.raw+json' \
+    'https://api.github.com/repos/someone-in-texas/TeleOS-for-Mac/contents/scripts/install-from-github.sh?ref=main' \
+    -o "$file"
+  less "$file"
+  /bin/bash "$file"
+)
+```
+
+The installer checks the local signature and makes a Desktop shortcut when possible. To skip the shortcut use `DESKTOP_SHORTCUT=0 make install`. Local builds use ad hoc signing by default. Set `SIGN_IDENTITY` to use a signing identity. The installer does not notarize the app.
+
+## Make Your First Game
+
+Paste this prompt into Codex or Claude Code in your TeleOS checkout. The [game creation guide](docs/agent-game-instructions.md) walks you through the design and playtests.
+
+> Read AGENTS.md and docs/agent-game-instructions.md. Ask me about my idea, players and controls. Guide me from a small playable prototype to a tested, polished game in a new MyCartridges folder. Let me play and give feedback along the way.
+
+<details>
+<summary>Copy as one line</summary>
+
+```text
+Read AGENTS.md and docs/agent-game-instructions.md. Ask me about my idea, players and controls. Guide me from a small playable prototype to a tested, polished game in a new MyCartridges folder. Let me play and give feedback along the way.
+```
+
+</details>
+
+The [optional tool check](docs/agent-game-instructions.md#get-the-mac-ready-together) helps you set up Blender, sound tools and browser tests when you want them. Game and controller work stays in the chosen project. Contributor mode is off in new downloads. [The agent instructions](AGENTS.md) explain how a contributor can opt in locally. This is an instruction for coding assistants, and the app never reads it.
+
+![Comet Run on the TeleOS Home screen](docs/images/home.jpg)
+
+## Updates
+
+Open **Settings → Updates → Check Now**. You can opt into daily checks and, separately, use your GitHub CLI login to check private repositories. A gold Home badge appears when an update is available. Choose one item to hide that version, mute future reminders or review the update. Muted items stay in Settings.
+
+Close any suspended game first. Use a mouse or keyboard in windowed mode to install. Review the exact GitHub address and commit each time. A TeleOS update asks again before building native code and restarting. The built-in game and controllers update with TeleOS. Independent projects follow their own GitHub origins, including forks. A shared folder can supply an optional `<repository>` URL. You can keep playing offline if a repository is unavailable.
+
+![Settings shows an available update for an example game](docs/images/updates.jpg)
+
+For manual updates, quit TeleOS and run the following commands in the original checkout after reviewing your origin and confirming you have no local edits. See [source checks and recovery](docs/UPDATES.md) before resolving local changes.
+
+```sh
+git remote get-url origin
+git status --short
+# Continue only after checking the address and working tree.
+git pull --ff-only && make install && open "$HOME/Applications/TeleOS.app"
+```
+
+## Build options
+
+TeleOS uses AppKit and SwiftUI for the console, GameController and IOKit for input, and an embedded WebKit view for each web game. Cartridges and developer logs run directly from disk.
+
+* `make run` builds and opens `build/TeleOS.app` without installing it.
+* `make portable` omits checkout links, developer paths and installation metadata. Personal files live under `~/Games/TeleOS`.
+* `make test` runs unit tests. `make check` also exercises an isolated app. See [Testing](docs/TESTING.md).
+
+## Play
+
+Use a mouse, trackpad, keyboard or controller. The letter prompts follow the button labels on a Switch-style or Xbox-style pad. On a PlayStation pad, use the bottom button to select and the right button to go back.
+
+| Action | Keyboard or mouse | Controller |
+| --- | --- | --- |
+| Choose a game or tool | Arrow keys, scroll or hover | D-pad or left stick |
+| Play, resume or select | Click, Return or Space | A |
+| Back | Escape | B |
+| All Games | G, or Down twice from a cover then Return | Down twice from a cover then A |
+| Game Details | I or right-click a cover | X |
+| Mark as Unread | Game Details or right-click a cover | X, then Mark as Unread |
+| Suspend or resume | ⌘ Return, Home key or the in-game Home button | Home or Menu + View |
+| Close suspended game | Delete or ⇧⌘W | Y |
+| Controllers | C on Home or ⌘K | Controllers |
+| Take screenshot | ⇧⌘S or Game → Take Screenshot | Capture |
+| Gallery | V on Home or ⇧⌘G | Gallery |
+| Developer Log | L on Home or ⌘L | X → Developer Log, or All Games → game → Developer Log |
+| Play Stats | S on Home or ⌘Y | Play Stats |
+| Settings | ⌘, | Settings |
+| Power Off TeleOS | P or the power button beside the clock, windowed only | Mouse or keyboard only |
+| Toggle full screen | ⌃⌘F, green window button or display button | Mouse or keyboard only |
+
+In a game, move the pointer near the top edge to reveal **Home**. Escape stays available to the game. Home keeps one game in memory. You can read the log, inspect controllers or check your stats without losing the session. Starting another game asks before closing this one. Save in the game before quitting the app.
+
+Right-click the Dock icon to return Home, resume or choose a recent game.
+
+### All Games
+
+The list starts in **Home order**. Use Left and Right, the shoulder buttons or the arrows beside the sort label to change it. You can sort alphabetically, by earliest first play, by most recent play or release, or by the most time, days or supported players. Games with missing dates follow dated games. Ties keep shelf order. Sorting leaves Home and its recent games unchanged.
+
+Select a title to **Play**, **Go To** its Home cover, read its **Developer Log** or open **Play Stats**. The stats card shows total time, active days, first and last recorded dates, and the day you spent the most time on that game. Multiple sessions on a day count together. A tie shows the more recent day. **View Calendar** opens that day with the game selected.
+
+## Gallery
+
+Press **Capture** on a controller or **⇧⌘S** while playing or browsing TeleOS. Each press saves the contents of the foreground game or TeleOS screen. Home, All Games, Settings, Gallery and the developer log reader all record **TeleOS** and the screen name, even with a game selected or suspended. During play, screenshots identify the running game's ID, title and version when supplied. A confirmation appears after the file is saved.
+
+![Gallery sorted by game with a filtered copy and TeleOS menu screenshots](docs/images/gallery.jpg)
+
+Choose **Gallery** on Home. Use the arrows, stick, mouse wheel or trackpad to move. Change pages with L and R, Page Up and Page Down or `[` and `]`. X or I cycles through newest, oldest, game, time of day, last saved and filter. Click a photo or press A or Return to view it. A short shutter chime plays when a screenshot saves successfully. **Settings → Menu sounds** controls the chime.
+
+* Left and Right browse photos. Use **Hide controls** (Y or H) for a clean view. Click the image or press B or Escape to restore the controls.
+* Choose **Filters** to preview Sepia, B&W, Wireframe, Neon Glow, Pixel, Twilight, Halftone or Instant. Switch between the source and preview with **Before / After** (X or I).
+* Choose **Save a Copy** to write a new full-resolution PNG. B or Escape exits the preview without saving. The original stays untouched. You can apply another filter to a copy.
+
+![Filter previews and the Save a Copy action](docs/images/photo-filters.jpg)
+
+Local builds use `MyPhotos/` in the checkout. Portable builds use `~/Games/TeleOS/MyPhotos/`. Use the folder button in windowed Gallery to open it. Each PNG carries the capture time, time-zone offset, source, version, dimensions and TeleOS version. Copies retain that information and add the filter, save time and links to the source and original IDs. To back up or move photos, copy the PNGs. Refresh Gallery with ⌘R after changing files in Finder.
+
+The library skips files without valid TeleOS metadata. No game can request a screenshot through the cartridge bridge. An open system sheet, a display transition or a game still loading can temporarily prevent capture.
+
+## Controllers
+
+The mouse and keyboard take priority on Home. While Player 1 is navigating, the other controllers see a **Switch to Player 1** hint. Pause for two seconds to let someone else navigate. Capture still works for every seat. In **Change Order**, press X on the controller you want to promote.
+
+The [controller specification](CONTROLLER-SPEC.md) covers both macOS gamepad mappings and raw HID input. Use **Controllers → Import Controller…** in windowed mode with the keyboard or mouse. Choose **From GitHub** or select **Choose Local** for a folder or its `Controller.xml`. TeleOS validates the profile and copies just the XML. **Controller Types** lists the built-in and personal profiles, shows skipped entries and lets you refresh after edits.
+
+[Controllers/](Controllers/) contains the bundled Switch Pro and Wireless HORIPAD profiles. `MyControllers/` holds personal profiles in a local build. A portable build uses `~/Games/TeleOS/MyControllers/`. [Example profiles](Examples/Controllers/) are available for developers.
+
+Open **Controllers** to see up to four players. Wake a paired controller with a button. To pair a new one in windowed mode, select **Find Controllers** and put it in pairing mode. Use **Bluetooth Settings** if macOS needs to complete pairing. **Paired Controllers** lists compatible Classic Bluetooth gamepads and can connect or disconnect them while preserving the pairing.
+
+Select a player to test the buttons and sticks or set the player light. Hold B to finish the test. When a pad has no usable [Home button](https://developer.apple.com/documentation/gamecontroller/gcextendedgamepad/buttonhome), press Menu + View together.
+
+TeleOS directly supports the original **Nintendo Switch Pro Controller** and the wireless HORIPAD (**Lic Pro Controller**) over Bluetooth. Two identical Pro Controllers get separate player numbers. The number of steady lights follows each pad’s seat, including after Change Order. Player 2 has two lavender indicators on screen.
+
+Select **Disconnect Controller** to put just that pad to sleep. macOS may disconnect an idle Pro Controller even while it’s charging. Press a button to wake it. **Restore lights on connect** applies the player number after pairing settles. While TeleOS is active, it checks the lights on each Pro Controller and corrects them if macOS changes them.
+
+**Controllers** shows each reported battery level and marks charging pads in green. Switch controllers report up to four bars. Other controllers may report a percentage. If a discharging pad reaches one bar or less, or 10% or less on a percentage display, a four-second warning shows its player number and lights. Connecting a charger clears the warning when the pad reports charging. Unknown battery states never trigger an alert.
+
+<img src="docs/images/battery-warning.png" width="454" alt="A temporary low battery warning identifies Player 2 by number and two lavender lights">
+
+A small waveform and **Rumble** label identify pads that support vibration. Games can [check available strengths and play an effect](CARTRIDGE-SPEC.md#rumble) on a Pro Controller or a gamepad that exposes haptics through macOS. Home stops active vibration. The wireless HORIPAD has no rumble. Other extended gamepads use the controls, player numbers and lights exposed by macOS.
+
+### Hand a game to someone else
+
+Every game gets the first player slots up to its own declared limit. Solo games use **Player 1**. Other controllers stay connected and can still open Home. An extra button press or stick movement shows a brief hint with the player number and indicator lights.
+
+<img src="docs/images/player-hint.png" width="454" alt="The Player 2 hint shows two lights and the path to Change Order">
+
+1. Press **Home** on that controller while the hint is visible, or choose **Home → Controllers → Change Order**.
+2. Press **X** on the controller you want as Player 1. You can also select a controller and a destination. An occupied number swaps the two players.
+3. Return Home and resume. The new order applies to all games in this console session.
+
+Disconnecting a pad leaves its number open. A returning controller can reclaim it when available. With four seats in use, an additional device waits for a vacancy.
+
+## Power off
+
+On Home in windowed mode, select the power button beside the clock or press **P**. The prompt starts on **Cancel**. Choose **Power Off TeleOS** with the mouse or press Down and Return. A gamepad cannot open or confirm it. Escape cancels and keeps any suspended game available.
+
+TeleOS asks each supported Bluetooth Switch Pro Controller and HORIPAD to sleep. For other compatible gamepads it requests a [Bluetooth disconnect](https://developer.apple.com/documentation/iobluetooth/iobluetoothdevice/closeconnection%28%29) when the paired Classic Bluetooth name and device class match. This preserves pairing. The console waits up to six seconds for disconnects and lets you know if a pad may need to be turned off manually. After a successful disconnect, the shutdown screen stays visible for another 1.8 seconds before TeleOS closes the game through its normal save hooks and quits. **The Mac stays on.** Ordinary ⌘Q leaves controller power alone.
+
+## On a TV
+
+In macOS Control Center, choose **Screen Mirroring**, select the AirPlay display and put TeleOS in full screen. Home scales to the window with room around the edges. **TV scaling** enlarges compatible game interfaces. Games can also manage their own resolution.
+
+Use **Settings** for automatic full-screen startup, quieter music, menu sounds or reduced motion. The speaker at the top of Home toggles the music. Reduce Motion in TeleOS or macOS stops the stars, the light traveling along the rings and the soft changes in the aurora and clouds.
+
+In full screen, **Add Game**, **Import Controller**, **Show in Finder**, pairing and other desktop actions are unavailable. Gallery and screenshot capture work in either display mode. Game file pickers and downloads are unavailable. Normal in-game saving, wake, player lights, testing and Change Order remain available. Switch back with the mouse or ⌃⌘F to manage files.
+
+## Games and logs
+
+**[Comet Run](docs/COMET-RUN.md)** opens with the Starfall Circuit. Give one of six pilot files a name, collect up to 42 stars across 14 courses and fly against your best ghost. Endless and Daily Run use the same pilot files. For a quick race, choose **Fly now** or **Start together** with up to four players. Try a one-minute canyon sprint or take the headlights out on Midnight Fjord. The [game entry](Cartridges/CometRun/site/index.html) also runs directly in a browser.
+
+### Local game repositories
+
+Keep independent game checkouts in `MyCartridges/` at the root of this project. The console repository tracks only `.gitkeep` inside `MyCartridges/`, `MyControllers/` and `MyPhotos/`. Each game keeps its own history, dependencies and build. Run Git and game-specific commands inside the corresponding checkout.
+
+[Lantern Isles](Examples/LanternIsles/cartridge.xml) is a sample manifest with a cover embedded in the XML. [Comet Run](Cartridges/CometRun) is the bundled, playable example.
+
+A local build scans the immediate subfolders of `MyCartridges/` whenever you refresh the library. Use **All Games → Refresh Library** after adding or rebuilding a game. If you move the whole console checkout, run `make install` again to update the installed path. Use **Add Game** to register a folder elsewhere on disk.
+
+TeleOS reads the games from disk without rebuilding them or running browser servers. A link to the same checkout in `~/Games/TeleOS` produces just one cover. When you move a checkout on the same Mac, TeleOS automatically reuses its saves and play history as long as the cartridge ID stays the same. There is no need to export or import a save.
+
+### Other games and developer logs
+
+To add a game, choose **Add Game** or ⌘O. Choose **From GitHub** for a trusted repository with a ready-to-play `cartridge.xml` at its root. With **Choose Local**, select a trusted folder or its `cartridge.xml`. TeleOS remembers the local path. It also scans `~/Games/TeleOS` for a cartridge there or in each immediate subfolder. Use **All Games → Refresh Library** after moving or rebuilding a game. Removing a manually added game from the library preserves its files and saves.
+
+Open **Developer Log** through Game Details or All Games to read the latest local HTML. For games without a log, All Games shows a disabled **No log** row. The Game menu and keyboard shortcut also respect availability. Press ⌘R or X to reload an open log. On a controller, Up and Down scroll, Left and Right move between links, A activates, and B goes back. Opening a log leaves play order and game time alone.
+
+For the console’s own release notes, choose **Settings → TeleOS Developer Log**. The first entry shows the installed version and build number. The notes work offline and in full screen. **Done**, B or Escape returns to the same Settings row.
+
+[Read the cartridge specification](CARTRIDGE-SPEC.md) for covers, current developer logs, standalone browser support, controller limits and lifecycle hooks.
+
+### New games and blue update dots
+
+A soft gold glow pulses along each unplayed cover, inside the cyan selection ring. Reduce Motion keeps it steady. New games stay together in discovery order at the left of Home. After the first successful foreground launch, the cover joins your recent games. Reading a log or opening Details leaves the glow in place.
+
+A glowing blue dot means a game has changed since the last time you played it, or someone marked it unread. Checking its details or reading its log leaves the dot in place. Play the updated game to clear it. A fresh game starts without a dot.
+
+After a playtest, open **Game Details → Mark as Unread**, or right-click the cover and choose **Mark as Unread**. Agents can do this from the command line without opening a window. Replace the last argument with the installed cartridge ID.
+
+```sh
+"$HOME/Applications/TeleOS.app/Contents/MacOS/TeleOS" --mark-unread teleos.comet-run
+```
+
+Marking a game preserves its saves, play time and position on Home. See [Update badges](CARTRIDGE-SPEC.md#update-badges) for detection rules and the test workflow.
+
+## Play Stats and saves
+
+![Play Stats calendar with illustrative test activity](docs/images/play-stats.jpg)
+
+The calendar shows **time played per day and per game**. The example above uses test data. Select a date for details. The list includes only games with time recorded in the selected period. Use the game filter and switch between day, month and all-time totals.
+
+| Action | Keyboard | Controller |
+| --- | --- | --- |
+| Move by day or week | Arrows | D-pad or stick |
+| Previous or next month | [ or ] | L or R |
+| Change game filter | I | X |
+| Change period | Return | A |
+| Today | T | Y |
+
+Time starts when a game loads and includes its own title screen and menus. TeleOS stops counting when you suspend, leave the app or open a native sheet. Counts are saved locally by calendar day. Existing saves do not add play time retroactively.
+
+Game saves use a separate persistent WebKit store for each cartridge ID. Keep that ID stable across updates. Browser saves and TeleOS saves are independent. When a game offers file export, you can use it in windowed mode to back up or transfer progress.
+
+## More
+
+[Cartridge specification](CARTRIDGE-SPEC.md) · [Controller specification](CONTROLLER-SPEC.md) · [Tests and hardware checks](docs/TESTING.md) · [Artwork and music](docs/ART.md)
+
+## License
+
+The code, examples and documentation text use the [MIT license](LICENSE). See the [media notice](NOTICE) for the TeleOS logo, artwork, game graphics, music, sound effects and video.

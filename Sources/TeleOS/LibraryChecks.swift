@@ -1,0 +1,193 @@
+#if DEBUG
+import AppKit
+import CartridgeKit
+
+extension ConsoleChecks {
+    static func checkLibrary(_ host: ConsoleWindow) async throws {
+        let c = host.console
+        try checkCheckoutFolders(c)
+        guard let game = c.games.first(where: { $0.id == "teleos.comet-run" }) else {
+            throw CartridgeError("Missing sample game")
+        }
+        let ordered = c.games.map(\.id)
+        let selected = c.selected?.id
+        c.perform(.allGames)
+        try require(c.choices.prefix(ordered.count).map(\.id) == ordered, "Default order changed")
+        c.row = c.libraryGames.firstIndex { $0.id == game.id }!
+        c.handle(.select)
+        try require(
+            c.choices.map(\.title) == ["Play", "Go To", "Developer Log", "Play Stats"], "Wrong action order")
+        c.row = 3
+        c.handle(.select)
+        try require(c.stats.records[game.id] == nil && c.choices[c.row].title == "Back", "Unplayed record invented")
+        try await pause(0.3)
+        try capture(host.homeView, "game-stats-empty")
+        c.handle(.back)
+        try require(c.row == 3, "Lost stats row")
+        c.handle(.back)
+        try require(c.choices[c.row].id == game.id, "Lost game in library")
+        let calendar = c.stats.calendar
+        var history = PlayHistory()
+        let noon = calendar.date(from: DateComponents(year: 2026, month: 12, day: 16, hour: 12))!
+        for (offset, duration) in [(-12, 92.0), (-4, 3240), (-4, 3000), (-2, 287.0)] {
+            history.record(
+                id: game.id, title: game.title, seconds: duration,
+                endingAt: calendar.date(byAdding: .day, value: offset, to: noon)!)
+        }
+        c.stats.setFixture(history)
+        try require(c.stats.records[game.id]?.bestTime == 6240, "Incorrect daily total")
+        for kind in LibraryOrder.allCases {
+            try require(c.libraryOrder == kind, "Couldn't cycle through all orders")
+            if kind == .time {
+                try require(c.libraryGames.first?.id == game.id, "Duration sort")
+                try await pause(0.3)
+                try capture(host.homeView, "library")
+            }
+            c.handle(.next, fromController: true)
+        }
+        try require(c.libraryOrder == .home && c.games.map(\.id) == ordered, "Home changed with sort")
+        c.handle(.left)
+        try require(c.libraryOrder == .players, "Order didn't wrap")
+        c.row = c.libraryGames.firstIndex { $0.id == game.id }!
+        try await tap(1, c)
+        try await pause(0.3)
+        try capture(host.homeView, "library-actions")
+        try await tap(13, c)
+        try await tap(13, c)
+        try await tap(1, c)
+        try await wait("selected library log") { c.reader?.loading == false }
+        try require(c.reader?.game.id == game.id && c.selected?.id == selected, "Log targeted the Home game")
+        c.closeLog()
+        try require(c.choices[c.row].title == "Developer Log", "Lost game on reader return")
+        try await tap(13, c)
+        try await tap(1, c)
+        guard case .gameStats(game.id, true) = c.panel else { throw CartridgeError("Missing per-game stats") }
+        try await pause(0.3)
+        try capture(host.homeView, "game-stats")
+        try await tap(1, c)
+        try require(c.stats.filter == game.id && c.stats.day == c.stats.records[game.id]?.bestDay, "Wrong calendar")
+        try await tap(0, c)
+        try await tap(0, c)
+        try await tap(0, c)
+        try require(
+            c.choices[c.row].id == game.id && c.selected?.id == selected && c.lastPlayed.isEmpty,
+            "Statistics changed the shelf or lost the row")
+        c.handle(.select)
+        c.handle(.down)
+        c.handle(.select)
+        try require(
+            c.panel == nil && c.selected?.id == game.id && c.tool == nil && c.session == nil, "Go To launched")
+        c.perform(.allGames)
+        c.row = c.libraryGames.firstIndex { $0.id == game.id }!
+        c.handle(.select)
+        c.handle(.select)
+        let live = try await playing(c, id: game.id)
+        c.home()
+        c.perform(.allGames)
+        c.row = c.libraryGames.firstIndex { $0.id == game.id }!
+        c.handle(.select)
+        try require(c.choices.first?.value == "Resume", "Missing resume hint")
+        c.handle(.select)
+        try require(c.session === live && c.state == .playing, "Play did not resume the suspended game")
+        c.closeGame()
+        try await wait("close library session") { c.session == nil }
+        print("PASS library sort, Play, Go To, reader, best day, calendar, Back and resume")
+    }
+
+    private static func checkCheckoutFolders(_ console: Console) throws {
+        let fm = FileManager.default
+        let local =
+            !Resources.bundled
+            || fm.fileExists(atPath: Resources.root.appendingPathComponent("LocalCartridges.txt").path)
+        let expected =
+            local ? Resources.project : fm.homeDirectoryForCurrentUser.appendingPathComponent("Games/TeleOS")
+        try require(Resources.personal.path == expected.path, "Incorrect personal folder")
+        let base = console.personal.appendingPathComponent("test-library")
+        let project = base.appendingPathComponent("console")
+        let folder = project.appendingPathComponent("MyCartridges")
+        let legacy = base.appendingPathComponent("neighbor/cartridge.xml")
+        let manifest = folder.appendingPathComponent("Example/cartridge.xml")
+        try fm.createDirectory(at: legacy.deletingLastPathComponent(), withIntermediateDirectories: true)
+        try Data().write(to: legacy)
+        try require(Resources.localManifests(in: project).isEmpty, "Scanned an unrelated sibling")
+        try fm.createDirectory(at: folder, withIntermediateDirectories: true)
+        try Data().write(to: folder.appendingPathComponent(".gitkeep"))
+        try require(Resources.localManifests(in: project).isEmpty, "Placeholder is visible")
+        try fm.createDirectory(at: manifest.deletingLastPathComponent(), withIntermediateDirectories: true)
+        try Data().write(to: manifest)
+        try require(Resources.localManifests(in: project) == [manifest], "Personal library did not take priority")
+    }
+
+    static func checkProfiles(_ host: ConsoleWindow) async throws {
+        let c = host.console
+        let hub = c.hub
+        try require(
+            hub.catalog.profiles.count == 2 && hub.catalog.issues.isEmpty,
+            "Expected both packaged profiles. \(hub.catalog.issues)")
+        let source = Resources.project.appendingPathComponent("Examples/Controllers/Cloud Pad")
+        c.perform(.controllers)
+        c.row = c.choices.firstIndex { $0.id == "importController" }!
+        try await pause(0.3)
+        try capture(host.homeView, "import-controller")
+        try await tap(1, c)
+        try require(host.window?.attachedSheet == nil, "Controller opened a picker")
+        c.importController(source)
+        try require(hub.catalog.profiles.count == 2, "Pad input installed a profile")
+        c.usingPad = false
+        c.displayMode(fullscreen: false, changing: true)
+        c.importController(source)
+        c.displayMode(fullscreen: true)
+        c.chooseController()
+        c.importController(source)
+        try require(
+            !c.importType.enabled && host.window?.attachedSheet == nil && hub.catalog.profiles.count == 2,
+            "Full screen installed a controller")
+        c.displayMode(fullscreen: false)
+        c.importController(source)
+        guard case .controllerTypes = c.panel, hub.catalog.profiles.count == 3,
+            let profile = hub.catalog.profiles.last, profile.id == "example.cloud-pad"
+        else { throw CartridgeError("Windowed import failed") }
+        try await pause(0.3)
+        try capture(host.homeView, "controller-types")
+        c.handle(.select)
+        guard case .profile(profile.id) = c.panel else { throw CartridgeError("Missing controller details") }
+        c.dismissPanel()
+        let exists = hub.catalog.personal.appendingPathComponent(profile.name + "/Controller.xml")
+        let initial = try Data(contentsOf: exists)
+        c.importController(source)
+        guard case .controllerProblem = c.panel else { throw CartridgeError("Duplicate installed") }
+        try require(try Data(contentsOf: exists) == initial, "Import replaced a previous mapping")
+        c.handle(.back)
+        c.importController(
+            Resources.project.appendingPathComponent("Examples/Controllers/Arcade Stick/Controller.xml"))
+        try require(hub.catalog.profiles.count == 4, "File import failed")
+        guard let stick = hub.catalog.profile(vendor: "Example Arcade Stick", category: "Stick"),
+            let capture = profile.report?.decode(id: 1, bytes: [1, 0, 8, 8, 128, 128, 128, 128, 0, 0])
+        else { throw CartridgeError("Couldn't read example mappings") }
+        var click = PadState()
+        click.buttons[11] = 1
+        for (index, type, input) in [(1, stick, click), (2, profile, capture)] {
+            hub.simulate(index: index, PadState(), profile: type)
+            let previous = hub.frames
+            hub.simulate(index: index, input)
+            try require(c.gallery.writing && hub.frames == previous, "Capture mapping leaked to game")
+            hub.simulate(index: index, PadState())
+            try await wait("custom controller capture") { !c.gallery.writing }
+            let files = try await c.gallery.store.index()
+            try require(
+                files.photos.count == index
+                    && files.photos.allSatisfy {
+                        $0.metadata.origin == PhotoOrigin(screen: "Controller Types", version: Resources.version)
+                    }, "Custom mapping missed Capture")
+            hub.simulate(index: index, nil)
+        }
+        let reloaded = ControllerHub(personal: c.personal)
+        try require(reloaded.catalog.profiles == hub.catalog.profiles, "Reopening lost controller types")
+        try FileManager.default.removeItem(at: exists.deletingLastPathComponent())
+        c.choices.first { $0.id == "refreshTypes" }?.action()
+        try require(hub.catalog.profiles.count == 3 && !hub.catalog.profiles.contains(profile), "Refresh failed")
+        c.home()
+        print("PASS controller packaging, file and folder import, reload, collision, desktop-only controls")
+    }
+}
+#endif
