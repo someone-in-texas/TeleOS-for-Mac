@@ -266,3 +266,5 @@ Game saves use a separate persistent WebKit store for each cartridge ID. Keep th
 ## License
 
 The code, examples and documentation text use the [MIT license](LICENSE). See the [media notice](NOTICE) for the TeleOS logo, artwork, game graphics, music, sound effects and video.
+
+<sub>Selling a game or a device with TeleOS preinstalled? See [Commercial use](COMMERCIAL-USE.md).</sub>
