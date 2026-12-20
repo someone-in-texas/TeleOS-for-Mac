@@ -10,6 +10,8 @@ private struct PendingVersion: Codable {
     let version: String
     let display: String
     let commit: String
+    let policy: UpdatePolicy?
+    let installedManifest: String?
 
     init(_ package: InstalledPackage, _ release: GitHubRelease) {
         source = package.source
@@ -18,10 +20,13 @@ private struct PendingVersion: Codable {
         version = package.reminderVersion(release)
         display = release.displayVersion
         commit = release.revision.short
+        policy = package.updatePolicy
+        installedManifest = package.digest
     }
     func applies(to package: InstalledPackage) -> Bool {
         source.matches(package.source) && branch == package.branch
             && installed == (package.revision?.commit ?? package.digest)
+            && policy == package.updatePolicy && (installedManifest == nil || installedManifest == package.digest)
     }
 }
 
@@ -30,6 +35,7 @@ final class SoftwareUpdates {
     weak var console: Console?
     private let defaults: UserDefaults
     private var receipts: [String: InstallReceipt]
+    private var observations: [String: UpdateObservation]
     private var pending: [String: PendingVersion]
     private var checked = Set<String>()
     private var explanations = [String: String]()
@@ -65,6 +71,7 @@ final class SoftwareUpdates {
             return (try? JSONDecoder().decode(T.self, from: data)) ?? fallback
         }
         receipts = read("githubReceipts", [:])
+        observations = read("githubObservations", [:])
         pending = read("githubAvailable", [:])
         reminders = read("githubReminders", UpdateReminders())
         backups = defaults.dictionary(forKey: "githubRecovery") as? [String: String] ?? [:]
@@ -150,6 +157,7 @@ final class SoftwareUpdates {
         let version = Resources.versionLabel.replacingOccurrences(of: "Version ", with: "").replacingOccurrences(
             of: "  ·  ", with: " · ")
         let saved = receipts
+        let observed = observations
         let login = useLogin
         if online {
             checking = "Reading installed versions…"
@@ -160,7 +168,7 @@ final class SoftwareUpdates {
             let list = await Task.detached(priority: .utility) {
                 UpdateInventory(
                     checkout: source, installed: revision, systemVersion: version, games: games,
-                    controllers: catalog, receipts: saved)
+                    controllers: catalog, receipts: saved, observations: observed)
             }.value
             guard let self, self.serial == ticket else { return }
             self.replace(with: list)
@@ -180,8 +188,7 @@ final class SoftwareUpdates {
                     self.checking = "Checking " + item.title + "…"
                     self.changed()
                     do {
-                        let release = try await client.release(
-                            source: item.source, branch: item.branch, kind: item.kind)
+                        let release = try await client.candidate(for: item)
                         guard self.serial == ticket else { return }
                         let available = try await Task.detached(priority: .utility) { try item.available(release) }
                             .value
@@ -227,11 +234,24 @@ final class SoftwareUpdates {
     }
 
     func record(_ release: GitHubRelease, for item: InstalledPackage, available: Bool = true) throws {
-        try item.verify(release)
+        let newer = try item.hasUpdate(release)
+        // The item in an open panel may predate this check. A second
+        // lookup for review must still detect a tag that moved in between.
+        let previous = observations[item.id]
+        let same = previous?.applies(to: item) == true
+        if same { try previous?.verify(release) }
+        if let observation = UpdateObservation(release, for: item), !same || release.tag != nil {
+            observations[item.id] = observation
+            saveObservations()
+        }
         checked.insert(item.id)
         explanations[item.id] = nil
-        pending[item.id] = available && item.hasUpdate(release) ? PendingVersion(item, release) : nil
+        pending[item.id] = available && newer ? PendingVersion(item, release) : nil
         savePending()
+    }
+
+    private func saveObservations() {
+        defaults.set(try? JSONEncoder().encode(observations), forKey: "githubObservations")
     }
 
     func unavailable(_ item: InstalledPackage, error: Error) {
@@ -249,6 +269,8 @@ final class SoftwareUpdates {
     func installed(_ result: UpdateResult, release: GitHubRelease) {
         let key = InstalledPackage.key(release.info.kind, release.info.id)
         receipts[key] = result.receipt
+        observations[key] = nil
+        saveObservations()
         defaults.set(try? JSONEncoder().encode(receipts), forKey: "githubReceipts")
         backups[key] = result.backup?.path
         defaults.set(backups, forKey: "githubRecovery")

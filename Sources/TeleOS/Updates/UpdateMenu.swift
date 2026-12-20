@@ -1,6 +1,22 @@
 import AppKit
 import CartridgeKit
 
+extension UpdatePolicy {
+    var reminderLabel: String {
+        switch self {
+        case .commit: return "Each commit"
+        case .version: return "Newer versions"
+        case .release: return "Published releases"
+        }
+    }
+}
+
+extension InstalledPackage {
+    var reminderLabel: String {
+        updatePolicy?.reminderLabel ?? (revision == nil ? "Shared copy default" : "Each commit (default)")
+    }
+}
+
 @MainActor
 extension Console {
     var updateSummary: String {
@@ -10,7 +26,7 @@ extension Console {
         let checked =
             software.lastCheck.map { "Last checked " + $0.formatted(date: .abbreviated, time: .shortened) + "." }
             ?? "Check GitHub for new versions."
-        return checked + " You choose what to install."
+        return checked + " Open an item to see when it alerts you."
     }
 
     var updateChoices: [Choice] {
@@ -86,6 +102,7 @@ extension Console {
         } else {
             line += "  ·  Shared copy"
         }
+        if item.kind != .system { line += "  ·  " + item.reminderLabel }
         if let detail = software.detail(item) { return line + "\n" + detail }
         if let next = software.display(item) {
             line += "\nAvailable " + next + ". Review the repository before installing."
@@ -116,7 +133,8 @@ extension Console {
             entries.append(
                 Choice(
                     "eye.slash", software.hidden(item) ? "Show This Version on Home" : "Hide This Version on Home",
-                    detail: "Later versions can still appear.", id: "hide"
+                    detail: item.updatePolicy == .commit
+                        ? "Later commits can still appear." : "Later versions can still appear.", id: "hide"
                 ) {
                     self.software.toggleVersion(item)
                 })

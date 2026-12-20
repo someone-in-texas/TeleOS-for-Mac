@@ -222,11 +222,13 @@ public struct GitCheckout: Sendable {
         return target
     }
 
-    func checkoutNew(_ revision: GitRevision) throws {
-        let remote = "refs/remotes/origin/" + revision.branch
-        try git(["update-ref", remote, revision.commit])
+    func checkoutNew(_ revision: GitRevision, branchTip: Bool) throws {
+        if branchTip { try git(["update-ref", "refs/remotes/origin/" + revision.branch, revision.commit]) }
         try git(["checkout", "--quiet", "--no-recurse-submodules", "-B", revision.branch, revision.commit])
-        try git(["branch", "--set-upstream-to=origin/" + revision.branch, revision.branch])
+        // A release can predate the branch tip. Configure tracking without
+        // pretending that this historical commit is the remote's current HEAD.
+        try git(["config", "--local", "branch." + revision.branch + ".remote", "origin"])
+        try git(["config", "--local", "branch." + revision.branch + ".merge", "refs/heads/" + revision.branch])
     }
 
     /// An unpublished local commit can be newer than GitHub. Don't invite
@@ -273,7 +275,7 @@ public struct GitCheckout: Sendable {
         }
     }
 
-    func advance(from old: GitRevision, to next: GitRevision) throws {
+    func advance(from old: GitRevision, to next: GitRevision, branchTip: Bool = true) throws {
         try checkForward(from: old, to: next)
         if old.commit == next.commit { return }
         try git(["update-ref", "refs/teleos/previous", old.commit])
@@ -288,6 +290,6 @@ public struct GitCheckout: Sendable {
             throw CartridgeError("Git did not install the reviewed commit.")
         }
         // Preserve the existing remote URL, including an SSH clone used for development.
-        _ = try? git(["update-ref", "refs/remotes/origin/" + next.branch, next.commit])
+        if branchTip { _ = try? git(["update-ref", "refs/remotes/origin/" + next.branch, next.commit]) }
     }
 }

@@ -2,6 +2,26 @@ import CryptoKit
 import Foundation
 
 extension XMLElement {
+    /// Cartridge review and local play must interpret the same declaration.
+    func packageUpdatePolicy(version: String?) throws -> UpdatePolicy? {
+        guard attribute(forName: "updatePolicy") == nil else {
+            throw CartridgeError("Use a single <updatePolicy> element inside <cartridge>.")
+        }
+        guard let item = try single("updatePolicy") else { return nil }
+        guard (item.attributes ?? []).isEmpty, (item.children ?? []).allSatisfy({ $0.kind == .text }) else {
+            throw CartridgeError("Use plain text inside <updatePolicy>.")
+        }
+        let policy = try UpdatePolicy(
+            declaration: (item.stringValue ?? "").trimmingCharacters(in: .whitespacesAndNewlines))
+        if policy != .commit, let value = try single("version") {
+            guard (value.attributes ?? []).isEmpty, (value.children ?? []).allSatisfy({ $0.kind == .text }) else {
+                throw CartridgeError("Use a plain numeric <version> such as 1.4.0 for this update policy.")
+            }
+        }
+        try policy.validate(version: version)
+        return policy
+    }
+
     func repositorySource() throws -> GitHubSource? {
         guard let item = try single("repository") else { return nil }
         guard (item.attributes ?? []).isEmpty,
@@ -114,6 +134,7 @@ public struct ReleaseInfo: Equatable, Sendable {
     public let id: String
     public let title: String
     public let version: String?
+    public let updatePolicy: UpdatePolicy?
     public let allowsHTTPS: Bool
     public let repository: GitHubSource?
     public let digest: String
@@ -133,6 +154,7 @@ public struct ReleaseInfo: Equatable, Sendable {
             repository = p.repository
             title = p.name
             version = p.version
+            updatePolicy = p.updatePolicy
             id = p.id
             allowsHTTPS = false
         case .system:
@@ -144,6 +166,7 @@ public struct ReleaseInfo: Equatable, Sendable {
                 let build = plist["CFBundleVersion"] as? String, !build.isEmpty
             else { throw CartridgeError("This source doesn’t have a compatible TeleOS Info.plist.") }
             title = "TeleOS"
+            updatePolicy = nil
             repository = nil
             version = "\(v) · Build \(build)"
             id = PackageKind.systemID
@@ -170,6 +193,7 @@ public struct ReleaseInfo: Equatable, Sendable {
             title = name
             id = gameID
             version = try root.single("version")?.stringValue?.trimmingCharacters(in: .whitespacesAndNewlines)
+            updatePolicy = try root.packageUpdatePolicy(version: version)
         }
         guard (version?.count ?? 0) <= (kind == .system ? 64 : 32) else {
             throw CartridgeError("The version is too long to display safely.")
@@ -192,11 +216,16 @@ public struct GitHubRelease: Equatable, Sendable {
     public let ownerID: Int64
     public let revision: GitRevision
     public let info: ReleaseInfo
-    public init(repositoryID: Int64, ownerID: Int64, revision: GitRevision, info: ReleaseInfo) {
+    public let tag: PublishedTag?
+    public init(
+        repositoryID: Int64, ownerID: Int64, revision: GitRevision, info: ReleaseInfo,
+        tag: PublishedTag? = nil
+    ) {
         self.repositoryID = repositoryID
         self.ownerID = ownerID
         self.revision = revision
         self.info = info
+        self.tag = tag
     }
     public var displayVersion: String {
         if let version = info.version, !version.isEmpty { return version }

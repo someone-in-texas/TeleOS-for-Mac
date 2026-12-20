@@ -47,6 +47,20 @@ final class RepositoryReview: NSObject {
                 "This version includes native code and build scripts. Only continue if you trust the owner and the changes in this commit."
         }
         let version = (old.map { $0.displayVersion + " → " } ?? "") + release.displayVersion
+        let changesPolicy = old != nil && old?.updatePolicy != release.info.updatePolicy
+        var details = "\(release.info.title)    \(version)\n\(release.info.id)\nBranch  \(revision.branch)"
+        if let tag = release.tag { details += "\nRelease  \(tag.name)" }
+        details += "\nCommit  \(revision.commit)\nGitHub repository ID  \(release.repositoryID)"
+        if kind != .system {
+            let next = release.info.updatePolicy?.reminderLabel ?? "Each commit (default)"
+            if changesPolicy, let old {
+                risk +=
+                    " Future update alerts will change from \(old.reminderLabel.lowercased()) to \(next.lowercased())."
+            } else if release.info.updatePolicy == .version {
+                risk += " This checks a branch. It may include work in progress."
+            }
+            details += "\nFuture alerts  \(next)"
+        }
         alert.messageText = heading
         alert.informativeText = risk
         alert.alertStyle = .warning
@@ -54,10 +68,7 @@ final class RepositoryReview: NSObject {
         address.font = .monospacedSystemFont(ofSize: 13, weight: .semibold)
         address.isSelectable = true
         address.lineBreakMode = .byCharWrapping
-        let data = NSTextField(
-            wrappingLabelWithString:
-                "\(release.info.title)    \(version)\n\(release.info.id)\nBranch  \(revision.branch)\nCommit  \(revision.commit)\nGitHub repository ID  \(release.repositoryID)"
-        )
+        let data = NSTextField(wrappingLabelWithString: details)
         data.font = .monospacedSystemFont(ofSize: 12, weight: .regular)
         data.isSelectable = true
         data.lineBreakMode = .byCharWrapping
@@ -76,7 +87,10 @@ final class RepositoryReview: NSObject {
         alert.showsSuppressionButton = true
         consent = alert.suppressionButton!
         super.init()
-        consent.title = "I reviewed and trust this GitHub repository URL"
+        consent.title =
+            changesPolicy
+            ? "I trust this URL and accept the new update policy"
+            : "I reviewed and trust this GitHub repository URL"
         consent.state = .off
         consent.target = self
         consent.action = #selector(consentChanged)

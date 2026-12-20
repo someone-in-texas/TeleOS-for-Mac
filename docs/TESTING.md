@@ -64,6 +64,10 @@ The Swift tests cover manifest parsing, update markers and historical play dates
 
 ### GitHub and installation
 
+Run `swift test --filter 'PackageVersionTests|PackagePolicyTests|PublishedReleaseTests|ReleaseInstallTests'`. Watch the four `Fixture` lines. At version 1.4.0 the README, developer log and unfinished art each trigger only the commit rule. The 1.4.1 bump triggers both. The suite also exercises prerelease ordering, legacy unversioned copies, XML receipts, conflicting IDs, releases behind branch tips, annotated tags, moved tags during transfer, private repositories, rate limits and offline use.
+
+Run `PORTABLE=1 scripts/smoke.sh --offscreen --updates`. Inspect `update-item.png`, `review-release.png` and `moved-release.png` in `.build/previews/`. Verify normalized hidden versions survive restarting the update manager. The review sheet must show the exact release, commit and future alert policy. A changed tag must remove the gold badge and leave installed files alone.
+
 The installer tests use disposable repositories, synthetic GitHub responses and a tiny signed app. They exercise repository identity, branch and commit pinning, unsafe URLs and trees, local configuration, clean fast-forwards, ignored files, shared-folder backups, XML-only controller imports, separate native consent and recovery from a failed build. They never need a token. The packaged update check also cancels each new GitHub import, checks the URL checkbox and verifies the default native confirmation action cancels.
 
 For a real upgrade rehearsal, use two trusted revisions of a test checkout and separate writable Applications and Desktop folders. Set `TELEOS_APPLICATIONS` and `TELEOS_DESKTOP` to their absolute paths when running `make install`. Save a disposable file under each personal directory. Verify branch, source, installed version, local signature, launch readiness, recovery app, shortcuts, reminder state and personal files after the upgrade. Keep the working install and real saves out of the rehearsal. Never move a test app over a user's running copy.

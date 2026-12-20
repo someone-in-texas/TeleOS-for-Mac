@@ -12,7 +12,30 @@ TeleOS runs installed games from disk. A network connection is optional. For the
 | A mapping imported from GitHub | The repository and branch you reviewed, saved in local preferences alongside the mapping's digest. Only the XML is installed. |
 | A portable console or a package with no GitHub source | Managed locally. A portable console can still check independent packages. |
 
-GitHub checkouts use commit IDs. When the author leaves the version unchanged, a new commit can still be offered. A manually rebuilt app can be newer or older than its checkout. TeleOS records the commit it was built from and detects a new checkout source or branch. Rebuild manually after deliberately changing either. Keep the original checkout on disk.
+These are the defaults when no policy is installed. Checkouts and GitHub XML imports can receive an offer for a new commit with an unchanged version. A manually rebuilt app can be newer or older than its checkout. TeleOS records the commit it was built from and detects a new checkout source or branch. Rebuild manually after deliberately changing either. Keep the original checkout on disk.
+
+## Package update policies
+
+Open an item in **Settings → Updates** to see its source, installed version and alert rule. Independent authors can set `updatePolicy` in the [cartridge](../CARTRIDGE-SPEC.md#choose-when-players-hear-about-an-update) or [controller](../CONTROLLER-SPEC.md#update-policy) manifest. This leaves the native TeleOS updater and bundled software on their existing path.
+
+| Installed value | When an offer appears | What Hide This Version remembers |
+| --- | --- | --- |
+| Omitted | Existing behavior in the table above. Without versions a shared copy uses its manifest digest. | A different displayed version, otherwise the exact commit |
+| `commit` | A different eligible commit, including a documentation edit | The exact commit |
+| `version` | A strictly higher manifest version on the selected branch | The normalized version, including any prerelease |
+| `release` | A strictly higher stable GitHub release on the selected branch | The normalized release version |
+
+A folder or XML file sent without Git has no commit history. Under `commit`, a different manifest gives an immediate offer. If the manifest matches, TeleOS remembers that first observed commit locally and can flag subsequent changes to any file. This observation never authorizes an installation.
+
+**Recommended for authors** — use `version` to keep ordinary development quiet. Keep `1.4.0` through a README change, a log edit and an unfinished asset. Publish `1.4.1` with the next playable build. No special commit messages are required. A version alert controls reminders. The branch may still include unfinished changes when players install or review it. Choose `release` or distribute a pinned snapshot if the exact build matters.
+
+**Ordering** — use one to three decimal components, no leading zeroes, and optional SemVer `-prerelease` and `+build` identifiers. `1` = `1.0` = `1.0.0` and `1.9` < `1.10`. A prerelease sorts below its stable version. Compare dot-separated identifiers in order. Numbers compare numerically and precede text. Text uses ASCII order. A shorter matching prefix comes first, so `1-rc` < `1-rc.2` < `1-rc.10` < `1`. Build metadata never changes precedence. Use up to 32 ASCII characters for games and 24 for controllers. A missing or invalid required version stops the check with an explanation. Omitted policies keep legacy display labels and the original natural-number comparison for shared copies.
+
+**Migration** — TeleOS checks the installed policy. Adding `commit` upstream cannot bypass an installed `version` policy. To change channels, deliver the declaration through the existing channel, with a version bump for version checks and a new stable release for release checks. The review sheet shows the proposed change. Accepting and installing the update adopts it. You can also replace your own local copy deliberately and refresh. Keep IDs stable. An existing clone always follows its own origin and branch, including a fork. An imported XML mapping continues to follow its receipt. When a previously shared copy becomes a GitHub install, omitted policy follows commits.
+
+**Publishing releases** — put `release` in both the branch and the tagged manifest for new installs. Publish a GitHub release using a stable number such as `1.4.1` or `v1.4.1`. Its manifest must match the package ID and tag version. Shorter forms can be equivalent, but any `+build` suffix must match exactly. Drafts, prereleases and tags without a published release are skipped. If the selected branch has no suitable release, TeleOS explains why and keeps the local copy. It never substitutes a development tip.
+
+Checks read up to 120 entries from the [release list](https://docs.github.com/en/rest/releases/releases#list-releases) and try the six highest stable candidates. TeleOS resolves the [tag reference](https://docs.github.com/en/rest/git/refs#get-a-reference), follows at most four [annotated tag objects](https://docs.github.com/en/rest/git/tags#get-a-tag) and checks [branch ancestry](https://docs.github.com/en/rest/commits/commits#compare-two-commits). It reads the root manifest at the resolved commit. A damaged tag or mismatched manifest needs attention from the author. TeleOS checks the selected release again before and after download, stores an accepted tag and commit in the receipt and detects a moved tag on subsequent checks. Publish fixes under a new version. Never retarget a published version.
 
 ## Reminders and privacy
 
@@ -20,8 +43,8 @@ GitHub checkouts use commit IDs. When the author leaves the version unchanged, a
 
 Checking requests repository metadata, the [branch reference](https://docs.github.com/en/rest/git/refs#get-a-reference) and the [manifest at that commit](https://docs.github.com/en/rest/repos/contents#get-repository-content) from GitHub. GitHub receives the requested repositories and references, the connection information and your account if you chose to authenticate. Checks do not upload local files, photos, controller data, play history or saves. TeleOS remembers available versions, reminder choices and installation receipts locally. A cached reminder cannot authorize an install.
 
-* A **gold badge** beside TeleOS means an update is available. Open it or go to **Settings → Updates**. A **blue dot** on a game means the local game has changed since you played it.
-* Choose **Hide This Version on Home** for one release. If the displayed version is unchanged, this hides that commit. Choose **Mute All Updates for This Item** to suppress its future reminders. Both choices are reversible and keep the item in Settings.
+* A **gold badge** beside TeleOS means an installed item has an available update. Open it or go to **Settings → Updates**. A **blue dot** on a game means the local game has changed since you played it. New listings in a shop are separate. Refreshing a catalog cannot light the software badge.
+* Choose **Hide This Version on Home** for one offer, following the table above. Choose **Mute All Updates for This Item** to suppress its future reminders. Both choices are reversible and keep the item in Settings.
 * **Local copy** means the current version is available on disk. A repository can be private, renamed, offline or inaccessible. No account is needed to keep playing. If you're invited, install [GitHub CLI](https://cli.github.com/), complete [`gh auth login --hostname github.com`](https://cli.github.com/manual/gh_auth_login) and enable **GitHub CLI access**. TeleOS requests the token as needed. Never enter it into a repository field. Disable the setting to stop using that login.
 * Checking many repositories can reach [GitHub's request limits](https://docs.github.com/en/rest/using-the-rest-api/rate-limits-for-the-rest-api). Check again later. Muting changes reminders, so use the automatic checks switch to control scheduled requests.
 

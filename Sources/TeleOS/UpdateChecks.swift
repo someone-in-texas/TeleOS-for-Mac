@@ -11,6 +11,7 @@ extension ConsoleChecks {
         let url = try GitHubSource("https://github.com/example/Sky-Lab")
         let xml = try String(contentsOf: sample.manifest, encoding: .utf8)
             .replacingOccurrences(of: "</title>", with: "</title><repository>\(url.url)</repository>")
+            .replacingOccurrences(of: "</version>", with: "</version><updatePolicy>version</updatePolicy>")
         try xml.write(to: sample.manifest, atomically: true, encoding: .utf8)
         let game = try Cartridge(at: sample.manifest)
         let list = UpdateInventory(
@@ -27,6 +28,8 @@ extension ConsoleChecks {
         let next = try release("1.1")
         try require(!software.automatic && !software.useLogin && software.count == 0, "Access must start off")
         software.replace(with: list)
+        try software.record(try release("1.0.0+draft"), for: item)
+        try require(software.count == 0 && item.updatePolicy == .version, "Same version raised a badge")
         try software.record(next, for: item)
         try require(software.count == 1 && software.badge == "1 update", "Home reminder missing")
         c.hub.releaseInputs()
@@ -54,6 +57,7 @@ extension ConsoleChecks {
         try require(software.count == 0 && software.hidden(item), "A hidden version still appears")
         let restored = SoftwareUpdates(defaults: c.defaults)
         restored.replace(with: list)
+        try restored.record(try release("1.1.0+docs"), for: item)
         try require(restored.count == 0 && restored.hidden(item), "Hidden version lost on restart")
         let newer = try release("1.2")
         try software.record(newer, for: item)
@@ -115,6 +119,51 @@ extension ConsoleChecks {
         c.handle(.back)
         try require(c.choices[c.row].id == "updates", "Return to Settings lost focus")
         c.home()
+        let stableXML = xml.replacingOccurrences(of: ">version<", with: ">release<")
+        try stableXML.write(to: sample.manifest, atomically: true, encoding: .utf8)
+        let stableList = try UpdateInventory(
+            checkout: nil, installed: nil, systemVersion: "Test", games: [Cartridge(at: sample.manifest)],
+            controllers: c.hub.catalog, receipts: [:])
+        guard let stable = stableList.packages.first else { throw CartridgeError("Missing release fixture") }
+        func tagged(_ letter: Character) throws -> GitHubRelease {
+            let commit = String(repeating: letter, count: 40)
+            let data = Data(stableXML.replacingOccurrences(of: ">1.0<", with: ">1.4.1<").utf8)
+            return try GitHubRelease(
+                repositoryID: 42, ownerID: 7, revision: GitRevision(source: url, branch: "main", commit: commit),
+                info: ReleaseInfo(kind: .game, data: data), tag: PublishedTag(name: "v1.4.1", commit: commit))
+        }
+        software.replace(with: stableList)
+        let shown = try tagged("b")
+        try software.record(shown, for: stable)
+        try require(software.count == 1 && stable.updatePolicy == .release, "Missing release alert")
+        let changed = RepositoryReview(shown, updating: item)
+        try require(
+            changed.consent.title.contains("new update policy") && !changed.accept.isEnabled,
+            "Update policy changed without consent")
+        c.present(.updateItem(stable.id))
+        software.fixture = shown
+        try choose("install")
+        try await wait("published release review") {
+            button("Install Update", window.attachedSheet?.contentView) != nil
+        }
+        guard let tagSheet = window.attachedSheet, let tagView = tagSheet.contentView else {
+            throw CartridgeError("Missing published release review")
+        }
+        try await pause(0.25)
+        try capture(tagView, "review-release")
+        window.endSheet(tagSheet, returnCode: .alertSecondButtonReturn)
+        try await wait("cancelled release review") { !software.reviewing }
+        software.fixture = try tagged("c")
+        try choose("install")
+        try await wait("rejected moved release tag") { !software.reviewing && software.count == 0 }
+        try require(
+            !c.installing && software.detail(stable)?.contains("moved") == true && window.attachedSheet == nil,
+            "A moved tag remained installable")
+        try await pause(0.2)
+        try capture(host.homeView, "moved-release")
+        print("PASS normalized versions, review of update policy change and invalidation of moved release")
+        c.home()
+        software.fixture = newer
         func editor(_ view: NSView?) -> NSTextField? {
             guard let view else { return nil }
             if let field = view as? NSTextField, field.isEditable { return field }

@@ -126,7 +126,14 @@ struct UpdateFixture {
                 let to = destination.root.appendingPathComponent(".git/objects")
                 for obj in try fm.contentsOfDirectory(at: src, includingPropertiesForKeys: nil)
                 where obj.lastPathComponent.count == 2 {
-                    try fm.copyItem(at: obj, to: to.appendingPathComponent(obj.lastPathComponent))
+                    let bucket = to.appendingPathComponent(obj.lastPathComponent)
+                    try fm.createDirectory(at: bucket, withIntermediateDirectories: true)
+                    // A second fetch can add objects to a directory we
+                    // populated on the first install. Preserve existing ones.
+                    for file in try fm.contentsOfDirectory(at: obj, includingPropertiesForKeys: nil) {
+                        let target = bucket.appendingPathComponent(file.lastPathComponent)
+                        if !fm.fileExists(atPath: target.path) { try fm.copyItem(at: file, to: target) }
+                    }
                 }
             }
             try destination.git(["cat-file", "-e", revision.commit + "^{commit}"])

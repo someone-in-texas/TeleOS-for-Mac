@@ -68,7 +68,7 @@ private func prepare(_ f: UpdateFixture) throws -> (GitCheckout, GitHubRelease, 
     try replacement.restore()
     #expect(try version(app) == first.info.version)
     let needsRebuild = try InstalledPackage(folder: f.checkout, kind: .system, installed: first.revision)
-    #expect(needsRebuild.hasUpdate(next))
+    #expect(try needsRebuild.hasUpdate(next))
     let recovered = try await installer.install(next, updating: needsRebuild, confirmedNativeBuild: true)
     let rebuilt = try #require(recovered.application)
     #expect(try version(rebuilt.application) == next.info.version)

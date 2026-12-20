@@ -35,6 +35,7 @@ Cloudwalk/
   <title>Cloudwalk</title>
   <developer>Cloud Studio</developer>
   <version>1.0.0</version>
+  <updatePolicy>version</updatePolicy>
   <updated>2026-12-16</updated>
   <genre>Adventure</genre>
   <players min="1" max="4"/>
@@ -58,6 +59,7 @@ The manifest, title, identifier and runtime are required. Optional elements may 
 | `id` | A stable ID up to 120 characters, such as `studio.cloudwalk`. Use dot-separated labels of at most 63 characters, starting with a lowercase ASCII letter. Digits and interior hyphens are allowed. |
 | `title` | The Home label, up to 80 characters. |
 | `developer`, `genre`, `version` | Display text up to 100, 40 and 32 characters respectively. |
+| `updatePolicy` | Optional plain-text child. One of `commit`, `version` or `release` in lowercase. |
 | `repository` | Optional HTTPS GitHub URL, such as `<repository>https://github.com/OWNER/REPO</repository>`. A shared folder or ZIP can use it to look for updates. A Git checkout follows its own origin instead. |
 | `updated` | Calendar date as `YYYY-MM-DD`. |
 | `players` | Inclusive `min` and `max` in 1–4. Each omitted attribute defaults to 1. TeleOS routes the first `max` player numbers to the game. Your game controls joining and leaving within that limit. |
@@ -70,6 +72,24 @@ The manifest, title, identifier and runtime are required. Optional elements may 
 Paths use plain relative names, forward slashes and no URL escaping. Use `root="."` for the cartridge directory. Paths with absolute references, empty components, traversal or escaping symbolic links are rejected. The runtime can request files under its root. **Ship a dedicated public directory** and keep secrets, private notes and source control files outside it. Only add trusted cartridges.
 
 The app refuses duplicate IDs in one library. The ID owns the save store, play history and recency. Keep it unchanged across game updates, title changes and moves. Choosing a different ID starts with a separate store.
+
+## Choose when players hear about an update
+
+For a new independent game, keep the existing version element and add one sibling inside `<cartridge>`.
+
+```xml
+<version>1.4.0</version>
+<updatePolicy>version</updatePolicy>
+```
+
+* **`version`** alerts players only for a higher manifest version. Keep `1.4.0` while editing a README, writing a log or trying new art. Ship the playable build as `1.4.1`. A fresh install still reads the branch, including work in progress.
+* **`commit`** offers each eligible commit. A version is optional. A shared folder with a repository URL starts tracking commits when its manifest first matches the branch.
+* **`release`** requires a published, stable GitHub release on the tracked branch. Put the policy in the tagged manifest too. For `1.4.0` use `v1.4.0` or `1.4.0`, never move the tag, and publish a new number for corrections. Use releases or distribute a reviewed, pinned build for a predictable first install.
+* **Omitted** keeps commit checks in clones and the original version or manifest check in shared copies. A package needs a GitHub source to receive alerts. Bundled cartridges update with TeleOS.
+
+For `version` and `release`, use one to three unsigned decimal components with no leading zeroes. `1`, `1.0` and `1.0.0` tie. `1.9` precedes `1.10`. SemVer prereleases sort below their stable version, and `+build` never raises precedence. Unsupported policies and invalid required versions produce errors. Legacy labels remain valid without a policy.
+
+To migrate an existing game, include the new declaration in an update eligible under the **old** policy. Increment the version for shared copies. If moving away from `release`, publish the change in a newer tagged release. Players review the proposed setting and accept it when installing. Keep the same ID and repository. A clone follows its actual origin and branch. See [update rules and examples](docs/UPDATES.md#package-update-policies).
 
 ## Update badges
 

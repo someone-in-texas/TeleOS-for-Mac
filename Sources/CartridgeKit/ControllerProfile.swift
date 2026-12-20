@@ -62,6 +62,7 @@ public struct ControllerProfile: Identifiable, Equatable, Sendable {
     public let id: String
     public let name: String
     public let version: String
+    public let updatePolicy: UpdatePolicy?
     public let repository: GitHubSource?
     public let driver: Driver
     public let switchLayout: Bool
@@ -160,6 +161,13 @@ public struct ControllerProfile: Identifiable, Equatable, Sendable {
             throw CartridgeError("Choose a controller name that can also be used as a folder name.")
         }
         version = try root.field("version", limit: 24)
+        guard root.elements(forName: "updatePolicy").isEmpty else {
+            throw CartridgeError("Use the updatePolicy attribute on <controller>.")
+        }
+        updatePolicy = try root.attribute(forName: "updatePolicy").map { _ in
+            try UpdatePolicy(declaration: root.field("updatePolicy"))
+        }
+        try updatePolicy?.validate(version: version)
         repository = try root.repositorySource()
         id = try root.field("id", limit: 96)
         guard id.range(of: #"^[a-z][a-z0-9-]*(\.[a-z][a-z0-9-]*)+$"#, options: .regularExpression) != nil,
@@ -176,7 +184,9 @@ public struct ControllerProfile: Identifiable, Equatable, Sendable {
             driver == .gameController
             ? ["match", "buttons", "axes"]
             : driver == .hid ? ["device", "match", "report"] : ["device", "match"]
-        try root.check(["schema", "id", "name", "version", "driver", "layout"], children: allowed + ["repository"])
+        try root.check(
+            ["schema", "id", "name", "version", "updatePolicy", "driver", "layout"],
+            children: allowed + ["repository"])
 
         var rules = Set<Match>()
         for element in root.elements(forName: "match") {

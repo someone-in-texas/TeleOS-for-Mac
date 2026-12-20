@@ -83,6 +83,8 @@ The [optional tool check](docs/agent-game-instructions.md#get-the-mac-ready-toge
 
 Open **Settings → Updates → Check Now**. You can opt into daily checks and, separately, use your GitHub CLI login to check private repositories. A gold Home badge appears when an update is available. Choose one item to hide that version, mute future reminders or review the update. Muted items stay in Settings.
 
+Open a game or controller in Updates to see what triggers an alert. Authors can choose [newer versions, published GitHub releases or every commit](docs/UPDATES.md#package-update-policies). With version alerts, a README edit stays quiet. The installation review shows any change to future alerts.
+
 Close any suspended game first. Use a mouse or keyboard in windowed mode to install. Review the exact GitHub address and commit each time. A TeleOS update asks again before building native code and restarting. The built-in game and controllers update with TeleOS. Independent projects follow their own GitHub origins, including forks. A shared folder can supply an optional `<repository>` URL. You can keep playing offline if a repository is unavailable.
 
 ![Settings shows an available update for an example game](docs/images/updates.jpg)

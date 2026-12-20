@@ -39,13 +39,12 @@ public struct GitHubInstaller: Sendable {
 
     private func checkDestination(_ release: GitHubRelease, old: InstalledPackage?) throws {
         if let old {
-            try old.verify(release)
             let file = old.folder.appendingPathComponent(old.kind.manifest)
             guard old.folder.resolvingSymlinksInPath().path == old.folder.path,
                 file.resolvingSymlinksInPath().path == file.path,
                 try ReleaseInfo.hash(LocalFile.read(file, limit: 8 * 1024 * 1024)) == old.digest
             else { throw CartridgeError("The installed manifest changed. Refresh and review the update again.") }
-            guard old.hasUpdate(release) else { throw CartridgeError("This copy is already up to date.") }
+            guard try old.hasUpdate(release) else { throw CartridgeError("This copy is already up to date.") }
             if let previous = old.checkout {
                 guard try GitCheckout(old.folder).revision(requireClean: true) == previous else {
                     throw CartridgeError("Local Git changes need review. Check for updates again.")
@@ -55,6 +54,8 @@ public struct GitHubInstaller: Sendable {
             }
         } else if release.info.kind == .system {
             throw CartridgeError("System updates must match a locally installed checkout.")
+        } else if release.info.updatePolicy == .release && release.tag == nil {
+            throw CartridgeError("Review a published release before installing this package.")
         }
         if release.info.kind == .game {
             if games.contains(where: {
@@ -75,9 +76,17 @@ public struct GitHubInstaller: Sendable {
         }
     }
 
-    private func checkSource(_ release: GitHubRelease) async throws {
-        let current = try await client.release(
-            source: release.revision.source, branch: release.revision.branch, kind: release.info.kind)
+    private func checkSource(_ release: GitHubRelease, updating old: InstalledPackage?) async throws {
+        let current: GitHubRelease
+        if let old {
+            current = try await client.candidate(for: old)
+        } else if release.tag != nil {
+            current = try await client.publishedRelease(
+                source: release.revision.source, branch: release.revision.branch, kind: release.info.kind)
+        } else {
+            current = try await client.release(
+                source: release.revision.source, branch: release.revision.branch, kind: release.info.kind)
+        }
         try current.verify(release)
     }
 
@@ -183,7 +192,7 @@ public struct GitHubInstaller: Sendable {
         let fm = FileManager.default
         try checkDestination(release, old: old)
         progress("Rechecking the reviewed GitHub revision…")
-        try await checkSource(release)
+        try await checkSource(release, updating: old)
         let checkout = old?.checkout
         let clone = checkout == nil && kind == .game
         if clone {
@@ -211,7 +220,7 @@ public struct GitHubInstaller: Sendable {
             try repo.checkForward(from: checkout, to: release.revision)
             folder = try repo.export(release.revision, under: temp)
         } else if clone {
-            try repo.checkoutNew(release.revision)
+            try repo.checkoutNew(release.revision, branchTip: release.tag == nil)
             folder = repo.root
         } else {
             // Only extract Controller.xml, even if other files were published.
@@ -228,13 +237,17 @@ public struct GitHubInstaller: Sendable {
             progress("Building and verifying TeleOS. This may take a few minutes…")
             swap = try SystemReplacement.build(
                 at: folder, application: application, checkout: repo.root, release: release)
-            try await checkSource(release)
+        }
+        if kind == .system || release.tag != nil {
+            // Re-read the tag after the transfer too. A release must never
+            // be replaced with the tip of its branch after review.
+            try await checkSource(release, updating: old)
         }
         try Task.checkCancellation()
         try checkDestination(release, old: old)
         progress("Finishing installation…")
         if let checkout {
-            try repo.advance(from: checkout, to: release.revision)
+            try repo.advance(from: checkout, to: release.revision, branchTip: release.tag == nil)
             if let swap { try SystemReplacement.exchange(swap.application, swap.previous) }
             committed = true
             return UpdateResult(

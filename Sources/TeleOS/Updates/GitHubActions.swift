@@ -110,7 +110,8 @@ extension Console {
                     }
                     #endif
                     let client = try GitHubClient(useGitHubCLI: login)
-                    return (client, try await client.release(source: source, branch: item?.branch, kind: kind))
+                    if let item { return (client, try await client.candidate(for: item)) }
+                    return (client, try await client.newPackage(source: source, kind: kind))
                 }
                 let loading = NSAlert()
                 loading.messageText = "Checking GitHub…"
@@ -173,8 +174,8 @@ extension Console {
                 software.installing = nil
             } catch {
                 software.installing = nil
+                if let item { software.unavailable(item, error: error) }
                 if error is GitHubUnavailable {
-                    if let item { software.unavailable(item, error: error) }
                     present(
                         .problem(
                             "Repository unavailable",

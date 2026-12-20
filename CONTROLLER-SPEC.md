@@ -46,7 +46,7 @@ TeleOS reads data from `Controller.xml`. It never executes package scripts, load
 
 Use a regular UTF-8 file named `Controller.xml`, at most 64 KiB. Avoid symbolic links. The parser rejects DTDs, entity declarations, unexpected elements and unknown attributes. Names and values are case-sensitive. Integers accept decimal or `0x` hexadecimal notation.
 
-All attributes on the root `<controller>` are required.
+All attributes below except `updatePolicy` are required on the root `<controller>`.
 
 | Attribute | Meaning |
 | --- | --- |
@@ -54,8 +54,26 @@ All attributes on the root `<controller>` are required.
 | `id` | Stable, unique dotted ID, at most 96 characters. Use two or more segments. Each starts with a lowercase ASCII letter followed by lowercase letters, digits or hyphens. TeleOS reserves `teleos.` |
 | `name` | Display and import folder name, up to 64 characters and 240 UTF-8 bytes. No leading dot, slash, backslash, colon or control characters |
 | `version` | Text up to 24 characters |
+| `updatePolicy` | Optional attribute. Use exactly `commit`, `version` or `release` |
 | `driver` | `gamecontroller` or `hid` for a personal profile |
 | `layout` | `standard` or `switch`. Games see this as `pad.switchLayout` |
+
+### Update policy
+
+For a new independent mapping, keep the `version` attribute and add `updatePolicy` to the same opening tag.
+
+```xml
+<controller schema="1" id="studio.pad" name="Studio Pad"
+            version="1.4.0" updatePolicy="version" driver="gamecontroller" layout="standard">
+  <match vendor="Studio Pad"/>
+</controller>
+```
+
+Use `version` to keep README and log edits quiet until you publish a higher mapping version. `commit` alerts for every eligible source commit. `release` requires a stable, published GitHub release such as `v1.4.0` on the selected branch with a matching `Controller.xml`. Include the declaration in the tag. Use releases or distribute a pinned copy when a fresh install should avoid development work.
+
+For `version` and `release`, use one to three numeric components with no leading zeroes, up to 24 characters in all. `1.0` equals `1.0.0`. `1.9` precedes `1.10`. SemVer prereleases sort below the corresponding stable version. Build metadata never raises precedence. Invalid required versions and unsupported policies fail validation.
+
+Omitting the attribute keeps legacy text and checks. Clones follow their origin and branch. GitHub XML imports follow the reviewed commit history. Shared XML uses its repository and version. To adopt or change a policy, bump the version and distribute the change through the current channel. Publish a new tagged release if leaving `release`. The installation review shows the change before it takes effect. Older TeleOS versions that reject unknown attributes need a console update first. See [update rules](docs/UPDATES.md#package-update-policies).
 
 ### Matching and priority
 

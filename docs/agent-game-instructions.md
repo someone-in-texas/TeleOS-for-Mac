@@ -66,6 +66,7 @@ A no-dependency game can begin with these two files. Implement the game in `site
 <cartridge schema="1" id="example.sky-hop">
   <title>Sky Hop</title>
   <version>0.1.0</version>
+  <updatePolicy>version</updatePolicy>
   <players min="1" max="1"/>
   <runtime type="web" root="site" entry="index.html" network="offline"/>
 </cartridge>
@@ -80,6 +81,8 @@ A no-dependency game can begin with these two files. Implement the game in `site
 If the request is for a new controller, apply the same project boundaries to a new `MyControllers/<name>/Controller.xml`. Read [the controller spec](../CONTROLLER-SPEC.md). A local mapping must use a supported data-driven driver. Do not patch TeleOS to add a protocol during an ordinary mapping request.
 
 ## Share only when the author wants to
+
+For independent GitHub packages, [version alerts](UPDATES.md#package-update-policies) keep development edits quiet. Raise the version with each playable release. A fresh branch install can still include work in progress. For an exact build, publish a stable release after the author's approval or distribute a reviewed, pinned snapshot.
 
 Offer a local, playable ZIP first. Keep `cartridge.xml` and the built game together under one folder. Exclude `.git`, credentials, caches, screenshots, real names, private audio and test saves. Unpack into a new scratch folder and test before sharing.
 

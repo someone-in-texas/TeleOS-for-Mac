@@ -59,6 +59,7 @@ public struct Cartridge: Identifiable, Sendable {
     public let developer: String?
     public let repository: GitHubSource?
     public let version: String?
+    public let updatePolicy: UpdatePolicy?
     public let genre: String?
     public let updated: String?
     public let summary: String?
@@ -210,6 +211,7 @@ public struct Cartridge: Identifiable, Sendable {
         title = name
         developer = try text("developer")
         version = try text("version", limit: 32)
+        updatePolicy = try root.packageUpdatePolicy(version: version)
         genre = try text("genre", limit: 40)
         summary = try text("description", limit: 480)
         controls = try text("controls", limit: 360)

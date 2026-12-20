@@ -8,6 +8,7 @@ public struct InstallReceipt: Codable, Sendable, Equatable {
     public let revision: GitRevision
     public let digest: String
     public let xmlOnly: Bool
+    public let tag: PublishedTag?
 
     public init(_ release: GitHubRelease, xmlOnly: Bool = false) {
         repositoryID = release.repositoryID
@@ -15,10 +16,49 @@ public struct InstallReceipt: Codable, Sendable, Equatable {
         revision = release.revision
         digest = release.info.digest
         self.xmlOnly = xmlOnly
+        tag = release.tag
     }
     public func accepts(_ release: GitHubRelease) -> Bool {
         release.repositoryID == repositoryID && release.ownerID == ownerID
             && revision.branch == release.revision.branch && revision.source.matches(release.revision.source)
+    }
+}
+
+/// A check is never installation consent. Remember a shared copy's first
+/// matching commit or a seen release tag separately from accepted receipts.
+public struct UpdateObservation: Codable, Equatable, Sendable {
+    let installedDigest: String
+    let installedRevision: GitRevision?
+    let revision: GitRevision
+    let repositoryID: Int64
+    let ownerID: Int64
+    let tag: PublishedTag?
+
+    public init?(_ release: GitHubRelease, for package: InstalledPackage) {
+        let shared = package.updatePolicy == .commit && package.revision == nil
+        guard (shared && release.info.digest == package.digest) || release.tag != nil else { return nil }
+        installedDigest = package.digest
+        installedRevision = package.revision
+        revision = release.revision
+        ownerID = release.ownerID
+        repositoryID = release.repositoryID
+        tag = release.tag
+    }
+
+    public func applies(to item: InstalledPackage) -> Bool {
+        installedDigest == item.digest && installedRevision == item.revision
+            && revision.source.matches(item.source)
+    }
+
+    public func verify(_ release: GitHubRelease) throws {
+        guard repositoryID == release.repositoryID, ownerID == release.ownerID,
+            revision.source.matches(release.revision.source), revision.branch == release.revision.branch
+        else {
+            throw CartridgeError("The GitHub source changed since the last check. Review the repository again.")
+        }
+        if let tag, tag.name == release.tag?.name, tag.commit != release.revision.commit {
+            throw CartridgeError("A previously seen release tag moved. Ask the author for a new version.")
+        }
     }
 }
 
@@ -28,6 +68,8 @@ public struct InstalledPackage: Sendable, Equatable, Identifiable {
     public let itemID: String
     public let title: String
     public let version: String?
+    public let updatePolicy: UpdatePolicy?
+    public private(set) var observation: UpdateObservation?
     public let source: GitHubSource
     public let revision: GitRevision?
     public let checkout: GitRevision?
@@ -42,7 +84,7 @@ public struct InstalledPackage: Sendable, Equatable, Identifiable {
 
     public init(
         folder: URL, kind: PackageKind, installed: GitRevision? = nil, version: String? = nil,
-        receipt: InstallReceipt? = nil
+        receipt: InstallReceipt? = nil, observation: UpdateObservation? = nil
     ) throws {
         // Directory enumeration on macOS may return /private/var while
         // Foundation resolves the same temporary folder to /var.
@@ -55,6 +97,7 @@ public struct InstalledPackage: Sendable, Equatable, Identifiable {
         itemID = info.id
         title = info.title
         self.version = version ?? info.version
+        updatePolicy = info.updatePolicy
         let git = GitCheckout(folder)
         if git.isClone {
             let current = try git.revision()
@@ -92,6 +135,7 @@ public struct InstalledPackage: Sendable, Equatable, Identifiable {
             checkout = nil
             revision = nil
         }
+        if let observation, observation.applies(to: self) { self.observation = observation }
     }
 
     public func verify(_ release: GitHubRelease) throws {
@@ -105,24 +149,30 @@ public struct InstalledPackage: Sendable, Equatable, Identifiable {
                 "The GitHub owner, repository or tracked branch changed. Review the source again before trusting it."
             )
         }
-    }
-    public func hasUpdate(_ release: GitHubRelease) -> Bool {
-        if let revision { return revision.commit != release.revision.commit }
-        // A ZIP knows its published version, not its position in the Git graph.
-        if let version, !version.isEmpty, let next = release.info.version, !next.isEmpty {
-            return version.compare(next, options: [.numeric, .caseInsensitive]) == .orderedAscending
+        try observation?.verify(release)
+        if let tag = receipt?.tag, tag.name == release.tag?.name, tag.commit != release.revision.commit {
+            throw CartridgeError("The installed release tag moved. Ask the author for a new version.")
         }
-        return digest != release.info.digest
+    }
+    private var resolver: PackageUpdateResolver {
+        PackageUpdateResolver(
+            policy: updatePolicy, version: version,
+            commit: revision?.commit ?? (updatePolicy == .commit ? observation?.revision.commit : nil),
+            digest: digest)
+    }
+    public func hasUpdate(_ release: GitHubRelease) throws -> Bool {
+        try verify(release)
+        return try resolver.offers(
+            version: release.info.version, commit: release.revision.commit, digest: release.info.digest,
+            tag: release.tag)
     }
     public func available(_ release: GitHubRelease) throws -> Bool {
-        try verify(release)
-        guard hasUpdate(release) else { return false }
+        guard try hasUpdate(release) else { return false }
         if let checkout { return try GitCheckout(folder).isAhead(of: checkout, candidate: release.revision) }
         return true
     }
     public func reminderVersion(_ release: GitHubRelease) -> String {
-        if let next = release.info.version, !next.isEmpty, next != version { return next }
-        return release.revision.commit
+        resolver.reminder(version: release.info.version, commit: release.revision.commit)
     }
 }
 
@@ -131,7 +181,8 @@ public struct UpdateInventory: Sendable {
     public private(set) var issues = [String]()
     public init(
         checkout: URL?, installed: GitRevision?, systemVersion: String,
-        games: [Cartridge], controllers: ControllerCatalog, receipts: [String: InstallReceipt]
+        games: [Cartridge], controllers: ControllerCatalog, receipts: [String: InstallReceipt],
+        observations: [String: UpdateObservation] = [:]
     ) {
         func append(_ folder: URL, _ kind: PackageKind, _ id: String, _ name: String, _ shared: Bool = false) {
             let key = InstalledPackage.key(kind, id)
@@ -142,7 +193,8 @@ public struct UpdateInventory: Sendable {
             do {
                 let p = try InstalledPackage(
                     folder: folder, kind: kind, installed: kind == .system ? installed : nil,
-                    version: kind == .system ? systemVersion : nil, receipt: receipt)
+                    version: kind == .system ? systemVersion : nil, receipt: receipt,
+                    observation: observations[key])
                 guard p.itemID == id else { throw CartridgeError("The installed ID changed. Refresh the library.") }
                 packages.append(p)
             } catch { issues.append("\(name)  ·  \(error.localizedDescription)") }
@@ -152,13 +204,15 @@ public struct UpdateInventory: Sendable {
             append(game.manifest.deletingLastPathComponent(), .game, game.id, game.title, game.repository != nil)
         }
         let fm = FileManager.default
-        for folder
-            in (try? fm.contentsOfDirectory(
+        let folders =
+            (try? fm.contentsOfDirectory(
                 at: controllers.personal, includingPropertiesForKeys: [.isSymbolicLinkKey],
                 options: .skipsHiddenFiles)) ?? []
-        {
+        var seen = Set<String>()
+        for folder in folders.sorted(by: { $0.lastPathComponent < $1.lastPathComponent }) {
             guard (try? folder.resourceValues(forKeys: [.isSymbolicLinkKey]).isSymbolicLink) == false,
-                let profile = try? ControllerProfile(at: folder), controllers.profiles.contains(profile)
+                let profile = try? ControllerProfile(at: folder), controllers.profiles.contains(profile),
+                seen.insert(profile.id).inserted
             else { continue }
             append(folder, .controller, profile.id, profile.name, profile.repository != nil)
         }

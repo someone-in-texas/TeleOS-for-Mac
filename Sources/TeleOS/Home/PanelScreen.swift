@@ -231,9 +231,12 @@ struct PanelScreen: View {
                 }
             }
         case .teleOSLog:
-            VStack(alignment: .leading, spacing: 14 * l.s) {
+            VStack(alignment: .leading, spacing: 11 * l.s) {
                 release(
                     Resources.versionLabel,
+                    "Games and controllers can alert you only when a new version is ready.")
+                release(
+                    "Version 1.6.0  ·  Build 12",
                     "Check Mac power on Home and change shortcuts in Keyboard & Mouse.")
                 release(
                     "Version 1.5.0  ·  Build 11",

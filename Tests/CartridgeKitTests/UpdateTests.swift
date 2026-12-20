@@ -120,7 +120,7 @@ import Testing
     #expect(local.revision == nil && local.source == f.source)
     #expect(try !local.hasUpdate(release("1.8")))
     #expect(try !local.hasUpdate(release("1.9")))
-    #expect(local.hasUpdate(next))
+    #expect(try local.hasUpdate(next))
     var settings = UpdateReminders()
     settings.hide(local.id, version: local.reminderVersion(next))
     #expect(!settings.shows(local.id, version: "1.10"))
