@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<controller schema="1" id="local.orbit-arcade.pad" name="Orbit Pad"
+            version="1.0.0" updatePolicy="version" driver="gamecontroller" layout="standard">
+  <match vendor="Orbit Arcade Demo Pad"/>
+  <shopListing>
+    <developer>TeleOS Examples</developer>
+    <description>A sample profile with a fictional vendor name. Standard buttons and axes keep their usual assignments.</description>
+    <icon src="pad.webp"/>
+    <requirement>Matching Game Controller vendor name</requirement>
+    <detail name="Layout">Standard</detail>
+    <detail name="Purpose">Offline validation example</detail>
+  </shopListing>
+</controller>

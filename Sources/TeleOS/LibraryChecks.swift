@@ -116,6 +116,54 @@ extension ConsoleChecks {
         }
         try await wait("close library session") { c.session == nil }
         print("PASS library sort, Play, Go To, reader, best day, calendar, Back, resume and X close confirmation")
+        try await checkOrbitRelay(c)
+    }
+
+    /// Launch just the bundled fixture in the disposable test session. Neither
+    /// the validator nor the library scanner should run a listed game.
+    private static func checkOrbitRelay(_ c: Console) async throws {
+        let game = try Cartridge(
+            at: Resources.shops.appendingPathComponent("Orbit Arcade/packages/Orbit Relay/cartridge.xml"))
+        try require(!c.games.contains { $0.id == game.id }, "Listed game was installed automatically")
+        c.play(game)
+        let live = try await playing(c, id: game.id)
+        let web = live.view
+        try await webWait(web, "document.querySelector('#turns')?.textContent === '0 turns'")
+        try await advance(c)
+        try await tap(1, c)
+        try await webWait(web, "document.querySelector('#turns').textContent === '1 turn'")
+        try await tap(9, c)
+        try await webWait(web, "document.querySelector('dialog').open")
+        try await tap(1, c)
+        try await webWait(web, "!document.querySelector('dialog').open")
+        c.home()
+        try await webWait(web, "TeleOS.suspended")
+        c.resume()
+        try require(c.session === live, "Orbit Relay lost its session")
+        try await webWait(web, "!TeleOS.suspended && document.querySelector('#turns').textContent === '1 turn'")
+        try await advance(c)
+        for turns in [2, 3] {
+            try await tap(15, c)
+            for _ in 0..<turns { try await tap(1, c) }
+        }
+        try await webWait(
+            web, "document.querySelector('main.won') && document.querySelector('#turns').textContent === '6 turns'")
+        // Offscreen WebKit may not advance CSS transitions. On the finish
+        // screen the beam must already be complete and all arrows point right.
+        try await webWait(
+            web,
+            """
+            document.querySelectorAll('.satellite i, #beam').length === 4 &&
+            [...document.querySelectorAll('.satellite i, #beam')].every(element =>
+                Math.abs(new DOMMatrix(getComputedStyle(element).transform).a - 1) < 0.001)
+            """)
+        try await snapshot(web, "orbit-relay")
+        try await tap(1, c)
+        try await webWait(web, "document.querySelector('#turns').textContent === '0 turns'")
+        c.closeGame()
+        try await wait("close Orbit Relay") { c.session == nil }
+        try require(!c.games.contains { $0.id == game.id }, "Preview changed the game library")
+        print("PASS bundled Orbit Relay, pause, suspend, six turns, replay and unchanged library")
     }
 
     private static func checkCheckoutFolders(_ console: Console) throws {
@@ -126,6 +174,13 @@ extension ConsoleChecks {
         let expected =
             local ? Resources.project : fm.homeDirectoryForCurrentUser.appendingPathComponent("Games/TeleOS")
         try require(Resources.personal.path == expected.path, "Incorrect personal folder")
+        try require(
+            Resources.personalShops.path == expected.appendingPathComponent("MyShops").path,
+            "Incorrect personal shop folder")
+        let sample = try ShopCatalog(at: Resources.shops.appendingPathComponent("Orbit Arcade"))
+        try require(
+            sample.entries.count == 2 && sample.entries.allSatisfy { $0.package != nil },
+            "Missing offline shop example")
         let base = console.personal.appendingPathComponent("test-library")
         let project = base.appendingPathComponent("console")
         let folder = project.appendingPathComponent("MyCartridges")
@@ -140,6 +195,12 @@ extension ConsoleChecks {
         try fm.createDirectory(at: manifest.deletingLastPathComponent(), withIntermediateDirectories: true)
         try Data().write(to: manifest)
         try require(Resources.localManifests(in: project) == [manifest], "Personal library did not take priority")
+        let shop = project.appendingPathComponent("MyShops/cartridge.xml")
+        try fm.createDirectory(at: shop.deletingLastPathComponent(), withIntermediateDirectories: true)
+        try Data().write(to: shop)
+        try require(
+            Library.discover(in: project, excluding: ["myshops"]).isEmpty,
+            "The example or a subscription entered the game library")
     }
 
     static func checkProfiles(_ host: ConsoleWindow) async throws {

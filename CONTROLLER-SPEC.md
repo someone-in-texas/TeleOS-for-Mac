@@ -75,6 +75,12 @@ For `version` and `release`, use one to three numeric components with no leading
 
 Omitting the attribute keeps legacy text and checks. Clones follow their origin and branch. GitHub XML imports follow the reviewed commit history. Shared XML uses its repository and version. To adopt or change a policy, bump the version and distribute the change through the current channel. Publish a new tagged release if leaving `release`. The installation review shows the change before it takes effect. Older TeleOS versions that reject unknown attributes need a console update first. See [update rules](docs/UPDATES.md#package-update-policies).
 
+### Listing a profile in a shop
+
+Add one optional [`shopListing`](SHOP-SPEC.md#describe-an-item-in-its-package) child directly inside `controller`. A profile can include `developer` and `description` there along with an icon, captioned screenshots, recommended age, requirements and other details. The [Orbit Pad example](Shops/Orbit%20Arcade/packages/Orbit%20Pad/Controller.xml) uses a fictional vendor.
+
+Keep the referenced images alongside `Controller.xml` or below its folder. The shop checks the images. XML-only import still works without them. Listing text cannot change matching, the driver or access to hardware. Older readers that reject unfamiliar elements need an update before importing these profiles.
+
 ### Matching and priority
 
 A `<match>` has exactly one of `vendor` or `category`. Each value is an exact match for `GCController.vendorName` or `GCController.productCategory`. Each rule is an alternative. Prefer the most specific vendor match. Many unrelated controllers share a category.

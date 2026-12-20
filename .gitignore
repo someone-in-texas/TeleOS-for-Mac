@@ -5,6 +5,8 @@
 !/MyCartridges/.gitkeep
 /MyControllers/*
 !/MyControllers/.gitkeep
+/MyShops/*
+!/MyShops/.gitkeep
 /MyPhotos/*
 !/MyPhotos/.gitkeep
 .DS_Store

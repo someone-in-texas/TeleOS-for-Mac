@@ -135,6 +135,7 @@ public struct ReleaseInfo: Equatable, Sendable {
     public let title: String
     public let version: String?
     public let updatePolicy: UpdatePolicy?
+    public let shopListing: PackageListing?
     public let allowsHTTPS: Bool
     public let repository: GitHubSource?
     public let digest: String
@@ -155,6 +156,7 @@ public struct ReleaseInfo: Equatable, Sendable {
             title = p.name
             version = p.version
             updatePolicy = p.updatePolicy
+            shopListing = p.shopListing
             id = p.id
             allowsHTTPS = false
         case .system:
@@ -167,6 +169,7 @@ public struct ReleaseInfo: Equatable, Sendable {
             else { throw CartridgeError("This source doesn’t have a compatible TeleOS Info.plist.") }
             title = "TeleOS"
             updatePolicy = nil
+            shopListing = nil
             repository = nil
             version = "\(v) · Build \(build)"
             id = PackageKind.systemID
@@ -192,8 +195,10 @@ public struct ReleaseInfo: Equatable, Sendable {
             repository = try root.repositorySource()
             title = name
             id = gameID
-            version = try root.single("version")?.stringValue?.trimmingCharacters(in: .whitespacesAndNewlines)
+            let label = try root.single("version")?.stringValue?.trimmingCharacters(in: .whitespacesAndNewlines)
+            version = label?.isEmpty == true ? nil : label
             updatePolicy = try root.packageUpdatePolicy(version: version)
+            shopListing = try PackageListing(package: root)
         }
         guard (version?.count ?? 0) <= (kind == .system ? 64 : 32) else {
             throw CartridgeError("The version is too long to display safely.")

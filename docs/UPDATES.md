@@ -37,6 +37,10 @@ A folder or XML file sent without Git has no commit history. Under `commit`, a d
 
 Checks read up to 120 entries from the [release list](https://docs.github.com/en/rest/releases/releases#list-releases) and try the six highest stable candidates. TeleOS resolves the [tag reference](https://docs.github.com/en/rest/git/refs#get-a-reference), follows at most four [annotated tag objects](https://docs.github.com/en/rest/git/tags#get-a-tag) and checks [branch ancestry](https://docs.github.com/en/rest/commits/commits#compare-two-commits). It reads the root manifest at the resolved commit. A damaged tag or mismatched manifest needs attention from the author. TeleOS checks the selected release again before and after download, stores an accepted tag and commit in the receipt and detects a moved tag on subsequent checks. Publish fixes under a new version. Never retarget a published version.
 
+## Catalog changes
+
+The [shop format](../SHOP-SPEC.md#refresh-and-arrivals) uses the same version rules for a separate catalog. The default for a shop is `version`. Its collection revision tracks distinct listing sources. A shelf reorder creates no arrivals. A new listing creates no gold software badge or blue unread dot. The offline validator checks local files and reports unresolved GitHub entries without querying the network.
+
 ## Reminders and privacy
 
 **Automatic checks** and **GitHub CLI access** start off. Enabling automatic checks runs a check and allows another after a day when TeleOS is active on Home. Turning it off leaves manual checks available. **Stop Checking** cancels a check. TeleOS never installs in the background.
@@ -67,4 +71,4 @@ A controller import requires `Controller.xml` at the root. TeleOS applies only t
 * **Shared folder** — an update to a direct subfolder of `MyCartridges/` keeps the original in a hidden `.Game-Recovery-*` folder. An external folder stays in place and the updated copy goes into `MyCartridges/`. A replaced XML mapping has a hidden `.Mapping-Recovery-*` backup. Use **Show Previous Copy in Finder** when available. Keep only one active copy of each ID.
 * **Git checkout** — inspect `git show refs/teleos/previous` in that project before deciding how to recover. This points to the previous fast-forward's starting commit. Preserve uncommitted work. A checkout can move forward even if an app launch fails. Never reset a branch to resolve an update notification.
 * **Native app** — a failed build leaves the current app alone. A completed exchange keeps the previous signed app in a hidden `.TeleOS-Recovery-*` directory beside the app. If macOS cannot start the replacement, TeleOS attempts to exchange the two back. Quit before restoring any app manually. To rebuild from the verified checkout, run `make install` there again.
-* **Personal content** — exports and backups still matter. Replacing the code does not roll back a game's saved data. Leave `MyCartridges/`, `MyControllers/`, `MyPhotos/`, the ignored contributor override and the WebKit store in place.
+* **Personal content** — exports and backups still matter. Replacing the code does not roll back a game's saved data. Leave `MyCartridges/`, `MyControllers/`, `MyPhotos/`, `MyShops/`, the ignored contributor override and the WebKit store in place.

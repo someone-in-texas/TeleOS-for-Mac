@@ -189,11 +189,11 @@ public struct GitCheckout: Sendable {
                 directories[normalized] = directory
             }
             if kind == .system, let first = parts.first,
-                ["mycartridges", "mycontrollers", "myphotos", "build", ".build"].contains(first),
+                ["mycartridges", "mycontrollers", "myphotos", "myshops", "build", ".build"].contains(first),
                 !(parts.count == 2 && parts.last == ".gitkeep" && size == 0)
             {
                 throw CartridgeError(
-                    "A TeleOS release may not overwrite local games, photos, controllers or build files.")
+                    "A TeleOS release may not overwrite local games, photos, controllers, shops or build files.")
             }
             guard size <= 512 * 1024 * 1024, seen.count <= 30_000 else { throw unsafe }
             total += size

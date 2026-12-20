@@ -23,6 +23,10 @@ struct TeleOSApp {
             validateProfile(Array(CommandLine.arguments.dropFirst(2)))
             return
         }
+        if CommandLine.arguments.dropFirst().first == "--validate-shop" {
+            validateShop(Array(CommandLine.arguments.dropFirst(2)))
+            return
+        }
         if CommandLine.arguments.dropFirst().first == "--mark-unread" {
             let defaults = UserDefaults.standard
             let library = Resources.library(
@@ -52,6 +56,47 @@ struct TeleOSApp {
         app.delegate = delegate
         app.setActivationPolicy(.regular)
         withExtendedLifetime(delegate) { app.run() }
+    }
+
+    /// Read only the selected snapshot. No UI, library, network or registration.
+    private static func validateShop(_ arguments: [String]) {
+        do {
+            guard arguments.count == 1, let path = arguments.first, !path.isEmpty else {
+                throw CartridgeError("Use --validate-shop with a folder, TeleOS-Shop.xml or --example.")
+            }
+            let selection =
+                path == "--example"
+                ? Resources.shops.appendingPathComponent("Orbit Arcade", isDirectory: true)
+                : URL(fileURLWithPath: path)
+            let shop = try ShopCatalog(at: selection)
+            func count(_ n: Int, _ noun: String) -> String { "\(n) \(noun)\(n == 1 ? "" : "s")" }
+            print("\(shop.name) · \(shop.id) · v\(shop.version) · \(shop.updatePolicy.rawValue) policy")
+            let collections = count(shop.collections.count, "collection")
+            let sources = count(shop.entries.count, "distinct source")
+            print("\(collections) · \(sources)")
+            for shelf in shop.collections {
+                print("  \(shelf.name) · \(count(shelf.members.count, "listing"))")
+            }
+            var pending = 0
+            for entry in shop.entries {
+                if let package = entry.package {
+                    let info = package.info
+                    let version = info.version.map { " · v\($0)" } ?? ""
+                    let age = info.shopListing?.minimumAge.map { " · ages \($0)+" } ?? ""
+                    let pictures = count(package.screenshots.count, "screenshot")
+                    print("\(info.kind.label) · \(info.title) · \(info.id)\(version)\(age) · \(pictures)")
+                } else if case .repository(let repo) = entry.source {
+                    pending += 1
+                    let kind = entry.kind.label.lowercased()
+                    print("Unchecked \(kind) · \(repo.url) · \(entry.commit ?? "unpinned")")
+                }
+            }
+            let unchecked = count(pending, "GitHub source")
+            print("Valid shop format \(ShopCatalog.format) · offline · \(unchecked) unchecked")
+        } catch {
+            FileHandle.standardError.write(Data("Shop validation failed — \(error.localizedDescription)\n".utf8))
+            exit(64)
+        }
     }
 
     /// Offline profile and input fixture check. No app, HID manager or writes.

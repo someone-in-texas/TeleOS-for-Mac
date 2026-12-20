@@ -83,6 +83,7 @@ import Testing
     }
     try GitCheckout.validateTree(tree("site/index.html"), kind: .game)
     try GitCheckout.validateTree(tree("MyPhotos/.gitkeep", size: "0", kind: .system), kind: .system)
+    try GitCheckout.validateTree(tree("MyShops/.gitkeep", size: "0", kind: .system), kind: .system)
     for path in [
         "cartridge.xml", "CARTRIDGE.XML", "../../foo", "bad\\path", "bad:name", "a\nb", "app/.GIT/config",
         ".gitmodules", "site/.lfsconfig", "/.hidden",
@@ -91,7 +92,7 @@ import Testing
     }
     for area in [
         "MyPhotos/one.png", "mycontrollers/New/Controller.xml", "MyCartridges/game", "BUILD/TeleOS.app",
-        ".build/secret", "MyPhotos/.gitkeep",
+        ".build/secret", "MyPhotos/.gitkeep", "MyShops/.gitkeep", "myshops/Projects/Test/TeleOS-Shop.xml",
     ] {
         #expect(throws: CartridgeError.self) {
             try GitCheckout.validateTree(tree(area, kind: .system), kind: .system)

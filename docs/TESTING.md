@@ -74,6 +74,28 @@ For a real upgrade rehearsal, use two trusted revisions of a test checkout and s
 
 Test a fresh checkout in a macOS temporary directory too. Verify the very first screenshot creates MyPhotos and can be indexed and reopened when the system uses different names for the same temporary path.
 
+### Shop catalogs
+
+The [shop validator](../SHOP-SPEC.md) runs without a window, network connection, account or personal library. From a trusted checkout, run the following in a shell. `make check` exercises the same cases using the packaged app.
+
+```sh
+swift build
+teleos="$(swift build --show-bin-path)/TeleOS"
+"$teleos" --validate-shop --example
+"$teleos" --validate-shop "Shops/Orbit Arcade/TeleOS-Shop.xml"
+"$teleos" --validate-shop Tests/Fixtures/Shops/RemotePin
+for example in BadFormat BadRepository ConflictingIDs EscapingAsset; do
+    result=0
+    "$teleos" --validate-shop "Tests/Fixtures/Shops/$example" || result=$?
+    test "$result" = 64 || exit 1
+done
+```
+
+* Expect three collections, one game with two screenshots, one controller and no unchecked sources in Orbit Arcade. The synthetic pin should print one unchecked GitHub source.
+* Look for the supported format, the required GitHub URL shape, the conflicting package ID and a relative path error for the four negative examples, in order.
+* `PORTABLE=1 scripts/smoke.sh --offscreen --library` verifies the resource paths and launches only the trusted bundled Orbit Relay example in an isolated game session. It pauses, suspends, resumes, checks a six-turn finish and replays without adding a game to the library. Inspect `.build/previews/orbit-relay.png` for three right-pointing arrows and a beam reaching the moon.
+* To check ignore rules, copy only `.gitignore` and `MyShops/.gitkeep` to an empty disposable repository. Commit those files there. Initialize a separate repository at `MyShops/Projects/Test/` inside that copy, add a test manifest there and put a marker under `MyShops/Subscriptions/`. The disposable parent’s `git status --porcelain --untracked-files=all` should be empty. Its `git ls-files --stage MyShops` should list only a regular `.gitkeep`.
+
 ### Controller profiles and screenshots
 
 Use the [controller authoring guide](../CONTROLLER-SPEC.md) to list device identities and validate sample reports without installing a profile. Unit tests cover invalid XML, overlapping fields, signed and unsigned axes, button remaps, unauthorized drivers, bad lengths, collisions and symlinks. The screenshot tests check duplicate presses, embedded PNG metadata and dimensions, time zones, original bytes, all eight filters, chained copies, missing files and damaged images.

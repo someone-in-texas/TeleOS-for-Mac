@@ -1,0 +1,31 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<shop format="1">
+  <id>local.orbit-arcade</id>
+  <name>Orbit Arcade</name>
+  <publisher>TeleOS Examples</publisher>
+  <version>1.0.0</version>
+  <updatePolicy>version</updatePolicy>
+  <description>A quiet puzzle among the stars and a sample mapping for its controls.</description>
+  <theme>
+    <background>assets/sky.webp</background>
+    <logo>assets/orbit.png</logo>
+    <music>assets/moonglow.mp3</music>
+    <accentColor>#FFC767</accentColor>
+    <textColor>#FFF9E8</textColor>
+  </theme>
+  <collection name="Featured">
+    <cartridge id="local.orbit-arcade.relay">
+      <folder>packages/Orbit Relay</folder>
+    </cartridge>
+  </collection>
+  <collection name="Take a break">
+    <cartridge id="local.orbit-arcade.relay">
+      <folder>packages/Orbit Relay</folder>
+    </cartridge>
+  </collection>
+  <collection name="Controllers">
+    <controller id="local.orbit-arcade.pad">
+      <folder>packages/Orbit Pad</folder>
+    </controller>
+  </collection>
+</shop>

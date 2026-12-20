@@ -60,6 +60,7 @@ public struct Cartridge: Identifiable, Sendable {
     public let repository: GitHubSource?
     public let version: String?
     public let updatePolicy: UpdatePolicy?
+    public let shopListing: PackageListing?
     public let genre: String?
     public let updated: String?
     public let summary: String?
@@ -113,6 +114,16 @@ public struct Cartridge: Identifiable, Sendable {
             throw CartridgeError("Choose a file named cartridge.xml or its folder.")
         }
         let bytes = try LocalFile.read(file, limit: 8 * 1_048_576)
+        try self.init(file: file, bytes: bytes, shop: nil)
+    }
+
+    /// Validate an author's cartridge without reopening the XML or following
+    /// links to the entry, log or cover. Shop validation never launches a game.
+    init(snapshot: Data, in folder: ShopResources) throws {
+        try self.init(file: folder.root.appendingPathComponent("cartridge.xml"), bytes: snapshot, shop: folder)
+    }
+
+    private init(file: URL, bytes: Data, shop: ShopResources?) throws {
         guard let xml = String(data: bytes, encoding: .utf8),
             !xml.contains("\0"), !xml.contains("<!DOCTYPE"), !xml.contains("<!ENTITY")
         else {
@@ -143,24 +154,39 @@ public struct Cartridge: Identifiable, Sendable {
             throw CartridgeError("A web runtime is required.")
         }
         let directory = file.deletingLastPathComponent()
-        let gameRoot = try LocalFile.resolve(runtime.value("root") ?? ".", under: directory, folder: true)
-        let start = runtime.value("entry") ?? "index.html"
+        let path = runtime.filePath("root", shop: shop) ?? "."
+        let gameRoot: URL
+        let assets: ShopResources?
+        if let shop {
+            gameRoot = try path == "." ? shop.root : shop.file(path, directory: true)
+            assets = try ShopResources(root: gameRoot)
+        } else {
+            gameRoot = try LocalFile.resolve(path, under: directory, folder: true)
+            assets = nil
+        }
+        func asset(_ name: String) throws -> URL {
+            if let assets { return try assets.file(name) }
+            return try LocalFile.resolve(name, under: gameRoot)
+        }
+        let start = runtime.filePath("entry", shop: shop) ?? "index.html"
         guard ["html", "htm"].contains((start as NSString).pathExtension.lowercased()) else {
             throw CartridgeError("The game entry must be an HTML file.")
         }
-        let page = try LocalFile.resolve(start, under: gameRoot)
+        let page = try asset(start)
         // Rebuilt web games often reference hashed bundles from the entry page.
         // Keep this bounded and capture the exact launch revision before playing.
-        entryDigest = (try? LocalFile.read(page, limit: 2 * 1_048_576)).map {
-            Data(SHA256.hash(data: $0)).base64EncodedString()
-        }
+        entryDigest =
+            shop == nil
+            ? (try? LocalFile.read(page, limit: 2 * 1_048_576)).map {
+                Data(SHA256.hash(data: $0)).base64EncodedString()
+            } : nil
         if let log = try one("developerLog") {
-            guard let path = log.value("src"), path != start,
+            guard let path = log.filePath("src", shop: shop), path != start,
                 ["html", "htm"].contains((path as NSString).pathExtension.lowercased())
             else {
                 throw CartridgeError("developerLog needs a local HTML src separate from the game.")
             }
-            _ = try LocalFile.resolve(path, under: gameRoot)
+            _ = try asset(path)
             developerLog = path
             let sources = log.elements(forName: "source")
             guard sources.count <= 1 else { throw CartridgeError("Choose a single log source.") }
@@ -212,11 +238,12 @@ public struct Cartridge: Identifiable, Sendable {
         developer = try text("developer")
         version = try text("version", limit: 32)
         updatePolicy = try root.packageUpdatePolicy(version: version)
+        shopListing = try PackageListing(package: root)
         genre = try text("genre", limit: 40)
         summary = try text("description", limit: 480)
         controls = try text("controls", limit: 360)
         players = low...high
-        icon = try Self.icon(try one("icon"), at: directory)
+        icon = try Self.icon(try one("icon"), at: directory, shop: shop)
         manifest = file
         site = gameRoot
         entry = start
@@ -229,20 +256,30 @@ public struct Cartridge: Identifiable, Sendable {
         rawHoripad = profile == "horipad-native"
     }
 
-    private static func icon(_ node: XMLElement?, at directory: URL) throws -> Data? {
+    private static func icon(_ node: XMLElement?, at directory: URL, shop: ShopResources?) throws -> Data? {
         guard let node else { return nil }
         let bytes: Data
         let limit = 5 * 1_048_576
-        if let path = node.value("src"), node.value("encoding") == nil {
+        if let path = node.filePath("src", shop: shop), node.value("encoding") == nil {
+            if let shop { return try shop.image(path) }
             let file = try LocalFile.resolve(path, under: directory)
             bytes = try LocalFile.read(file, limit: limit)
         } else if node.value("encoding") == "base64", node.value("src") == nil,
             let encoded = node.stringValue,
-            let data = Data(base64Encoded: encoded.components(separatedBy: .whitespacesAndNewlines).joined())
+            let data = Data(
+                base64Encoded: String(
+                    encoded.unicodeScalars.filter {
+                        !CharacterSet.whitespacesAndNewlines.contains($0)
+                    }))
         {
             bytes = data
         } else {
             throw CartridgeError("The icon needs a local src or valid base64 data.")
+        }
+        if let shop {
+            let pixels = try ShopResources.validateImage(bytes)
+            try shop.budget.charge(bytes: bytes.count, pixels: pixels)
+            return bytes
         }
         guard bytes.count <= limit,
             let source = CGImageSourceCreateWithData(bytes as CFData, nil),
@@ -262,6 +299,12 @@ public struct Cartridge: Identifiable, Sendable {
 extension XMLElement {
     func value(_ key: String) -> String? {
         attribute(forName: key)?.stringValue?.trimmingCharacters(in: .whitespacesAndNewlines)
+    }
+
+    /// Keep the existing reader's whitespace handling for installed games.
+    /// A shop author must supply the exact relative path in the snapshot.
+    fileprivate func filePath(_ key: String, shop: ShopResources?) -> String? {
+        shop == nil ? value(key) : attribute(forName: key)?.stringValue
     }
 }
 
@@ -307,7 +350,7 @@ public struct Library {
         }
     }
 
-    public static func discover(in directory: URL) -> [URL] {
+    public static func discover(in directory: URL, excluding reserved: Set<String> = []) -> [URL] {
         let fm = FileManager.default
         let direct = directory.appendingPathComponent("cartridge.xml")
         if fm.fileExists(atPath: direct.path) { return [direct] }
@@ -316,6 +359,7 @@ public struct Library {
                 at: directory, includingPropertiesForKeys: [.isDirectoryKey],
                 options: [.skipsHiddenFiles])) ?? []
         return folders.sorted { $0.path < $1.path }.compactMap {
+            guard !reserved.contains($0.lastPathComponent.lowercased()) else { return nil }
             let file = $0.appendingPathComponent("cartridge.xml")
             return fm.fileExists(atPath: file.path) ? file : nil
         }

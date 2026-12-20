@@ -63,6 +63,7 @@ public struct ControllerProfile: Identifiable, Equatable, Sendable {
     public let name: String
     public let version: String
     public let updatePolicy: UpdatePolicy?
+    public let shopListing: PackageListing?
     public let repository: GitHubSource?
     public let driver: Driver
     public let switchLayout: Bool
@@ -146,6 +147,11 @@ public struct ControllerProfile: Identifiable, Equatable, Sendable {
         return try handle.read(upToCount: 65537) ?? Data()
     }
 
+    static func validIdentifier(_ id: String, bundled: Bool = false) -> Bool {
+        id.count <= 96 && (bundled || !id.hasPrefix("teleos."))
+            && id.range(of: #"^[a-z][a-z0-9-]*(\.[a-z][a-z0-9-]*)+$"#, options: .regularExpression) != nil
+    }
+
     init(data: Data, bundled: Bool) throws {
         guard data.count <= 65536, let xml = String(data: data, encoding: .utf8),
             !xml.contains("\0"), !xml.contains("<!DOCTYPE"), !xml.contains("<!ENTITY")
@@ -169,9 +175,9 @@ public struct ControllerProfile: Identifiable, Equatable, Sendable {
         }
         try updatePolicy?.validate(version: version)
         repository = try root.repositorySource()
+        shopListing = try PackageListing(package: root)
         id = try root.field("id", limit: 96)
-        guard id.range(of: #"^[a-z][a-z0-9-]*(\.[a-z][a-z0-9-]*)+$"#, options: .regularExpression) != nil,
-            bundled || !id.hasPrefix("teleos.")
+        guard Self.validIdentifier(id, bundled: bundled)
         else { throw CartridgeError("Use a stable ID like studio.pad. The teleos prefix is reserved.") }
         guard let driver = Driver(rawValue: try root.field("driver")), bundled || driver.model == nil else {
             throw CartridgeError("Personal controllers can use gamecontroller or hid.")
@@ -186,7 +192,7 @@ public struct ControllerProfile: Identifiable, Equatable, Sendable {
             : driver == .hid ? ["device", "match", "report"] : ["device", "match"]
         try root.check(
             ["schema", "id", "name", "version", "updatePolicy", "driver", "layout"],
-            children: allowed + ["repository"])
+            children: allowed + ["repository", "shopListing"])
 
         var rules = Set<Match>()
         for element in root.elements(forName: "match") {

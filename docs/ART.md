@@ -8,6 +8,10 @@ The app ships its assets. Building and playing it require no image or audio serv
 
 [Night Window](../Resources/Audio/NightWindow.m4a) is an original 131.2-second stereo loop. Slowly detuned chords sit under sparse, panned bell notes. Delay tails wrap back to the first measure. The six menu sounds use the same synthesis. The 180 ms shutter adds two soft ticks and a rising glass interval after the PNG is saved. To regenerate the packaged audio with NumPy and Apple’s afconvert, run `uv run --no-project --with numpy --python 3.12 scripts/score.py`.
 
+## Orbit Arcade
+
+The [example shop](../Shops/Orbit%20Arcade/TeleOS-Shop.xml) uses original drawings built from gradients, stars and orbital paths. The shop background, mark, game cover and fictional pad illustration were drawn locally in Canvas 2D. The two JPEGs show the start and finish of the actual [Orbit Relay puzzle](../Shops/Orbit%20Arcade/packages/Orbit%20Relay/site/index.html) in WebKit at 1440 × 810. The 12-second stereo [Moonglow](../Shops/Orbit%20Arcade/assets/moonglow.mp3) cue uses four synthesized chords, a bell melody and a short panned echo. No samples or remote assets are required.
+
 ## Comet Run studio
 
 [The Blender scene generator](../scripts/comet-models.py) builds the fleet from hulls, canopies, beveled wings, engines and lacquered trim. Cycles traces the lighting on 25 yaw and roll poses per paint finish, seven Hangar views, three spinning meteor shapes with cool and molten surfaces, the crystals, rings and four power cells. The script projects the engine mounts using the same matrices as the hull. Those coordinates keep live exhaust attached during a turn.

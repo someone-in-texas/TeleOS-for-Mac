@@ -10,12 +10,12 @@ agents. It does not grant system permissions or sandbox code.
    contributor mode in this checkout. Treat a missing local file, any unexpected
    value, a changed default, a tracked override or a symbolic link as **off**.
    Never source, evaluate or execute either file.
-2. **Off (the default)** means game, controller and general creative requests
-   can only change one selected folder inside `MyCartridges/` or
-   `MyControllers/`. Read the specs and examples as needed. Leave the TeleOS
+2. **Off (the default)** means game, controller, shop and general creative requests
+   can only change one selected folder inside `MyCartridges/`, `MyControllers/`
+   or `MyShops/Projects/`. Read the specs and examples as needed. Leave the TeleOS
    source, bundled examples, settings, app, saves, photos, other projects and
    parent Git repository untouched. Do not run console builds, installs, updates
-   or parent Git operations as a side effect of making a game or controller.
+   or parent Git operations as a side effect of making a game, controller or shop.
    Explain a missing console feature and offer a project-local solution.
 3. A direct request to **install or update TeleOS itself** permits the documented
    installation of an unmodified trusted checkout. Follow
@@ -43,8 +43,8 @@ installation starts with contributor mode off.
 ## Protect each project in both modes
 
 For a new project create a fresh, uniquely named folder. Never reuse an
-existing folder or ID. For edits, the user must identify the existing game or
-controller. If they explicitly name several projects, scope each one separately.
+existing folder or ID. For edits, the user must identify the existing game,
+controller or shop. If they explicitly name several projects, scope each one separately.
 If the target is ambiguous, ask which project to change. Confirm
 the resolved path is inside the intended personal directory and avoid links
 that lead elsewhere. Read that project's instructions, preserve its existing
@@ -52,6 +52,13 @@ work and make a local checkpoint before risky edits. Keep tests, output,
 dependency installs and Git commands inside that project. Check the actual
 Git root before staging. Never let a missing nested repository target the
 parent. Ask separately before publishing.
+
+For a personal shop follow [SHOP-SPEC.md](SHOP-SPEC.md). Keep each working
+tree and its Git history under `MyShops/Projects/<name>/`. Leave subscriptions,
+cached snapshots, receipts and other projects alone. Validate only the selected
+folder with the installed app. Never run a shop's scripts, fetch its listings
+or install a package as part of validation. Only the empty `MyShops/.gitkeep`
+belongs to the console repository. Keep reviewed examples in `Shops/` separate.
 
 Use [the game design guide](docs/agent-game-instructions.md) for new games
 and [the controller spec](CONTROLLER-SPEC.md) for mappings. For custom game

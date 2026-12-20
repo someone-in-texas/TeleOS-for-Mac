@@ -1,0 +1,37 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Orbit Relay</title>
+  <link rel="stylesheet" href="orbit.css">
+  <script defer src="orbit.js"></script>
+</head>
+<body>
+  <main>
+    <header>
+      <h1>Orbit <em>Relay</em></h1>
+      <strong id="turns">0 turns</strong>
+      <button id="pause" aria-label="Pause game">Ⅱ</button>
+    </header>
+    <p role="status" id="goal">Point all three arrows toward the moon.</p>
+    <section aria-label="Satellites">
+      <div id="beam" aria-hidden="true"></div>
+      <div class="sun" role="img" aria-label="Sun"></div>
+      <button class="satellite"><i></i></button>
+      <button class="satellite"><i></i></button>
+      <button class="satellite"><i></i></button>
+      <div class="moon" role="img" aria-label="Moon"></div>
+    </section>
+    <footer>
+      <div id="guide"><b>←</b><b>→</b> Choose <b>A</b> or <b>Return</b> Rotate</div>
+      <button id="again" hidden>Play again</button>
+    </footer>
+    <dialog aria-labelledby="stopped">
+      <h2 id="stopped">Paused</h2>
+      <button id="resume">Resume</button>
+      <button id="restart">Start over</button>
+    </dialog>
+  </main>
+</body>
+</html>

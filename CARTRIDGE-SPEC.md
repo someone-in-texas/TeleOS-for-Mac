@@ -65,6 +65,7 @@ The manifest, title, identifier and runtime are required. Optional elements may 
 | `players` | Inclusive `min` and `max` in 1–4. Each omitted attribute defaults to 1. TeleOS routes the first `max` player numbers to the game. Your game controls joining and leaving within that limit. |
 | `description`, `controls` | Up to 480 and 360 characters for Details. Favor a couple of short sentences for a TV. |
 | `icon` | A relative `src` beside the manifest or base64-encoded bytes inside the element. PNG, JPEG or WebP up to 5 MiB decoded and 4096 pixels per side. Use a square cover around 1024–1536 pixels. |
+| `shopListing` | Optional shop icon, captioned screenshots, recommended age, requirements and other details. |
 | `runtime` | `type="web"`. The optional `root` defaults to the manifest directory. The optional `entry` defaults to `index.html` inside that root. Both the game entry and log must be existing .html or .htm files. |
 | `input` | A gamepad profile and optional selectors for the native controller action and windowed-only controls. |
 | `developerLog` | A distinct, local HTML file relative to the runtime root. See below. |
@@ -72,6 +73,12 @@ The manifest, title, identifier and runtime are required. Optional elements may 
 Paths use plain relative names, forward slashes and no URL escaping. Use `root="."` for the cartridge directory. Paths with absolute references, empty components, traversal or escaping symbolic links are rejected. The runtime can request files under its root. **Ship a dedicated public directory** and keep secrets, private notes and source control files outside it. Only add trusted cartridges.
 
 The app refuses duplicate IDs in one library. The ID owns the save store, play history and recency. Keep it unchanged across game updates, title changes and moves. Choosing a different ID starts with a separate store.
+
+## Listing a game in a shop
+
+Keep the title, developer, description, genre, player limits and controls in their usual fields. Add a single optional [`shopListing`](SHOP-SPEC.md#describe-an-item-in-its-package) directly inside `cartridge`. The [Orbit Relay example](Shops/Orbit%20Arcade/packages/Orbit%20Relay/cartridge.xml) includes two screenshots and age guidance. A separate listing icon affects only the shop. If omitted, the regular cover is used.
+
+Place listing images relative to `cartridge.xml`. You can keep them outside the runtime directory. Shop validation checks all of these files and the regular cover against the [shop media limits](SHOP-SPEC.md#paths-media-and-bounds), including 4 MiB per image. A preview never requires the game to start.
 
 ## Choose when players hear about an update
 

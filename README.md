@@ -232,7 +232,7 @@ In full screen, **Add Game**, **Import Controller**, **Show in Finder**, pairing
 
 ### Local game repositories
 
-Keep independent game checkouts in `MyCartridges/` at the root of this project. The console repository tracks only `.gitkeep` inside `MyCartridges/`, `MyControllers/` and `MyPhotos/`. Each game keeps its own history, dependencies and build. Run Git and game-specific commands inside the corresponding checkout.
+Keep independent game checkouts in `MyCartridges/` at the root of this project. The console repository tracks only `.gitkeep` inside `MyCartridges/`, `MyControllers/`, `MyPhotos/` and `MyShops/`. Each game keeps its own history, dependencies and build. Run Git and game-specific commands inside the corresponding checkout.
 
 [Lantern Isles](Examples/LanternIsles/cartridge.xml) is a sample manifest with a cover embedded in the XML. [Comet Run](Cartridges/CometRun) is the bundled, playable example.
 
@@ -264,6 +264,18 @@ After a playtest, open **Game Details → Mark as Unread**, or right-click the c
 
 Marking a game preserves its saves, play time and position on Home. See [Update badges](CARTRIDGE-SPEC.md#update-badges) for detection rules and the test workflow.
 
+## Make a shop catalog
+
+[Orbit Arcade](Shops/Orbit%20Arcade/TeleOS-Shop.xml) is a complete offline example with a small puzzle and a sample controller. Try the validator in Terminal.
+
+```sh
+"$HOME/Applications/TeleOS.app/Contents/MacOS/TeleOS" --validate-shop --example
+```
+
+The same command accepts a shop folder or its `TeleOS-Shop.xml`. It checks local packages and artwork, reports unchecked GitHub references and leaves your library alone. Browsing and installation from shops are still to come.
+
+Keep independent projects under `MyShops/Projects/` in the linked checkout or `~/Games/TeleOS/MyShops/Projects/` for a portable app. The [shop specification](SHOP-SPEC.md) explains collections, pins and developer-supplied details such as captioned screenshots, a recommended age and requirements.
+
 ## Play Stats and saves
 
 ![Play Stats calendar with illustrative test activity](docs/images/play-stats.jpg)
@@ -284,7 +296,7 @@ Game saves use a separate persistent WebKit store for each cartridge ID. Keep th
 
 ## More
 
-[Cartridge specification](CARTRIDGE-SPEC.md) · [Controller specification](CONTROLLER-SPEC.md) · [Tests and hardware checks](docs/TESTING.md) · [Artwork and music](docs/ART.md)
+[Cartridge specification](CARTRIDGE-SPEC.md) · [Controller specification](CONTROLLER-SPEC.md) · [Shop specification](SHOP-SPEC.md) · [Tests and hardware checks](docs/TESTING.md) · [Artwork and music](docs/ART.md)
 
 ## License
 

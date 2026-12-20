@@ -234,6 +234,9 @@ struct PanelScreen: View {
             VStack(alignment: .leading, spacing: 11 * l.s) {
                 release(
                     Resources.versionLabel,
+                    "Shop authors can validate a catalog and its game and controller listings offline.")
+                release(
+                    "Version 1.8.0  ·  Build 14",
                     "Fly Comet Run 4 through seven new landscapes with your existing pilot.")
                 release(
                     "Version 1.7.0  ·  Build 13",

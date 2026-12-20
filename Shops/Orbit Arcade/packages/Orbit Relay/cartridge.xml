@@ -1,0 +1,22 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<cartridge schema="1" id="local.orbit-arcade.relay">
+  <title>Orbit Relay</title>
+  <developer>TeleOS Examples</developer>
+  <version>1.0.0</version>
+  <updatePolicy>version</updatePolicy>
+  <genre>Puzzle</genre>
+  <players min="1" max="1"/>
+  <description>Turn three satellites to carry a beam from the sun to the moon. Take your time and try to finish in as few turns as you can.</description>
+  <controls>Select a satellite with Left or Right. Press A, Return or click to rotate. Use Menu or Escape to pause.</controls>
+  <icon src="cover.webp"/>
+  <shopListing>
+    <icon src="cover.webp"/>
+    <screenshot src="orbit.jpg" caption="Line up the first satellite with the sun on the left."/>
+    <screenshot src="relay.jpg" caption="A continuous beam reaches the moon when every satellite is in place."/>
+    <minimumAge>6</minimumAge>
+    <requirement>Keyboard, mouse or one standard controller</requirement>
+    <detail name="Session length">About a minute</detail>
+    <detail name="Pace">No timer or penalties</detail>
+  </shopListing>
+  <runtime type="web" root="site" entry="index.html" network="offline" suspension="managed"/>
+</cartridge>

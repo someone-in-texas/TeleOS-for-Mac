@@ -1,0 +1,13 @@
+<shop format="1">
+  <id>tests.catalog</id>
+  <name>Fixture Arcade</name>
+  <publisher>Test Publisher</publisher>
+  <version>1.0</version>
+  <description>Structural validation fixture.</description>
+  <theme><logo>../outside.png</logo></theme>
+  <collection name="Games">
+    <cartridge id="studio.puzzle">
+      <repository>https://github.com/example/puzzle</repository>
+    </cartridge>
+  </collection>
+</shop>

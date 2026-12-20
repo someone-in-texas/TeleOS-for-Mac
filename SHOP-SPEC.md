@@ -1,0 +1,162 @@
+# TeleOS shop format 1
+
+A shop is an ordered set of links to games and controller profiles. Each package author owns their title, version, listing and software. A shop author chooses the shelves and sources.
+
+TeleOS 1.9 includes an offline validator, a working example and reusable catalog types in `CartridgeKit`. It has no shop browser, subscriptions on disk or shop installer yet. Validating a catalog never runs its games, plays its music, loads a web page, contacts GitHub or changes a library.
+
+## Try it on a Mac
+
+Run this from Terminal with TeleOS installed. The app can stay closed.
+
+```sh
+teleos="$HOME/Applications/TeleOS.app/Contents/MacOS/TeleOS"
+"$teleos" --validate-shop --example
+```
+
+[Orbit Arcade](Shops/Orbit%20Arcade/TeleOS-Shop.xml) has three collections, two distinct packages and zero unchecked sources. Orbit Relay appears on two shelves. Its author chose two captioned pictures, a minimum recommended age of six and a short description of the controls. Orbit Pad matches a fictional vendor.
+
+With a trusted source checkout, run these from its root. A macOS CI job can use the same command and exit status. Pass either a folder or its exact `TeleOS-Shop.xml` file.
+
+```sh
+swift run TeleOS --validate-shop "Shops/Orbit Arcade"
+swift run TeleOS --validate-shop Tests/Fixtures/Shops/RemotePin/TeleOS-Shop.xml
+```
+
+Success returns **0**. A bad invocation, invalid catalog, missing local file or incompatible format prints a diagnostic to standard error and exits **64**. GitHub references are checked for syntax and conflicts only. They print as **Unchecked** until a separate reviewer verifies the revision and package. See [negative test cases](docs/TESTING.md#shop-catalogs).
+
+To play the trusted example separately, open [Orbit Relay](Shops/Orbit%20Arcade/packages/Orbit%20Relay/site/index.html) in a browser. Press Return once, move right, press twice, move right and press three times. Try Escape to pause. The game works from disk and needs no installation.
+
+## Where files live
+
+| Location | Owner and purpose |
+| --- | --- |
+| `Shops/` | Reviewed, bundled definitions. The current build packages only Orbit Arcade and its listed resources. Any future official bootstrap belongs to the console. |
+| `MyShops/Projects/<name>/` | One independent developer working tree per shop. Put its manifest at the root. |
+| `MyShops/Subscriptions/` | Reserved for player-selected sources and visit state, kept outside developer checkouts. |
+| `MyCartridges/` and `MyControllers/` | Independent games and controller profiles. A listing never installs a package. |
+
+A checkout-linked app uses the checkout for personal folders. A portable app uses `~/Games/TeleOS/`. Bundled shops live under `Contents/Resources/Shops/` in either app. The parent repository tracks only `MyShops/.gitkeep` inside the personal shop folder. Keep each project’s Git history inside its own folder. Check its Git root before staging, and never add the project to the parent.
+
+Keep replaceable catalog and media caches in a per-source area under the user’s Library/Caches. Keep approved installation receipts separately in the console’s preferences. Neither belongs in a shop checkout. The validator and snapshot types below keep data in memory and write none of these files.
+
+## Write the manifest
+
+Use the exact filename `TeleOS-Shop.xml` at the top of the shop. This smaller version of Orbit Arcade works alongside the [example files](Shops/Orbit%20Arcade).
+
+```xml
+<?xml version="1.0" encoding="UTF-8"?>
+<shop format="1">
+  <id>local.orbit-arcade</id>
+  <name>Orbit Arcade</name>
+  <publisher>TeleOS Examples</publisher>
+  <version>1.0.0</version>
+  <updatePolicy>version</updatePolicy>
+  <description>A quiet puzzle among the stars and a sample controller.</description>
+  <theme>
+    <background>assets/sky.webp</background>
+    <logo>assets/orbit.png</logo>
+    <music>assets/moonglow.mp3</music>
+    <accentColor>#FFC767</accentColor>
+    <textColor>#FFF9E8</textColor>
+  </theme>
+  <collection name="Featured">
+    <cartridge id="local.orbit-arcade.relay">
+      <folder>packages/Orbit Relay</folder>
+    </cartridge>
+  </collection>
+  <collection name="Controllers">
+    <controller id="local.orbit-arcade.pad">
+      <folder>packages/Orbit Pad</folder>
+    </controller>
+  </collection>
+</shop>
+```
+
+Choose your own stable ID for a new shop. Use each field once unless marked repeatable. Names and values are case-sensitive. Unknown shop fields, attributes, formats or policies fail validation. Keep display fields to one line of plain text without control or bidirectional override characters. Use XML escapes such as `&amp;`.
+
+| Field | Rule |
+| --- | --- |
+| `shop format="1"` | Required reader compatibility number. Only `1` is supported. |
+| `id` | Required, up to 120 ASCII characters. Use at least two dot-separated labels of 1–63 characters. Start each with a lowercase letter. Digits and interior hyphens are allowed. Keep it across renames. |
+| `name`, `publisher`, `description` | Required, up to 80, 100 and 480 characters respectively. These are display labels and confer no authority. |
+| `version` | Required catalog revision, up to 32 ASCII characters. Use `1`, `1.0`, `1.0.0` or a comparable number with optional SemVer prerelease and build identifiers. Omit the leading `v` and leading zeroes. |
+| `updatePolicy` | Optional. The catalog defaults to `version`. Also accepts `commit` or `release`. |
+| `theme` | Optional. Each field in the example is optional. Colors use exactly `#RRGGBB`. Omit unavailable media. |
+| `collection name="…"` | Required, repeat 1–32 times with distinct, nonempty names up to 80 characters. Names compare without case. Each collection needs at least one entry. |
+
+### Select sources and pin a build
+
+Keep the authored order of both collections and their entries. A collection can mix `cartridge` and `controller`. Use up to 512 references to 128 distinct sources in all. Each entry has an optional `id` attribute and exactly one source.
+
+* `folder` points to a package directory inside the shop. Include its root manifest, required local files and any listing media. The validator reads the package directly.
+* `repository` uses the [TeleOS GitHub address rules](docs/UPDATES.md). Use `https://github.com/OWNER/REPOSITORY` with two ASCII labels, up to 240 bytes in total. No credentials, custom ports, queries, fragments, encoded paths or branch links. A trailing slash and `.git` suffix are normalized.
+* `commit` optionally pins a repository to one nonzero, lowercase, 40-digit hexadecimal Git commit. Use the exact reviewed revision. A missing revision or a different branch tip cannot substitute for a pin.
+* `id` constrains the package to its expected stable ID. Use the appropriate game or personal controller ID rules. Include it whenever known to catch mistakes before downloading anything.
+
+This [synthetic pin fixture](Tests/Fixtures/Shops/RemotePin/TeleOS-Shop.xml) demonstrates the syntax. Replace both the URL and commit with your own reviewed values.
+
+```xml
+<cartridge id="studio.puzzle">
+  <repository>https://github.com/example/puzzle</repository>
+  <commit>0123456789abcdef0123456789abcdef01234567</commit>
+</cartridge>
+```
+
+Repeating an exact folder or equivalent GitHub address shares one package across shelves. The first placement wins within a shelf. The kind and pin must agree everywhere, including whether a pin is present. All supplied IDs for a source must agree. Two unrelated sources claiming the same ID conflict, including when a package’s ID becomes known later. A matching ID on a player’s machine grants no right to replace it. Compare its actual origin and receipt, and flag forks and unknown origins for review.
+
+## Describe an item in its package
+
+The root [cartridge.xml](CARTRIDGE-SPEC.md) or [Controller.xml](CONTROLLER-SPEC.md) remains authoritative. The validator uses the regular package rules, including the restrictions for personal drivers. A game supplies its own developer, description, players, genre, controls, network policy and log reference. The shop checks that the HTML entry and any log exist. It never opens them to make a preview.
+
+Both package formats support one optional, nonempty `shopListing` directly inside the root element. Here is part of the [game example](Shops/Orbit%20Arcade/packages/Orbit%20Relay/cartridge.xml).
+
+```xml
+<shopListing>
+  <icon src="cover.webp"/>
+  <screenshot src="orbit.jpg" caption="Line up the first satellite with the sun on the left."/>
+  <screenshot src="relay.jpg" caption="A continuous beam reaches the moon when every satellite is in place."/>
+  <minimumAge>6</minimumAge>
+  <requirement>Keyboard, mouse or one standard controller</requirement>
+  <detail name="Session length">About a minute</detail>
+  <detail name="Pace">No timer or penalties</detail>
+</shopListing>
+```
+
+| Optional field | Meaning |
+| --- | --- |
+| `icon src` | One still image chosen for the shop. A game falls back to its regular cover. |
+| `screenshot src caption` | Up to eight still previews in order. Use distinct paths and a required, descriptive caption of up to 160 characters per image. |
+| `minimumAge` | One recommended minimum age in years, an integer from 0 through 99 without padding. Omit it for no recommendation. This is advice from the developer. |
+| `requirement` | Up to eight lines of 160 characters each. Describe devices, player needs or other requirements. |
+| `detail name` | Up to eight entries. The name is at most 48 characters and the value at most 160. |
+| `developer`, `description` | Only inside a [controller listing](Shops/Orbit%20Arcade/packages/Orbit%20Pad/Controller.xml). Up to 100 and 480 characters respectively. For games use the existing root fields. |
+
+Leave unknown information out. Plain package readers check the listing declaration without loading the media. A shop validates those files in the same package snapshot. A controller can still be imported as XML alone.
+
+## Paths, media and bounds
+
+* Resolve theme and folder paths relative to the shop. Resolve listing images relative to their package manifest, even when a game’s web root is `site/`. Match filenames and case exactly. Use ordinary relative names with forward slashes, at most 1,024 UTF-8 bytes, 64 components and 255 bytes per component.
+* No empty components, leading or trailing spaces, components beginning with `.` or `~`, absolute paths, URL escapes, backslashes, `:`, `?`, `#`, `%`, control characters, links or special files. Use ordinary directories and single-link regular files. A cartridge can still declare its own runtime root as `.`.
+* Use single-frame PNG, JPEG or WebP with a matching extension, up to 4 MiB per image, 4,096 pixels per side and 8,294,400 pixels per image. The same limits apply to a game’s cover, including embedded cover bytes. Use captions for still previews. No video, SVG, HTML or remote media.
+* Use a local MP3 or PCM WAV for music, mono or stereo at 8–96 kHz. Limit it to 180 seconds and 12 MiB. Format 1 uses the Mac audio reader for these two formats. Ogg and playlists are unsupported.
+* Budget **32 MiB of media and 80 million pixels** across a snapshot, including carried-forward packages. Repeated uses of a file within one package count once.
+* Use UTF-8 XML 1.0. Keep the shop manifest within 256 KiB, each cartridge within 8 MiB, each controller within 64 KiB and all package manifests within 16 MiB. Limit each document to 16 levels, 4,096 elements and comments combined, 32 attributes per element and 64 UTF-8 bytes per element or attribute name. Use an optional short XML declaration. Omit namespaces, DTDs, entity declarations, CDATA and processing instructions.
+* Themes are data. A shop cannot register another shop, claim official status, request execution, grant access, install a package or change the source of an installed copy.
+
+## Refresh and arrivals
+
+The format number controls compatibility. The catalog version controls catalog changes. Each package keeps its own software version and [notification policy](docs/UPDATES.md#package-update-policies). Bump the catalog version when changing shelves, copy or local art under the default policy.
+
+| Accepted catalog policy | Eligible change |
+| --- | --- |
+| `version` | A strictly higher numeric version. `1.9` comes before `1.10`. Build metadata alone is silent. |
+| `commit` | A different verified commit on the accepted source. A local folder without Git evidence uses a change in the shop XML bytes, so rename changed assets in the manifest or bump its version. |
+| `release` | A higher stable, published release matching the catalog version and exact reviewed commit. Recheck the previous tag before accepting a new one. This needs separate GitHub review, even if the XML validates offline. |
+
+`ShopCatalog(at:)` builds a read-only snapshot. For a GitHub entry, supply a separately verified `GitHubRelease` and its exact staged folder to `resolving(_:at:)`. The caller must verify the remote owner, repository, branch, ancestry, tag when applicable, and staged commit. The catalog checks the listing against the reviewed source and the full local package, including the manifest digest. A package’s own upstream link cannot redirect that review.
+
+`ShopSubscription` holds the accepted snapshot in memory. Call `refresh` with a fully staged candidate. Source, owner, branch, shop ID or policy changes require fresh review. Verify a new or changed pin on an existing listing before switching. On validation failure, unavailable files, an ineligible revision or failed source review, keep the last valid catalog, its media and visit history. A failed fetch should leave that snapshot in use.
+
+Removing a source releases its cached media when the prior snapshot is discarded. The subscription keeps the source’s kind, known ID, pin and revision evidence to catch conflicts if it reappears later. After 4,096 distinct historical sources, accepting another requires a fresh catalog review.
+
+`collectionRevision` is a digest of the sorted, distinct package kinds and sources across the shop. Reordering, repeated placements, renamed shelves, artwork, version changes and pin changes alone leave it unchanged. `arrivals` lists sources added since `markVisited()` in current display order. The initial catalog starts visited. Removing an entry alone creates no arrival. A catalog refresh never sets an installed software badge or a game’s unread dot.

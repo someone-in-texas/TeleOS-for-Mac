@@ -22,8 +22,12 @@ enum Resources {
     static var controllers: URL {
         (bundled ? root : project).appendingPathComponent("Controllers", isDirectory: true)
     }
+    static var shops: URL {
+        (bundled ? root : project).appendingPathComponent("Shops", isDirectory: true)
+    }
+    static var personalShops: URL { personal.appendingPathComponent("MyShops", isDirectory: true) }
 
-    // Use the existing checkout link for all three personal folders. The
+    // Use the existing checkout link for all personal folders. The
     // portable app has no link to the Mac that built it.
     static var checkout: URL? {
         if !bundled { return project }
@@ -63,7 +67,8 @@ enum Resources {
         if !testing {
             if checkout == nil { candidates += localManifests(in: personal) }
             candidates += Library.discover(
-                in: fm.homeDirectoryForCurrentUser.appendingPathComponent("Games/TeleOS"))
+                in: fm.homeDirectoryForCurrentUser.appendingPathComponent("Games/TeleOS"),
+                excluding: ["myshops"])
         }
         candidates += external.map { URL(fileURLWithPath: $0) }
         return Library(manifests: candidates, lastPlayed: lastPlayed)
