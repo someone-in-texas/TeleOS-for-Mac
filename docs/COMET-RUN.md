@@ -26,7 +26,7 @@ Each file keeps a name, stars, credits, upgrades, paint, course records, persona
 | Steer | Left stick or D-pad | Arrows, A / D or pointer |
 | Boost | A | Space or click on the course |
 | Pause or resume | + or Menu | Esc or the pause button |
-| Suspend in TeleOS | Home | ⌘ Return |
+| Suspend or resume in TeleOS | Home | ⌘H, ⌘ Return or the Home key |
 
 Player 1 flies the solo modes. To hand the ship to another controller, press Home and choose **Controllers → Change Order**. Press X on the controller you want in first position, then resume.
 

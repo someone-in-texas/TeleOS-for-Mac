@@ -5,7 +5,7 @@ cd "$(dirname "$0")/.."
 scripts/test.sh
 CHECKS=1 CONFIGURATION=debug scripts/build.sh
 app="build/TeleOS Checks.app/Contents/MacOS/TeleOS"
-for check in --library --updates --navigation --gallery --developer --stats --modes --power --players --rumble --battery --sizes --solo --campaign --flight --race; do
+for check in --library --updates --navigation --gallery --developer --stats --modes --shortcuts --power --players --rumble --battery --sizes --solo --campaign --flight --race; do
     printf '\nChecking %s\n' "${check#--}"
     "$app" --smoke --offscreen "$check" "$@"
 done

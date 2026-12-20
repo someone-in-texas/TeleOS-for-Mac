@@ -39,7 +39,7 @@ enum Panel {
     case order(moving: Int?)
     case updates
     case updateItem(String)
-    case paired, settings, help, teleOSLog, stats, gallery, power
+    case paired, settings, keyboardMouse, help, teleOSLog, stats, gallery, power
     case closeGame(launch: Cartridge?, fragment: String?)
     case problem(String, String)
 }
@@ -61,7 +61,23 @@ final class Console: ObservableObject {
         }
     }
     private(set) var lastShortcut: HomeTool = .controllers
-    @Published var panel: Panel?
+    @Published var panel: Panel? {
+        didSet {
+            cancelRecording()
+            host?.placeBatteryHint()
+        }
+    }
+    @Published var recording: ShortcutAction?
+    @Published var shortcutError: String?
+    @Published var shortcuts: KeyboardShortcuts {
+        didSet {
+            guard shortcuts != oldValue else { return }
+            shortcuts.save(to: defaults)
+            shortcutsChanged?()
+        }
+    }
+    var shortcutsChanged: (() -> Void)?
+    @Published var hostPower: HostPower = .unknown
     @Published var row = 0
     @Published var libraryOrder: LibraryOrder = .home
     var calendarReturn: Panel?
@@ -128,6 +144,18 @@ final class Console: ObservableObject {
     let gallery: Gallery
     let defaults: UserDefaults
     let testing: Bool
+    // Only scripted checks without interactive input can run behind other
+    // windows. The isolated preview uses the same focus rules as the app.
+    var interactive: Bool {
+        #if DEBUG
+        if testing {
+            let arguments = CommandLine.arguments
+            return arguments.contains("--preview")
+                || (arguments.contains("--shortcuts") && !arguments.contains("--offscreen"))
+        }
+        #endif
+        return true
+    }
     private(set) var lastPlayed: [String: Date]
     private(set) var session: GameSession?
     weak var host: ConsoleWindow?
@@ -149,6 +177,7 @@ final class Console: ObservableObject {
         hub = ControllerHub(personal: personal)
         gallery = Gallery(store: PhotoStore(folder: personal.appendingPathComponent("MyPhotos", isDirectory: true)))
         self.defaults = defaults
+        shortcuts = KeyboardShortcuts(defaults: defaults)
         updates = GameUpdates(defaults: defaults)
         software = SoftwareUpdates(defaults: defaults)
         stats = PlayStats(defaults: defaults)
@@ -428,7 +457,7 @@ final class Console: ObservableObject {
                 }
                 // The user can switch apps or minimize while WebKit loads.
                 // In that case there was no playing game for resign to pause.
-                if !self.testing, !NSApp.isActive || self.host?.window?.isMiniaturized == true {
+                if self.interactive, !NSApp.isActive || self.host?.window?.isMiniaturized == true {
                     live.suspend()
                     self.state = .home
                 } else {

@@ -17,19 +17,20 @@ To repeat just one isolated run, use `scripts/smoke.sh --offscreen --players`, f
 
 | Option | Coverage |
 | --- | --- |
-| `--library` | Check both bundled profiles, folder and file import, duplicate rejection, refresh, controller and full-screen restrictions, capture through custom profiles, all eight sorts, four game actions, peak day and resume |
+| `--library` | Check both bundled profiles, folder and file import, duplicate rejection, refresh, controller and full-screen restrictions, capture through custom profiles, all eight sorts, four game actions, peak day, resume and the X-button Close Game confirmation |
 | `--navigation` | Save a Neon copy, leave, capture and reopen Gallery. Check the cursor and painted border on each card, wheel scrolling, paging, shutter success and failure, Player 1 priority and desktop overrides |
 | `--gallery` | Capture with both Switch report formats, the Game menu and ⇧⌘S. Check key repeat, simultaneous players, the native fallback, WebGL 2 when available, and foreground metadata during play and suspension. Exercise paging, six sorts, before and after, cancel, copy, reopening and resume |
 | `--capture-game <id> …` | Inspect a title frame for each listed local cartridge. Use an isolated game store, check for a nonblank PNG and verify the running version |
 | `--developer` | Open Comet Run as an ordinary local file with no bridge. Try Add Game and a cartridge without a log, add a log and refresh, mark unread, reload edited HTML, follow a play link, check TV scaling, windowed-only controls, cooperative suspension, TeleOS release notes, update a suspended game, check close hooks and removal |
 | `--stats` | Empty history, a calendar populated with sample data, days with one game and no games, month, lifetime, filters, Today and back |
 | `--modes` | Focus All Games with repeated Down presses, open with A or Return, restore the previous shortcut, simulate display transitions, try controller activation of a previously focused display button, verify Command-O, library and Finder availability, suspended file controls and live button testing |
+| `--shortcuts` | Suspend and resume the same WebKit document, count events, check repeats, text fields, sheets, menu commands, remapping, collisions, persistence, clearing, reset and loss of focus. Add `--fullscreen` in a foreground run to exercise native Spaces. |
 | `--power` | Individual sleep and wake after a player swap, windowed power confirmation, gamepad lockout, cancel, four simulated shutdown requests, timeout, minimum shutdown display time, game close events and orderly quit |
 | `--players` | Four simulated controllers, unused-pad hint and timeout, Home shortcut, X promotion, deliberate swaps, empty seats, reconnect, held buttons, resume and dynamic player limits |
 | `--rumble` | Two identical simulated Pro Controllers, a HORIPAD and a macOS haptic profile. WebKit capability queries, effect requests, native validation, independent output, cancellation, replacement, player limits, focus loss, Home, Change Order, disconnect and close |
 | `--updates` | Exercise the Home badge, hide a version, mute an item, reload preferences, verify desktop-only installation, cancel a real review sheet, and keep private copies usable. The GitHub responses are fixtures. |
-| `--battery` | Switch charge bands, macOS percentages, charging, critical warnings, dismissal, queuing, seat changes and the unused-player shortcut |
-| `--sizes` | Small, tall, wide and 4K layouts. Check that Home lighting stops with Reduce Motion and behind panels |
+| `--battery` | Simulated Mac power at launch and wake, desktop, charging, idle AC, unknown readings, low thresholds, skipped readings, bounce and queue cancellation. Also check controller charge bands, dismissal, seat changes and the unused-player shortcut. |
+| `--sizes` | Small, tall, wide and 4K layouts with a three-digit battery level. Check Settings, Keyboard & Mouse, help and release notes at both extremes. Verify that Home lighting stops with Reduce Motion and behind panels. |
 | `--solo` | Start a solo Comet Run with one gamepad, score the opening ring, use boosts, finish, compare the result with the saved high score and return to the title |
 | `--flight` | Verify locally decoded music and effects, join the Starting Grid, leave and reconnect, launch four pilots at night, count down to the finish, hold boost through the input lock and start a rematch with the same crew |
 | `--campaign` | Create a named file by controller, suspend, reload and continue a flight. Complete First Light, upgrade the ship, apply paint, replay with a ghost and toggle it off. Try independent pilots, Endless, Daily Run, all worlds, swapping courses, renaming and canceling an erase |
@@ -38,6 +39,26 @@ To repeat just one isolated run, use `scripts/smoke.sh --offscreen --players`, f
 The `--race` check creates a one-player sample and a developer log in a disposable library. It exercises local video seeking with a tiny color-bar clip, a source log with a bundled script, search, controller settings and opening a reader over a suspended game. Use `--log-only` for just the reader or `--sample-only` for Comet Run. Use `PORTABLE=1 make previews` before exporting documentation images to keep personal libraries out of published examples.
 
 The console test suite needs no private games or credentials. For an independent cartridge, follow its own test instructions in its project folder.
+
+### Desktop input and Mac power
+
+Use `PORTABLE=1` to leave personal projects out of the test library. The following commands build a separate Checks app. Quit the interactive preview before starting another check.
+
+```sh
+PORTABLE=1 scripts/smoke.sh --shortcuts --fullscreen --quick
+PORTABLE=1 scripts/smoke.sh --offscreen --battery
+PORTABLE=1 scripts/smoke.sh --preview --battery --quick
+```
+
+The first command sends synthetic key events through AppKit while a real game view is mounted. Keep the app in front while it switches Spaces. The run hides and reactivates the test window. A hidden full-screen app may return to the desktop while its window stays on a separate Space. Offscreen checks instead call the window router and simulate display transitions.
+
+The second command exports images in `.build/previews/`. Compare `mac-amber.png`, `mac-red.png` and `mac-home-warning.png`. The third opens an interactive demo with 16%, 15%, 14%, 9% and charging in sequence. Watch for the four-second warning at 14% and immediate dismissal on external power. No system power settings are changed. Omit `--battery` in the interactive preview to see the Mac's actual status. The demo uses temporary preferences and game saves.
+
+For a manual check, launch Comet Run and use **⌘H** twice. Check that the window stays visible and the same game resumes. Hold the shortcut to check repeat suppression. Verify **⇧⌘H** hides TeleOS, and switching to another app also suspends play. Repeat in full screen. Try changing Home to **⌘K** in **Settings → Keyboard & Mouse**, then choose an unused combination. Check the Game menu and the button at the top of a game. Clear the shortcut, test **⌘ Return** and Home, and restore defaults. Check the log search field, app menus, mouse hover, right-click details and Escape in a game.
+
+On a suspended cover, press **X**. Verify that **Close Game** follows **Resume Game**. Select Close Game and check for the unsaved-progress warning and initial **Cancel** selection. Cancel and resume the same game. Repeat with a disposable session and confirm to close.
+
+For hardware verification, compare Home with macOS on a desktop and a laptop. Connect and disconnect the charger, including while charging is paused. Sleep and wake the Mac, then check that the status updates without an extra low warning. The automated tests inject readings and wake notifications. They cannot verify a particular battery, charger or sleep cycle.
 
 The Swift tests cover manifest parsing, update markers and historical play dates, media types and byte ranges, local asset boundaries, current log imports, cover decoding, recents, real controller input samples, factory and user stick calibration, light and sleep commands, charging and battery thresholds, every advertised rumble strength on both bands and grips, seat assignments, button release, time zones, midnight, daylight saving time and repeated pause events.
 

@@ -42,7 +42,7 @@ struct PanelScreen: View {
                 }
             }
             .padding((controllerPanel ? 28 : 32) * l.s)
-            .frame(width: 710 * l.s)
+            .frame(width: panelWidth * l.s)
             .background {
                 shape.fill(
                     LinearGradient(
@@ -62,7 +62,14 @@ struct PanelScreen: View {
         if case .controllers = console.panel { return true }
         return false
     }
-    private var rowGap: CGFloat { controllerPanel ? 4 : 7 }
+    private var panelWidth: CGFloat {
+        if case .teleOSLog = console.panel { return 1000 }
+        return 710
+    }
+    private var rowGap: CGFloat {
+        if case .settings = console.panel { return 5 }
+        return controllerPanel ? 4 : 7
+    }
 
     private func rowsHeight(_ rows: [Choice]) -> CGFloat {
         let height = rows.reduce(CGFloat.zero) { $0 + rowHeight($1) + rowGap }
@@ -71,6 +78,8 @@ struct PanelScreen: View {
 
     private func rowHeight(_ item: Choice) -> CGFloat {
         if controllerPanel { return item.detail == nil ? 42 : 53 }
+        if case .settings = console.panel { return item.detail == nil ? 50 : 66 }
+        if case .details = console.panel, item.detail == nil { return 53 }
         return item.detail == nil ? 58 : 72
     }
 
@@ -93,6 +102,7 @@ struct PanelScreen: View {
         case .updates: return "Updates"
         case .updateItem(let id): return console.software.packages.first { $0.id == id }?.title ?? "Updates"
         case .settings: return "Settings"
+        case .keyboardMouse: return "Keyboard & Mouse"
         case .teleOSLog: return "TeleOS Developer Log"
         case .help: return "Controls & AirPlay"
         case .details: return console.selected?.title ?? "Game Details"
@@ -207,10 +217,26 @@ struct PanelScreen: View {
                     note(console.packageSummary(item))
                 }
             }
+        case .keyboardMouse:
+            VStack(alignment: .leading, spacing: 8 * l.s) {
+                if let action = console.recording {
+                    Text(console.shortcutError ?? "Press a shortcut with ⌘ for \(action.title).")
+                        .font(l.font(20, .semibold))
+                        .foregroundStyle(console.shortcutError == nil ? Color.ice : .amber)
+                        .lineLimit(2).minimumScaleFactor(0.85)
+                    note("Try a new combination, press Delete to clear, or Escape to cancel.")
+                } else {
+                    note("Select a shortcut to change it. ⌘ Return and Home still resume a game.")
+                    note("Move the pointer to the top of a game for Home. Right-click a cover for details.")
+                }
+            }
         case .teleOSLog:
-            VStack(alignment: .leading, spacing: 5 * l.s) {
+            VStack(alignment: .leading, spacing: 14 * l.s) {
                 release(
                     Resources.versionLabel,
+                    "Check Mac power on Home and change shortcuts in Keyboard & Mouse.")
+                release(
+                    "Version 1.5.0  ·  Build 11",
                     "Add games and controllers from GitHub and review updates in Settings.")
                 release(
                     "Version 1.4.0  ·  Build 10",
@@ -241,13 +267,16 @@ struct PanelScreen: View {
                     "Use the arrows or left stick to move. Return or A selects. Escape or B goes back. I or X shows details. Press G or move down twice for All Games."
                 )
                 note(
-                    "In a game, press Home or ⌘ Return to suspend. Press Home again to resume. On a pad without Home, press Menu and View together. Escape stays available to the game."
+                    "Suspend or resume with \(console.shortcuts[.home].map { $0.display + ", " } ?? "")⌘ Return or Home. On a pad without Home, press Menu and View together. Escape stays available to the game."
                 )
                 note(
                     "Press Capture or ⇧⌘S in a game or on any TeleOS menu. Choose Gallery or press V on Home to view screenshots and save filtered copies."
                 )
                 note(
-                    "In Control Center on your Mac, choose Screen Mirroring and select your TV. Switch display modes with the mouse or ⌃ ⌘ F. Use the mouse or keyboard in windowed mode to import games or controller profiles."
+                    "For AirPlay, choose Screen Mirroring in Control Center. Switch display modes with the mouse\(console.shortcuts[.fullScreen].map { " or " + $0.display } ?? ""). Import games or controllers in windowed mode."
+                )
+                note(
+                    "Change shortcuts in Settings → Keyboard & Mouse. A low Mac battery warning leaves your game running."
                 )
             }
         case .closeGame(let target, _):
@@ -260,9 +289,10 @@ struct PanelScreen: View {
     }
 
     private func release(_ version: String, _ change: String) -> some View {
-        VStack(alignment: .leading, spacing: 2 * l.s) {
-            Text(version).font(l.font(18, .semibold)).foregroundStyle(Color.ice)
-            Text(change).font(l.font(17)).foregroundStyle(Color.mist).lineLimit(2).minimumScaleFactor(0.9)
+        HStack(alignment: .firstTextBaseline, spacing: 18 * l.s) {
+            Text(version).font(l.font(19, .semibold)).foregroundStyle(Color.ice)
+                .lineLimit(1).minimumScaleFactor(0.9).frame(width: 210 * l.s, alignment: .leading)
+            Text(change).font(l.font(18)).foregroundStyle(Color.mist).lineLimit(2).minimumScaleFactor(0.9)
         }
         .accessibilityElement(children: .combine)
     }
@@ -353,6 +383,10 @@ struct PanelScreen: View {
 
     private func choice(_ item: Choice, index: Int, count: Int) -> some View {
         let active = item.available(toPad: console.usingPad) && min(console.row, max(0, count - 1)) == index
+        let shortcut: ShortcutAction? =
+            if case .keyboardMouse = console.panel {
+                ShortcutAction(rawValue: item.id)
+            } else { nil }
         let shape = RoundedRectangle(cornerRadius: l.s * 15, style: .continuous)
         return HStack(spacing: 14 * l.s) {
             Button(action: item.action) {
@@ -385,7 +419,7 @@ struct PanelScreen: View {
                         }
                     }
                     Spacer(minLength: 0)
-                    if item.adjust == nil {
+                    if item.adjust == nil && shortcut == nil {
                         if (item.desktopOnly || !item.enabled) && item.value == nil {
                             Image(systemName: "macwindow").font(l.font(19))
                         } else if let value = item.value {
@@ -396,7 +430,18 @@ struct PanelScreen: View {
                         }
                     }
                 }.contentShape(Rectangle())
-            }.buttonStyle(.plain)
+            }
+            .buttonStyle(.plain)
+            // A hint on the entire row replaces the distinct tooltips of
+            // the shortcut recorder, clear button and reset button.
+            .help(
+                item.desktopOnly
+                    ? "Mouse or keyboard in windowed mode"
+                    : item.enabled ? item.title : item.value ?? "Available in windowed mode"
+            )
+            if let shortcut {
+                ShortcutControls(console: console, action: shortcut, edit: item.action, l: l)
+            }
             if let adjust = item.adjust {
                 Button {
                     adjust(-1)
@@ -418,13 +463,11 @@ struct PanelScreen: View {
         .disabled(!item.enabled)
         .saturation(item.enabled ? 1 : 0)
         .opacity(item.available(toPad: console.usingPad) ? 1 : 0.60)
-        .help(
-            item.desktopOnly
-                ? "Mouse or keyboard in windowed mode"
-                : item.enabled ? item.title : item.value ?? "Available in windowed mode"
-        )
         .onHover { over in
-            if over && item.enabled && console.pointerNavigation && console.row != index { console.row = index }
+            if over && item.enabled && console.pointerNavigation && console.row != index && console.recording == nil
+            {
+                console.row = index
+            }
         }
     }
 }

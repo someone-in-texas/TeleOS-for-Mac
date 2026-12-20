@@ -30,7 +30,7 @@ Check Home and the Comet Run cover if the user has a graphical session. Avoid st
 
 ## A useful first minute
 
-* Show how to play with arrows and Return or a paired controller, suspend with **⌘ Return**, close a suspended game with **Delete**, and switch players under **Controllers → Change Order**. In **Comet Run**, try a quick race or the Starting Grid with friends. Campaign has six named pilot slots.
+* Show how to play with arrows and Return or a paired controller, suspend or resume with **⌘H** or **⌘ Return**, close a suspended game with **Delete**, and switch players under **Controllers → Change Order**. **⇧⌘H** hides TeleOS. Customize shortcuts in **Settings → Keyboard & Mouse**. In **Comet Run**, try a quick race or the Starting Grid with friends. Campaign has six named pilot slots.
 * Explain that the user can play offline. **Settings → Updates → Check Now** checks GitHub. Offer the optional daily setting and, separately, GitHub CLI access for invited private repositories. Leave both off unless requested. A gold badge is an available update. A blue cover dot means the installed game has changed since it was played.
 * **Add Game** and **Controllers → Import Controller** use a keyboard or mouse in windowed mode. A trusted local package or a GitHub address works. Show how to review the owner, exact source and requested access. Shared games can keep working even without repository access. See [Updates](UPDATES.md).
 * Keep independent games, controllers and screenshots in `MyCartridges/`, `MyControllers/` and `MyPhotos/`. Preserve stable cartridge IDs and the WebKit save store. Never put a game inside the app bundle. Refresh **All Games** or **Controller Types** after editing a project. No TeleOS rebuild is needed.

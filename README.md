@@ -77,7 +77,7 @@ Read AGENTS.md and docs/agent-game-instructions.md. Ask me about my idea, player
 
 The [optional tool check](docs/agent-game-instructions.md#get-the-mac-ready-together) helps you set up Blender, sound tools and browser tests when you want them. Game and controller work stays in the chosen project. Contributor mode is off in new downloads. [The agent instructions](AGENTS.md) explain how a contributor can opt in locally. This is an instruction for coding assistants, and the app never reads it.
 
-![Comet Run on the TeleOS Home screen](docs/images/home.jpg)
+![Comet Run on Home with a charging Mac at 68% beside the clock](docs/images/home.jpg)
 
 ## Updates
 
@@ -116,8 +116,9 @@ Use a mouse, trackpad, keyboard or controller. The letter prompts follow the but
 | All Games | G, or Down twice from a cover then Return | Down twice from a cover then A |
 | Game Details | I or right-click a cover | X |
 | Mark as Unread | Game Details or right-click a cover | X, then Mark as Unread |
-| Suspend or resume | ⌘ Return, Home key or the in-game Home button | Home or Menu + View |
-| Close suspended game | Delete or ⇧⌘W | Y |
+| Suspend or resume | ⌘H, ⌘ Return, Home key or the in-game Home button | Home or Menu + View |
+| Hide TeleOS | ⇧⌘H | — |
+| Close suspended game | I → Close Game, Delete or ⇧⌘W | X → Close Game, or Y |
 | Controllers | C on Home or ⌘K | Controllers |
 | Take screenshot | ⇧⌘S or Game → Take Screenshot | Capture |
 | Gallery | V on Home or ⇧⌘G | Gallery |
@@ -127,9 +128,29 @@ Use a mouse, trackpad, keyboard or controller. The letter prompts follow the but
 | Power Off TeleOS | P or the power button beside the clock, windowed only | Mouse or keyboard only |
 | Toggle full screen | ⌃⌘F, green window button or display button | Mouse or keyboard only |
 
-In a game, move the pointer near the top edge to reveal **Home**. Escape stays available to the game. Home keeps one game in memory. You can read the log, inspect controllers or check your stats without losing the session. Starting another game asks before closing this one. Save in the game before quitting the app.
+Move the pointer near the top edge of a game to reveal **Home**. Escape stays available to the game. Press **⌘H** to suspend, then press it again on Home to resume. Hiding TeleOS or switching apps also suspends play. Return to TeleOS and choose **Resume Game** when ready.
+
+On the suspended cover, press **X** or **I** for Game Details. **Close Game** sits directly below **Resume Game**. The prompt warns about unsaved progress and starts on **Cancel**.
+
+TeleOS keeps one game in memory. You can read logs, inspect controllers or check your stats without losing the session. Starting another game asks before closing this one. Save in the game before closing it or quitting TeleOS.
 
 Right-click the Dock icon to return Home, resume or choose a recent game.
+
+### Keyboard & Mouse
+
+Open **Settings → Keyboard & Mouse** to change Home / Resume, Hide TeleOS, Controllers, Settings or Toggle Full Screen. Click a shortcut or select it and press Return. Hold ⌘ and press a letter, number or punctuation key. You can add Shift, Option or Control. If the combination is in use, TeleOS shows the conflict and keeps the previous shortcut. Press Escape to cancel.
+
+Use the delete button or press Delete while recording to clear a shortcut. Use the curved arrow beside a row to restore its default, or choose **Restore All Defaults**. Changes take effect in the menus immediately and stay on this Mac. **⌘ Return** and the physical **Home** key still work after clearing or changing Home / Resume. Text fields keep their editing keys.
+
+![Keyboard & Mouse with five shortcuts and individual clear and restore buttons](docs/images/keyboard-mouse.jpg)
+
+### Mac battery
+
+The icon beside the Home clock shows Mac power. A plug means external power and a lightning bolt means charging. On battery, the indicator turns amber at **15%** and red below it. A desktop Mac shows a plug. Unavailable readings stay hidden.
+
+At **14% or less**, a four-second warning appears without pausing play. Each new low percentage can trigger one warning. If a reading jumps from 14% to 9%, you see just the new 9% warning. Connecting to power clears Mac warnings, even when charging is paused. Controller warnings take turns with Mac warnings.
+
+<img src="docs/images/mac-warning.png" width="454" alt="Mac battery low at 14% with a prompt to connect the Mac to power">
 
 ### All Games
 

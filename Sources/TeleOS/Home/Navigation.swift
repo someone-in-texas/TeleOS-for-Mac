@@ -77,6 +77,10 @@ extension Console {
             host?.takeScreenshot()
             return
         }
+        if recording != nil && action != .home {
+            if action == .back { cancelRecording() }
+            return
+        }
         if fromController, case .power = panel { return }
         resetPointer()
         if case .gallery = panel, action != .home {
@@ -255,6 +259,9 @@ extension Console {
             panel = .updates
             returnRow = choices.firstIndex { $0.id == id } ?? 0
         case .help: panel = .settings
+        case .keyboardMouse:
+            panel = .settings
+            returnRow = choices.firstIndex { $0.id == "keyboardMouse" } ?? 0
         case .teleOSLog:
             panel = .settings
             returnRow = choices.firstIndex { $0.id == "teleOSLog" } ?? 0
@@ -481,9 +488,17 @@ extension Console {
         case .gameStats(let id, let fromLibrary): return recordActions(for: id, fromLibrary: fromLibrary)
         case .details:
             guard let game = selected else { return [] }
+            let canResume = suspended && game.id == session?.game.id
             var items = [
-                Choice("play.fill", game.id == session?.game.id ? "Resume Game" : "Play Game") { self.play(game) }
+                Choice("play.fill", canResume ? "Resume Game" : "Play Game") { self.play(game) }
             ]
+            if canResume {
+                items.append(
+                    Choice("xmark.circle", "Close Game…") {
+                        guard self.suspended, self.session?.game.id == game.id else { return }
+                        self.requestClose()
+                    })
+            }
             if game.logURL != nil { items.append(Choice("book.fill", "Developer Log") { self.openLog() }) }
             items.append(
                 Choice("chart.bar.fill", "Play Stats") {
@@ -491,9 +506,6 @@ extension Console {
                 })
             if !unread.contains(game.id) {
                 items.append(Choice("envelope.badge", "Mark as Unread") { self.markUnread(game) })
-            }
-            if game.id == session?.game.id {
-                items.append(Choice("xmark.circle", "Close Game") { self.requestClose() })
             }
             items.append(
                 Choice("folder", "Show in Finder", enabled: allowsDesktop) {
@@ -509,6 +521,7 @@ extension Console {
             return items
         case .updates: return updateChoices
         case .updateItem(let id): return packageActions(for: id)
+        case .keyboardMouse: return shortcutChoices
         case .settings:
             return [
                 Choice(
@@ -532,6 +545,9 @@ extension Console {
                 },
                 Choice("circle.dotted", "Reduce motion", value: reducedMotion ? "On" : "Off") {
                     self.reducedMotion.toggle()
+                },
+                Choice("keyboard", "Keyboard & Mouse", id: "keyboardMouse") {
+                    self.present(.keyboardMouse)
                 },
                 Choice(
                     "arrow.down.circle.fill", "Updates", value: software.count > 0 ? software.badge : "GitHub",

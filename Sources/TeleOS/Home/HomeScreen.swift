@@ -21,6 +21,7 @@ extension Color {
     static let ice = Color(red: 0.45, green: 0.98, blue: 1)
     static let mist = Color(red: 0.80, green: 0.88, blue: 1)
     static let amber = Color(red: 1, green: 0.78, blue: 0.38)
+    static let lowPower = Color(red: 1, green: 0.40, blue: 0.41)
     static let night = Color(red: 0.025, green: 0.038, blue: 0.145)
     static let padColors: [Color] = [.ice, Color(red: 0.75, green: 0.60, blue: 1), .green, .yellow]
 }
@@ -124,15 +125,6 @@ struct HomeScreen: View {
             footer(l)
                 .frame(width: l.w - 2 * l.margin)
                 .position(x: l.w / 2, y: l.h * 0.932)
-            if let message = console.toast {
-                Text(message).font(l.font(18, .semibold)).lineLimit(1).minimumScaleFactor(0.7)
-                    .padding(.horizontal, l.s * 20).padding(.vertical, l.s * 11)
-                    .background(Color.night.opacity(0.87), in: Capsule())
-                    .overlay(Capsule().stroke(.white.opacity(0.27)))
-                    .frame(maxWidth: l.w * 0.42)
-                    .position(x: l.w * 0.46, y: l.h * 0.092)
-                    .allowsHitTesting(false)
-            }
         }
     }
 
@@ -155,6 +147,15 @@ struct HomeScreen: View {
                     .accessibilityLabel(console.software.badge + " available. Open Updates.")
             }
             Spacer()
+            if let message = console.toast {
+                Text(message).font(l.font(18, .semibold)).lineLimit(1).minimumScaleFactor(0.7)
+                    .padding(.horizontal, l.s * 20).padding(.vertical, l.s * 11)
+                    .background(Color.night.opacity(0.87), in: Capsule())
+                    .overlay(Capsule().stroke(.white.opacity(0.27)))
+                    .layoutPriority(-1)
+                    .allowsHitTesting(false)
+                Spacer()
+            }
             HStack(spacing: 30 * l.s) {
                 Button {
                     console.toggleMusic()
@@ -184,9 +185,10 @@ struct HomeScreen: View {
                     .contentShape(Rectangle())
                 }
                 .buttonStyle(.plain)
-                .help("Controllers")
+                .help(console.shortcutHint(.controllers))
                 .accessibilityLabel("\(hub.players.compactMap { $0 }.count) of 4 controllers connected")
                 Rectangle().fill(.white.opacity(0.27)).frame(width: max(1, 1.3 * l.s), height: 31 * l.s)
+                HostPowerIndicator(power: console.hostPower, l: l)
                 TimelineView(.everyMinute) { time in
                     Text(time.date, format: .dateTime.hour().minute())
                         .font(l.font(27, .semibold)).monospacedDigit()
@@ -380,7 +382,9 @@ struct HomeScreen: View {
 
     private func toolHelp(_ item: HomeTool) -> String {
         switch item {
-        case .fullScreen: return "Use the mouse or ⌃⌘F to switch display modes"
+        case .fullScreen: return console.shortcutHint(.fullScreen)
+        case .controllers: return console.shortcutHint(.controllers)
+        case .settings: return console.shortcutHint(.settings)
         case .gallery: return "View screenshots and try filters (V)"
         default: return item.name
         }
@@ -457,6 +461,38 @@ struct HomeScreen: View {
     }
 }
 
+private struct HostPowerIndicator: View {
+    let power: HostPower
+    let l: Layout
+
+    @ViewBuilder var body: some View {
+        switch power {
+        case .unknown: EmptyView()
+        case .desktop: indicator("powerplug.fill", "Mac on external power")
+        case .external(_, let charging):
+            indicator(
+                charging ? "bolt.fill" : "powerplug.fill", charging ? "Mac charging" : "Mac on external power")
+        case .battery(let percent):
+            let level = min(100, ((percent + 12) / 25) * 25)
+            indicator("battery.\(level)percent", power.severity == .red ? "Mac battery low" : "Mac battery")
+        }
+    }
+
+    private func indicator(_ icon: String, _ description: String) -> some View {
+        let text = description + (power.percent.map { ", \($0)%" } ?? "")
+        return HStack(spacing: 7 * l.s) {
+            Image(systemName: icon).font(.system(size: 22 * l.s, weight: .medium))
+            if let percent = power.percent {
+                Text("\(percent)%").font(l.font(21, .semibold)).monospacedDigit()
+            }
+        }
+        .foregroundStyle(power.severity == .red ? Color.lowPower : power.severity == .amber ? .amber : .white)
+        .shadow(color: .black.opacity(0.68), radius: 1.8 * l.s, y: l.s)
+        .fixedSize().help(text)
+        .accessibilityRepresentation { Text(text) }
+    }
+}
+
 struct UpdateDot: View {
     let size: CGFloat
     var body: some View {
@@ -516,11 +552,14 @@ private struct GameCover: View {
                     .shadow(color: .amber.opacity(0.57), radius: 10 * l.s)
                     .allowsHitTesting(false)
                 if pulse {
+                    // A display-mode change can resize Home mid-pulse.
+                    // Discard the animator's previous stroke geometry.
                     glow.phaseAnimator([false, true]) { edge, bright in
                         edge.opacity(bright ? 0.96 : 0.54)
                     } animation: { _ in
                         .easeInOut(duration: 1.7)
                     }
+                    .id(l.tile)
                 } else {
                     glow.opacity(0.76)
                 }

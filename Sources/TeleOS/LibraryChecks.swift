@@ -11,6 +11,9 @@ extension ConsoleChecks {
         }
         let ordered = c.games.map(\.id)
         let selected = c.selected?.id
+        c.present(.details)
+        try require(!c.choices.contains { $0.title.hasPrefix("Close Game") }, "Close offered with no session")
+        c.dismissPanel()
         c.perform(.allGames)
         try require(c.choices.prefix(ordered.count).map(\.id) == ordered, "Default order changed")
         c.row = c.libraryGames.firstIndex { $0.id == game.id }!
@@ -89,9 +92,30 @@ extension ConsoleChecks {
         try require(c.choices.first?.value == "Resume", "Missing resume hint")
         c.handle(.select)
         try require(c.session === live && c.state == .playing, "Play did not resume the suspended game")
-        c.closeGame()
+        c.home()
+        for confirm in [false, true] {
+            try await tap(3, c)  // X on the simulated HORIPAD
+            guard case .details = c.panel, c.choices.prefix(2).map(\.title) == ["Resume Game", "Close Game…"]
+            else { throw CartridgeError("X did not place Close Game directly below Resume Game") }
+            try await tap(13, c)
+            if !confirm { try capture(host.homeView, "resume-close") }
+            try await tap(1, c)
+            guard case .closeGame(nil, nil) = c.panel, c.row == 0, c.choices[c.row].title == "Cancel",
+                c.session === live && c.suspended
+            else { throw CartridgeError("Close Game must ask first and default to Cancel") }
+            if confirm {
+                try await tap(13, c)
+                try require(c.choices[c.row].danger, "Expected explicit close confirmation")
+            } else {
+                try capture(host.homeView, "close-confirmation")
+            }
+            try await tap(1, c)
+            if !confirm {
+                try require(c.panel == nil && c.session === live && c.suspended, "Cancel lost the game")
+            }
+        }
         try await wait("close library session") { c.session == nil }
-        print("PASS library sort, Play, Go To, reader, best day, calendar, Back and resume")
+        print("PASS library sort, Play, Go To, reader, best day, calendar, Back, resume and X close confirmation")
     }
 
     private static func checkCheckoutFolders(_ console: Console) throws {

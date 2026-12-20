@@ -68,7 +68,10 @@ enum ConsoleChecks {
                 "Window", host.window!.isVisible, host.window!.isKeyWindow, host.window!.frame,
                 "active space", host.window!.isOnActiveSpace, "active", NSApp.isActive)
             try capture(host.homeView, "home")
-            if CommandLine.arguments.contains("--preview") { return }
+            if CommandLine.arguments.contains("--preview") {
+                if CommandLine.arguments.contains("--battery") { try await previewBattery(host) }
+                return
+            }
             if CommandLine.arguments.contains("--sizes") {
                 try await sizes(host)
                 print("PASS display layouts")
@@ -78,6 +81,11 @@ enum ConsoleChecks {
             console.hub.active = true
             console.hub.simulate(index: 0, PadState(), model: .horipad)
             console.toast = nil
+            if CommandLine.arguments.contains("--shortcuts") {
+                try await checkShortcuts(host)
+                NSApp.terminate(nil)
+                return
+            }
             if CommandLine.arguments.contains("--updates") {
                 try await checkUpdates(host)
                 NSApp.terminate(nil)
@@ -193,6 +201,7 @@ enum ConsoleChecks {
         host.console.reducedMotion = true
         try await wait("Reduce Motion") { effects.isDisjoint(with: lights(host.homeView.layer)) }
         host.console.reducedMotion = false
+        host.console.hostPower = .external(percent: 100, charging: false)
         let scale = window.backingScaleFactor
         for (name, size) in [
             ("small", CGSize(width: 850, height: 510)),
@@ -213,6 +222,17 @@ enum ConsoleChecks {
                 try require(
                     host.homeView.convertToBacking(host.homeView.bounds).size == CGSize(width: 3840, height: 2160),
                     "TV capture is not UHD")
+            }
+            if name == "small" || name == "tv" {
+                for (panel, screen) in [
+                    (Panel.settings, "settings"), (.keyboardMouse, "keyboard"),
+                    (.help, "help"), (.teleOSLog, "release-notes"),
+                ] {
+                    host.console.present(panel)
+                    try await pause(0.3)
+                    try capture(host.homeView, "\(name)-\(screen)")
+                    host.console.home()
+                }
             }
             if name == "small" {
                 host.console.present(.controllers)
@@ -302,6 +322,10 @@ enum ConsoleChecks {
         let prior = c.lastPlayed
         try await tap(3, c)
         try await tap(13, c)
+        if c.suspended && c.selected?.id == c.session?.game.id {
+            try require(c.choices[c.row].title == "Close Game…", "Missing Close Game below Resume Game")
+            try await tap(13, c)
+        }
         try require(c.choices[c.row].title == "Developer Log", "Developer Log missing from game details")
         try await tap(1, c)
         guard let reader = c.reader, let logURL = reader.game.logURL else { throw CartridgeError("Reader missing") }

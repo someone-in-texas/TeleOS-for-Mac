@@ -260,6 +260,8 @@ For canvas interfaces, check `window.TeleOS?.fullscreen` when drawing or handlin
 
 ## Home and suspension
 
+On Mac, **⌘H** suspends a game and resumes it from Home. **⌘ Return** and the physical Home key also work. Players can change the primary shortcut in **Settings → Keyboard & Mouse**. Keep ordinary keyboard controls usable without Command. Escape belongs to the running game. Text fields retain editing keys. Hiding TeleOS with **⇧⌘H** or switching applications suspends play. A Mac battery warning leaves the session running.
+
 Only the main game document receives the bridge. The log reader has its own temporary data store. The following API is available at document start.
 
 | Member | Meaning |

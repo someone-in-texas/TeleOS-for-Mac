@@ -7,6 +7,7 @@ final class Application: NSObject, NSApplicationDelegate, NSMenuItemValidation {
     private(set) var host: ConsoleWindow!
     private var terminating = false
     private var checkDomain: String?
+    private var shortcutItems: [ShortcutAction: NSMenuItem] = [:]
 
     override init() {
         #if DEBUG
@@ -27,6 +28,11 @@ final class Application: NSObject, NSApplicationDelegate, NSMenuItemValidation {
     func applicationDidFinishLaunching(_ notification: Notification) {
         host = ConsoleWindow(console: console)
         menus()
+        if !console.testing
+            || (CommandLine.arguments.contains("--preview") && !CommandLine.arguments.contains("--battery"))
+        {
+            host.monitorPower(MacHostPowerProvider())
+        }
         if console.testing && CommandLine.arguments.contains("--offscreen") {
             NSApp.setActivationPolicy(.accessory)
             host.window?.orderBack(nil)
@@ -64,7 +70,8 @@ final class Application: NSObject, NSApplicationDelegate, NSMenuItemValidation {
     }
 
     func applicationWillResignActive(_ notification: Notification) {
-        if console.testing { return }
+        if !console.interactive { return }
+        console.cancelRecording()
         if console.state == .playing && host.window?.attachedSheet == nil { console.home() }
         console.stats.track(nil)
         console.audio.update(atHome: false, level: 0)
@@ -150,7 +157,6 @@ final class Application: NSObject, NSApplicationDelegate, NSMenuItemValidation {
         showWindow()
         console.home()
     }
-    @objc private func toggleHome() { console.handle(.home) }
     @objc private func resume() {
         showWindow()
         console.resume()
@@ -159,13 +165,10 @@ final class Application: NSObject, NSApplicationDelegate, NSMenuItemValidation {
         guard console.allowsDesktop else { return }
         NSApp.orderFrontStandardAboutPanel(nil)
     }
-    @objc private func settings() {
-        if !console.atHome { console.home() }
-        console.present(.settings)
-    }
-    @objc private func controllers() {
-        if !console.atHome { console.home() }
-        console.present(.controllers)
+    @objc private func shortcut(_ item: NSMenuItem) {
+        guard let action = item.representedObject as? ShortcutAction, validateMenuItem(item) else { return }
+        if let event = NSApp.currentEvent, event.type == .keyDown, event.isARepeat { return }
+        host.performShortcut(action)
     }
     @objc private func screenshot() { console.handle(.capture) }
     @objc private func gallery() {
@@ -197,14 +200,21 @@ final class Application: NSObject, NSApplicationDelegate, NSMenuItemValidation {
         }
     }
     @objc private func close() { console.requestClose() }
-    @objc private func toggleFull() { host.toggleFullscreen() }
     func validateMenuItem(_ item: NSMenuItem) -> Bool {
         guard !console.poweringOff, !console.installing, !console.software.reviewing else { return false }
+        // Dock actions can activate the console. Keep explicit menu clicks
+        // available when typing, but let the editor handle key equivalents.
+        if item.action == #selector(home) || item.action == #selector(resume)
+            || item.action == #selector(playDock(_:))
+        {
+            return host.window?.attachedSheet == nil
+        }
+        guard host.acceptsCommands, console.recording == nil else { return false }
+        if NSApp.currentEvent?.type == .keyDown && host.editingText { return false }
         if item.action == #selector(add) || item.action == #selector(about) { return console.allowsDesktop }
         if item.action == #selector(close) { return console.session != nil }
         if item.action == #selector(screenshot) { return host.canCapture }
         if item.action == #selector(log) { return console.logGame?.logURL != nil }
-        if item.action == #selector(toggleFull) { return !console.changingMode }
         return true
     }
     @objc private func help() {
@@ -228,18 +238,26 @@ final class Application: NSObject, NSApplicationDelegate, NSMenuItemValidation {
             item.target = self
             item.keyEquivalentModifierMask = mask
         }
+        func bind(_ menu: NSMenu, _ action: ShortcutAction) {
+            let item = menu.addItem(
+                withTitle: action.title + (action == .settings ? "…" : ""),
+                action: #selector(shortcut(_:)), keyEquivalent: "")
+            item.representedObject = action
+            item.target = self
+            shortcutItems[action] = item
+        }
         let app = submenu("TeleOS")
         add(app, "About TeleOS", #selector(about))
-        add(app, "Settings…", #selector(settings), ",")
+        bind(app, .settings)
         app.addItem(.separator())
-        app.addItem(withTitle: "Hide TeleOS", action: #selector(NSApplication.hide(_:)), keyEquivalent: "h")
+        bind(app, .hide)
         app.addItem(withTitle: "Quit TeleOS", action: #selector(NSApplication.terminate(_:)), keyEquivalent: "q")
         let game = submenu("Game")
         add(game, "Add Game…", #selector(self.add), "o")
         add(game, "Refresh Library, Gallery or Log", #selector(refresh), "r")
         game.addItem(.separator())
-        add(game, "Home / Resume", #selector(toggleHome), "\r")
-        add(game, "Controllers", #selector(controllers), "k")
+        bind(game, .home)
+        bind(game, .controllers)
         add(game, "Take Screenshot", #selector(screenshot), "s", [.command, .shift])
         add(game, "Gallery", #selector(gallery), "g", [.command, .shift])
         add(game, "Developer Log", #selector(log), "l")
@@ -253,12 +271,24 @@ final class Application: NSObject, NSApplicationDelegate, NSMenuItemValidation {
             edit.addItem(withTitle: title, action: Selector(action), keyEquivalent: key)
         }
         let win = submenu("Window")
-        add(win, "Toggle Full Screen", #selector(toggleFull), "f", [.command, .control])
+        bind(win, .fullScreen)
         win.addItem(withTitle: "Minimize", action: #selector(NSWindow.performMiniaturize(_:)), keyEquivalent: "m")
         win.addItem(withTitle: "Close Window", action: #selector(NSWindow.performClose(_:)), keyEquivalent: "w")
         NSApp.windowsMenu = win
         let helpMenu = submenu("Help")
         add(helpMenu, "Controls & AirPlay", #selector(help), "?")
         NSApp.mainMenu = main
+        console.shortcutsChanged = { [weak self] in self?.refreshShortcuts() }
+        refreshShortcuts()
+    }
+
+    private func refreshShortcuts() {
+        for (action, item) in shortcutItems {
+            let chord = console.shortcuts[action]
+            item.keyEquivalent = chord?.key ?? ""
+            item.keyEquivalentModifierMask = chord?.modifierFlags ?? []
+        }
+        host.refreshHomeShortcut()
+        host.resizeContent()
     }
 }

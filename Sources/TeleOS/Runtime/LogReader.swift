@@ -8,6 +8,7 @@ import WebKit
 final class LogReader: NSObject, ObservableObject, WKNavigationDelegate {
     let game: Cartridge
     let view: WKWebView
+    let textFocus = WebTextFocus()
     private let scheme: CartridgeScheme
     private var history: NSKeyValueObservation?
     var readsSource: Bool { scheme.logFiles != nil }
@@ -20,6 +21,7 @@ final class LogReader: NSObject, ObservableObject, WKNavigationDelegate {
     init(game: Cartridge) {
         self.game = game
         let config = WKWebViewConfiguration()
+        textFocus.install(in: config)
         config.websiteDataStore = .nonPersistent()
         config.mediaTypesRequiringUserActionForPlayback = []
         scheme = CartridgeScheme(game: game)

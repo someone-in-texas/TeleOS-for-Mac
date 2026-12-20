@@ -9,6 +9,8 @@ final class ConsoleWindow: NSWindowController, NSWindowDelegate {
     let playerHint = PlayerHint(frame: .zero)
     let captureNotice = CaptureNotice(frame: .zero)
     let batteryHint = PlayerHint(frame: .zero, battery: true)
+    private var powerProvider: HostPowerProviding?
+    private var hostWarnings = HostPowerWarnings()
     private let stage = NSView()
     private let homeButton = NSButton()
     private var monitor: Any?
@@ -44,11 +46,10 @@ final class ConsoleWindow: NSWindowController, NSWindowDelegate {
         stage.addSubview(homeView)
         homeButton.image = NSImage(systemSymbolName: "house.fill", accessibilityDescription: "Home")
         homeButton.imagePosition = .imageLeading
-        homeButton.title = " Home   ⌘↩"
+        refreshHomeShortcut()
         homeButton.bezelStyle = .rounded
         homeButton.controlSize = .large
         homeButton.appearance = NSAppearance(named: .darkAqua)
-        homeButton.toolTip = "Suspend this game and open Home"
         homeButton.target = self
         homeButton.action = #selector(goHome)
         homeButton.isHidden = true
@@ -63,7 +64,7 @@ final class ConsoleWindow: NSWindowController, NSWindowDelegate {
         win.center()
         if !console.testing { win.setFrameAutosaveName("TeleOS Main Window") }
         win.delegate = self
-        if !console.testing || CommandLine.arguments.contains("--preview") { installMonitor() }
+        if console.interactive { installMonitor() }
         stateChanged()
     }
 
@@ -89,26 +90,67 @@ final class ConsoleWindow: NSWindowController, NSWindowDelegate {
             live.view.frame = gameFrame
             live.resize(to: gameFrame.size, tvScale: console.tvScale)
         }
-        homeButton.frame = CGRect(x: bounds.midX - 71, y: bounds.height - top - 46, width: 142, height: 42)
+        let width = max(142, homeButton.intrinsicContentSize.width + 10)
+        homeButton.frame = CGRect(x: bounds.midX - width / 2, y: bounds.height - top - 46, width: width, height: 42)
         playerHint.place(in: gameFrame)
-        batteryHint.place(in: gameFrame)
+        placeBatteryHint()
         captureNotice.place(in: gameFrame)
         console.reader?.resize(to: bounds.size)
     }
 
-    // Battery alerts have a separate position and never arm the Change
-    // Order shortcut. Show simultaneous low batteries one at a time.
+    func placeBatteryHint() {
+        // Leave the status cluster and clock visible on the bare Home screen.
+        // In play, keep the same corner as controller warnings.
+        if console.atHome && console.panel == nil {
+            batteryHint.place(in: stage.bounds, belowHeader: true)
+        } else {
+            let top: CGFloat = window?.styleMask.contains(.fullScreen) == true ? 0 : 28
+            var area = stage.bounds
+            area.size.height = max(0, area.height - top)
+            batteryHint.place(in: area)
+        }
+    }
+
+    func monitorPower(_ provider: HostPowerProviding) {
+        powerProvider?.stop()
+        powerProvider = provider
+        provider.start { [weak self] power in
+            guard let self else { return }
+            if console.hostPower != power { console.hostPower = power }
+            hostWarnings.update(power)
+            updateBatteryHint()
+        }
+    }
+
+    // Both sources wait for the same four-second, click-through card. Only
+    // the visible source can cancel it. Recheck queued readings on dismissal.
     private func updateBatteryHint() {
         let hub = console.hub
-        if let player = batteryHint.player {
-            if hub.active && hub.players[player]?.battery?.needsCharge == true { return }
+        guard hub.active else {
             batteryHint.clear()
+            return
         }
-        if let index = hub.nextBatteryWarning() {
-            batteryHint.show(index, reduced: console.reducedMotion) { [weak self] in
-                self?.updateBatteryHint()
+        if let current = batteryHint.content {
+            switch current {
+            case .controllerBattery(let player) where hub.players[player]?.battery?.needsCharge == true: return
+            case .macBattery where console.hostPower.severity == .red: return
+            default: batteryHint.clear()
             }
         }
+        let next =
+            hub.nextBatteryWarning().map(HintContent.controllerBattery)
+            ?? hostWarnings.nextWarning().map(HintContent.macBattery)
+        guard let next else { return }
+        batteryHint.show(next, reduced: console.reducedMotion) { [weak self] in
+            self?.updateBatteryHint()
+        }
+    }
+
+    func refreshHomeShortcut() {
+        let key = console.shortcuts[.home]?.display ?? "⌘↩"
+        homeButton.title = " Home   \(key)"
+        homeButton.toolTip = "Suspend this game and open Home (\(key))"
+        homeButton.setAccessibilityLabel("Suspend game and open Home")
     }
 
     func stateChanged() {
@@ -176,9 +218,10 @@ final class ConsoleWindow: NSWindowController, NSWindowDelegate {
     }
     func windowDidResignKey(_ notification: Notification) {
         keyBlock.removeAll()
+        console.cancelRecording()
         // Scripted checks use simulated input only. They must not depend
         // on keyboard focus while AppKit switches Spaces.
-        guard !console.testing else { return }
+        guard console.interactive else { return }
         console.hub.active = false
         console.stats.track(nil)
     }
@@ -196,6 +239,8 @@ final class ConsoleWindow: NSWindowController, NSWindowDelegate {
         return true
     }
     func windowWillClose(_ notification: Notification) {
+        powerProvider?.stop()
+        powerProvider = nil
         if let monitor {
             NSEvent.removeMonitor(monitor)
             self.monitor = nil
@@ -208,7 +253,8 @@ final class ConsoleWindow: NSWindowController, NSWindowDelegate {
             .keyDown, .keyUp, .mouseMoved, .leftMouseDown, .rightMouseDown, .scrollWheel,
         ]) {
             [weak self] event in
-            guard let self, let window = self.window, window.isKeyWindow, window.attachedSheet == nil,
+            guard let self, let window = self.window, NSApp.isActive, window.isKeyWindow,
+                window.attachedSheet == nil, NSApp.modalWindow == nil,
                 event.window == window
             else { return event }
             if self.console.installing { return nil }
@@ -257,9 +303,54 @@ final class ConsoleWindow: NSWindowController, NSWindowDelegate {
         }
     }
 
+    var acceptsCommands: Bool {
+        guard let window, !window.isMiniaturized, window.attachedSheet == nil, NSApp.modalWindow == nil,
+            !console.interactive || (NSApp.isActive && window.isKeyWindow)
+        else { return false }
+        return !console.poweringOff && !console.installing && !console.software.reviewing && !console.changingMode
+    }
+
+    var editingText: Bool {
+        if window?.firstResponder is NSText || window?.firstResponder is NSTextField { return true }
+        if let reader = console.reader { return reader.textFocus.editing }
+        return console.state == .playing && console.session?.textFocus.editing == true
+    }
+
+    /// The menu and local event monitor use the same actions. The monitor
+    /// consumes handled presses (including repeats) before WebKit or AppKit
+    /// can perform a second action for the same event.
+    func performShortcut(_ action: ShortcutAction) {
+        guard acceptsCommands, console.recording == nil else { return }
+        console.desktopInput()
+        switch action {
+        case .home: console.handle(.home)
+        case .hide: NSApp.hide(nil)
+        case .controllers, .settings:
+            if !console.atHome { console.home() }
+            console.present(action == .controllers ? .controllers : .settings)
+        case .fullScreen: toggleFullscreen()
+        }
+    }
+
     func routeKey(_ event: NSEvent) -> Bool {
+        guard event.type == .keyDown, event.window == window, acceptsCommands, !editingText else { return false }
         let code = event.keyCode
-        if keyBlock.contains(code) && event.isARepeat { return true }
+        if event.isARepeat {
+            if keyBlock.contains(code) { return true }
+        } else {
+            // macOS can omit a key-up while Command is held.
+            keyBlock.remove(code)
+        }
+        if console.recording != nil {
+            keyBlock.insert(code)
+            if !event.isARepeat { console.recordShortcut(event) }
+            return true
+        }
+        if let chord = KeyChord(event: event), let shortcut = console.shortcuts.action(for: chord) {
+            keyBlock.insert(code)
+            if !event.isARepeat { performShortcut(shortcut) }
+            return true
+        }
         if event.modifierFlags.intersection([.command, .option, .control, .shift]) == [.command, .shift],
             event.charactersIgnoringModifiers?.lowercased() == "s"
         {

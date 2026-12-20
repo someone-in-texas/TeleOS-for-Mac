@@ -11,6 +11,7 @@ import WebKit
 final class GameSession: NSObject {
     let game: Cartridge
     let view: WKWebView
+    let textFocus = WebTextFocus()
     private(set) var suspended = false
     private(set) var ready = false
     private(set) var immersive: Bool
@@ -53,6 +54,7 @@ final class GameSession: NSObject {
         access = GamepadAccess(maximum: game.players.upperBound)
         latest = frames
         let config = WKWebViewConfiguration()
+        textFocus.install(in: config)
         config.websiteDataStore = store ?? WKWebsiteDataStore(forIdentifier: Self.storeID(for: game.id))
         config.mediaTypesRequiringUserActionForPlayback = []
         config.preferences.isElementFullscreenEnabled = false
