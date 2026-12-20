@@ -1,12 +1,16 @@
 # Comet Run · Starfall Circuit
 
-![Campaign, Endless, Daily Run and Quick Race on the title screen](images/comet-run.jpg)
+![Twin cyan trails pass through the gold ring beside Campaign, Endless, Daily Run and Quick Race](images/comet-run.jpg)
 
 Choose **Campaign → New pilot** and give your pilot a name. In the first course, First Light, catch four rings and stay in the air for 90 seconds. A red rock in the way? Tap boost just before it reaches your ship. The shield lasts a little under a second.
 
 ![First Light on the ceramic course with a gold ring ahead and a magnet to the right](images/comet-canyon.jpg)
 
-In version 4, a glint circles the hoop on a perfect pass. The light moving across the road also catches your ship. Watch for the red fences with arrows pointing into the opening. The lit rails, overhead structures and reflections are scenery.
+Watch for a glint circling the hoop on a perfect pass. On the red fences, arrows point into the opening. The lit rails, overhead structures and reflections are scenery.
+
+In 4.0.1 your ship points farther down the track. Line up with the center of the hoop as before. Missed rings, crystals, power cells and rocks keep moving until they leave the screen. If you turn across their path after passing them, you’ll see your ship through them. You can’t collect a missed prize or take damage from a rock you’ve already dodged.
+
+**Clearing a fence** depends on where the center of your ship crosses the gate. Once you’re through, the rails slide between the camera and your ship. You can turn toward the next prize right away. The same fence can’t hit you on its way out. On Moonwake, look for the Clean gates count to go up.
 
 ## Six pilot files
 

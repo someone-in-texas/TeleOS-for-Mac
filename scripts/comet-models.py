@@ -2,8 +2,9 @@
 
 Run from the checkout with blender -b --factory-startup -P scripts/comet-models.py
 An optional -- --proof renders a small contact sheet, -- --project also saves an
-editable .blend under .build. Use -- --only trim to export just the material
-landmarks and projection matrices. Blender is an authoring tool only.
+editable .blend under .build. Use -- --only banks for all racing poses with
+their nozzles and trim, or -- --only trim for just the material landmarks
+and projection matrices. Blender is an authoring tool only.
 """
 
 import argparse
@@ -21,7 +22,7 @@ from mathutils import Matrix, Vector
 parser = argparse.ArgumentParser()
 parser.add_argument("--proof", action="store_true")
 parser.add_argument("--project", action="store_true")
-parser.add_argument("--only", nargs="*", help="paint numbers 0..9, trim, debris, magma, items or smoke")
+parser.add_argument("--only", nargs="*", help="paint numbers 0..9, banks, trim, debris, magma, items or smoke")
 args = parser.parse_args(sys.argv[sys.argv.index("--") + 1 :] if "--" in sys.argv else [])
 root = Path(__file__).resolve().parents[1]
 work = root / ".build" / "comet-studio"
@@ -343,7 +344,8 @@ def pose(turn, display=False):
     # different arcs. Engine anchors use this exact same transform.
     if display:
         return rot("Z", -0.42) @ rot("X", -0.88) @ rot("Z", -0.61) @ rot("Y", -0.31)
-    return rot("X", -0.91 + turn * turn * 0.034) @ rot("Z", -0.26 * turn) @ rot("Y", turn * 0.54)
+    # Sight along the deck in flight. Keep the display pose above unchanged.
+    return rot("X", -1.14 + turn * turn * 0.034) @ rot("Z", -0.26 * turn) @ rot("Y", turn * 0.54)
 
 
 def clear():
@@ -664,7 +666,7 @@ def flight_sheets():
     output.mkdir(parents=True, exist_ok=True)
     banks = [pose(i / 12 - 1) for i in range(25)]
     hero = pose(0, True)
-    if selected("trim"):
+    if selected("trim") or selected("banks"):
         export_trim(banks + [hero])
         if args.only == ["trim"]:
             return
@@ -674,14 +676,14 @@ def flight_sheets():
         "const CometPorts = [\n  " + ",\n  ".join(map(json.dumps, anchors)) + "\n]\n"
     )
     for n, paint in enumerate(paints):
-        if not selected(n):
+        if not (selected(n) or selected("banks")):
             continue
         clear()
         craft = ship(paint)
         for i, frame in enumerate(banks):
             tile(craft, frame, i, 5, 5)
         shoot("bank-" + str(n), 5, 5, 320)
-        if n < 7:
+        if n < 7 and selected(n):
             clear()
             tile(ship(paint), hero, 0, 1, 1)
             shoot("display-" + str(n), 1, 1, 1024 if not n else 1280)

@@ -22,9 +22,13 @@ To rebuild the shipped sheets, use Blender 5.3, FFmpeg and libwebp’s `cwebp` o
 
 ### Light on the Starfall Circuit
 
-Comet Run 4 reuses the original painted skies, cover, Cycles sheets, audio and nozzle projections. The title lettering is drawn in the game. To export just the glass, wing and engine trim geometry, run `blender -b --factory-startup --disable-autoexec --python-exit-code 2 -P scripts/comet-models.py -- --only trim`. The small [trim file](../Cartridges/CometRun/site/fleet/trim.js) contains aircraft coordinates and projections for the 25 banks and display pose. [Fleet](../Cartridges/CometRun/site/fleet.js) projects the paths once per pose and shares them between paints. Keep the sheet camera, nozzle coordinates and trim matrices together when changing the model.
+Comet Run 4.0.1 keeps the painted skies, cover, audio, objects and Hangar portraits. The title uses the display pose’s nozzle midpoint and exhaust axis to place the hoop. Its near rim crosses in front of both cyan trails, just as it does on the cover.
+
+The racing model pitches about 13° farther toward the course than in 4.0. Rebuild the 25 banks for all ten finishes, their engine mounts and the material projections together with `blender -b --factory-startup --disable-autoexec --python-exit-code 2 -P scripts/comet-models.py -- --only banks`. Use `-- --only trim` for an edit confined to the material paths. The [trim file](../Cartridges/CometRun/site/fleet/trim.js) includes the display pose. [Fleet](../Cartridges/CometRun/site/fleet.js) projects each path once per pose and shares it between paints.
 
 The [landmarks](../Cartridges/CometRun/site/landmarks.js) are original Canvas paths. The game paints and reuses the current world’s cut rock, ice, towers, leaves and orbit debris. It drops those plates at a sector change. Skyway samples the same saved travel distance for panels, light, rail joints and wing highlights. Its two night skies add a crescent over the basalt and a silver moon over the ice. The camera and the depth-one plane still come from the same projection for players and targets.
+
+After the ship passes a fence or misses an object, the renderer moves it into the foreground by distance traveled. Fences cross at the gate plane. Rocks and pickups wait until their last possible contact. The ship remains visible through them, their shadows stay on the road and pilot numbers and scores stay on top. Once a row leaves the simulation, only the renderer retains it until it passes out of view. These extra frames never enter a checkpoint or change a collision.
 
 The first draw of a large WebP sheet can stop a running frame while WebKit decodes it. The game starts preparing the pickup, debris, magma and vapor sheets as soon as the title loads. On browsers that support decoding to a bitmap, each bitmap replaces its image in the cache. A failed decode keeps the original image path and the drawn fallbacks. Launch and input never wait on that work.
 

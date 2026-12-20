@@ -153,6 +153,29 @@ function flightFleet(ctx, { glow, ellipse, shape, path }) {
     shape('#f0ffffed', [-0.51, 0, -0.3, 0.15, 0, 0.39 + 0.15 * boost, 0.3, 0.15, 0.51, 0])
     ctx.restore()
   }
+  // On the cover both trails are still luminous beyond the far lip of
+  // the hoop. Bend them gently away from the ship after the crossing.
+  const plume = ctx.createLinearGradient(0, 0, 0, 0.91)
+  plume.addColorStop(0, '#efffff')
+  plume.addColorStop(0.21, '#72ffff')
+  plume.addColorStop(0.69, '#19ffff')
+  plume.addColorStop(1, '#009eff00')
+  function posterJet(x, y, dir, size) {
+    ctx.save()
+    ctx.translate(x, y)
+    ctx.rotate(dir)
+    ctx.scale(size, size)
+    ctx.beginPath()
+    ctx.moveTo(0, 0)
+    ctx.bezierCurveTo(0, 0.42, -0.008, 0.69, -0.041, 1)
+    ctx.strokeStyle = plume
+    for (let i = 18; i >= 0; i--) {
+      ctx.globalAlpha = i ? 0.14 * (1 - i / 19) ** 2 : 1
+      ctx.lineWidth = 0.029 + 0.0065 * i
+      ctx.stroke()
+    }
+    ctx.restore()
+  }
   function ship(x, y, turn, size, paint, flare, drive, t, display = null, reflection = false, lighting = {}) {
     const hero = display !== null
     const frame = hero ? 25 : bank(turn)
@@ -175,8 +198,11 @@ function flightFleet(ctx, { glow, ellipse, shape, path }) {
         ctx.strokeStyle = '#ffffffd4'
         ctx.stroke()
       }
-      for (let j = 0; j < 4; j += 2)
-        jet(port[j] * size, port[j + 1] * size, direction, size, flare, boost, t, hangar, reduced)
+      for (let j = 0; j < 4; j += 2) {
+        const x = port[j] * size, y = port[j + 1] * size
+        if (hero && !hangar) posterJet(x, y, direction, size)
+        else jet(x, y, direction, size, flare, boost, t, hangar, reduced)
+      }
     }
     // The stock paint is warm in cache while a newly unlocked one decodes.
     const sheet = hero ? 'display-' : 'bank-',

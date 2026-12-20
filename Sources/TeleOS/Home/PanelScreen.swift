@@ -234,6 +234,9 @@ struct PanelScreen: View {
             VStack(alignment: .leading, spacing: 11 * l.s) {
                 release(
                     Resources.versionLabel,
+                    "Comet Run racers lean into the course. Rings and fences pass smoothly out of view.")
+                release(
+                    "Version 1.9.0  ·  Build 15",
                     "Shop authors can validate a catalog and its game and controller listings offline.")
                 release(
                     "Version 1.8.0  ·  Build 14",

@@ -8,6 +8,8 @@ function flightView(canvas) {
   const powerColors = fleet.powers
   const point = road.point
   const vapor = [],
+    departing = [],
+    foreground = [],
     passes = [],
     thrust = [0, 0, 0, 0],
     turn = [0, 0, 0, 0]
@@ -66,6 +68,8 @@ function flightView(canvas) {
   }
   function reset(r) {
     if (r) {
+      departing.length = 0
+      trackRows(r)
       sky = r.world
       road.update(r, w, h, u, r.t, 0)
     }
@@ -104,17 +108,19 @@ function flightView(canvas) {
     ellipse(x, y, r, r, g)
   }
 
-  function gate(row) {
+  function gate(row, z, panel, rails) {
     for (const side of [-1, 1]) {
-      const a = point(row.gap + side * row.half, row.z),
-        b = point(1.04 * side, row.z)
+      const a = point(row.gap + side * row.half, z),
+        b = point(1.04 * side, z)
       const k = a.k * u,
         y = a.y - k * 40
       ctx.save()
       const tilt = (b.y - a.y) / (b.x - a.x)
       ctx.transform(1, tilt, 0, 1, 0, -tilt * a.x)
+      ctx.globalAlpha = panel
       ctx.fillStyle = '#5c0d36c9'
       ctx.fillRect(a.x, y - k * 36, b.x - a.x, k * 72)
+      ctx.globalAlpha = rails
       for (const dy of [-36, -28, 28, 36]) {
         const points = [
           { x: a.x, y: y + dy * k },
@@ -124,6 +130,7 @@ function flightView(canvas) {
         path(points, '#ff4e7c', k * 6)
         path(points, '#fff2ef', k * 2)
       }
+      ctx.globalAlpha = panel
       for (let i = a.x + side * 16 * k; (b.x - i) * side > 18 * k; i += side * 54 * k) {
         shape('#ff4488', [
           i,
@@ -141,6 +148,7 @@ function flightView(canvas) {
         ])
       }
       glow(a.x, y, 65 * k, '#ff1049c5')
+      ctx.globalAlpha = rails
       ctx.fillStyle = '#ffe8ed'
       ctx.fillRect(a.x - 3 * k, y - 44 * k, 6 * k, 88 * k)
       ctx.restore()
@@ -167,7 +175,7 @@ function flightView(canvas) {
       const s = passes[i]
       const age = (r.t - s.time) / 0.31
       const z = r.distance - s.origin
-      if (age > 1 || z > 1.24) {
+      if (age >= 1) {
         passes.splice(i, 1)
         continue
       }
@@ -278,35 +286,46 @@ function flightView(canvas) {
     }
   }
   function poster() {
-    const x = w * 0.73
+    const x = w * 0.74
     const y = h * 0.413 + Math.sin(clock * 1.6) * 8 * u
     const size = u * 541
     const roll = -0.344 + 0.03 * Math.sin(clock)
-    // The projected exhaust axis passes through the centre of the hoop.
-    // Keep the poster together in a tall window or a wide television crop.
-    const dx = size * (0.512 * Math.cos(roll) + 0.17 * Math.sin(roll))
-    const dy = size * (0.17 * Math.cos(roll) - 0.512 * Math.sin(roll))
-    const hx = x - dx
-    const hy = y + dy
-    const radius = 1.56 * u
+    // Work in the portrait's coordinates, so both jets pass through the
+    // opening even as the ship rolls. The rim nearest the ship hides them.
+    const [lx, ly, rx, ry, dx, dy] = CometPorts[25]
+    const distance = 0.42 / Math.hypot(dx, dy)
+    const radius = 1.49 * u
+    function hoop(front) {
+      ctx.save()
+      ctx.translate(size * ((lx + rx) / 2 + dx * distance), size * ((ly + ry) / 2 + dy * distance))
+      ctx.rotate(-Math.PI / 2)
+      ctx.scale(1, 0.88)
+      if (front) fleet.ringFront(0, 0, radius, clock)
+      else fleet.object('ring', 0, 0, radius, clock)
+      ctx.restore()
+    }
     ctx.save()
     ctx.translate(x, y)
     ctx.scale(u, u)
     glow(15, -47, 358, '#ff8a4739')
     // Sunset slivers echo the rising line of the wing and the logotype.
     for (let i = 0; i < 4; i++) {
-      const left = -238 - i * 53
-      const low = 86 + i * 37
+      const left = -179 - i * 22
+      const low = 65 + i * 26
       shape(i % 2 ? '#ffca6d7b' : '#ff9f5571', [
         left, low, 387, low - 294 - i * 29, left + 144, low - 58
       ])
     }
     ctx.restore()
-    fleet.object('ring', hx, hy, radius, clock)
-    fleet.ship(x, y, 0, size, 0, colors[0], false, clock, roll, false, {
+    ctx.save()
+    ctx.translate(x, y)
+    ctx.rotate(roll)
+    hoop(false)
+    fleet.ship(0, 0, 0, size, 0, colors[0], false, clock, 0, false, {
       sky: '#ffe6a7', reflection: '#ffffff', bounce: '#f66767', energy: 0.9, reduced: reduced.matches
     })
-    fleet.ringFront(hx, hy, radius, clock)
+    hoop(true)
+    ctx.restore()
     for (let i = 0; i < 3; i++) {
       fleet.object(
         'crystal',
@@ -446,6 +465,102 @@ function flightView(canvas) {
     if (world.night) glow(x, y, 96 * u, flare + '3d')
     fleet.ship(x, hover, turn[i], size, livery, flare, powered, clock, null, false, light)
   }
+  // Keep only the rows just behind the pilot. A checkpoint can resume one
+  // tick before a row leaves the simulation, so prime this list on reset too.
+  const gatePlane = 1
+  function trackRows(r) {
+    const distance = Skyway.distance(r)
+    for (const row of r.rows) {
+      if (row.z < gatePlane) break
+      // A late join must not restore a fence the whole crew already broke.
+      if (!departing.some((s) => s.row === row))
+        departing.push({ row, origin: distance - row.z, pilots: r.pilots.length })
+    }
+    return distance
+  }
+  // The camera overtakes each row after the ship does. Ease the change of
+  // layer by distance so it also holds still on a paused frame.
+  function crossing(z, start, span) {
+    const t = Circuit.clamp((z - start) / span, 0, 1)
+    return t * t * (3 - 2 * t)
+  }
+  function paintRow(r, world, row, z, pilots) {
+    if (row.gap !== undefined && (row.broken || 0) !== (1 << pilots) - 1) {
+      const mix = crossing(z, gatePlane, 0.09)
+      const rails = 0.68 * mix
+      // The front stroke covers part of the back one. Compensate for that
+      // overlap so the bright rails don't pulse during the transition.
+      if (mix < 1) gate(row, z, 1 - mix, (1 - mix) / (1 - rails))
+      if (mix > 0) foreground.push(() => gate(row, z, 0.35 * mix, rails))
+    }
+    // The final item or rock check can start at 1.034. Allow one more
+    // substep at top speed. Shadows and reflections stay on the road.
+    const mix = crossing(z, 1.045, 0.07)
+    for (const o of row.objects) {
+      if (o.touched && pilots === 1) continue
+      const lane = o.drift && z !== row.z
+        ? Circuit.clamp(o.base + o.drift * Math.sin(z * 5 + row.index), -0.95, 0.95)
+        : o.lane
+      const q = point(lane, z),
+        f = q.k * u
+      const tint = powerColors[o.type] || (o.type === 'rock' ? '#ff3154' : '#ffce38')
+      const opacity = o.touched ? 0.27 : 1
+      ctx.globalAlpha = opacity
+      ellipse(q.x, q.y + f * 25, 49 * f, 10 * f, '#19072991')
+      ellipse(q.x, q.y + f * 22, 42 * f, 5 * f, tint + '5c')
+      const y = q.y - f * (o.type === 'ring' ? 0 : 36)
+      const phase = reduced.matches ? o.base ?? lane : lane
+      const spin = clock + phase * 4 + row.index * 1.35
+      const lit = world.night
+        ? 0.2 +
+          0.8 * Math.max(...r.pilots.map((p) => Math.max(0, 1 - Math.abs(p.lane - lane) * 2.9) * z))
+        : 0
+      if ((world.night || sky === 1 || sky === 2) && z > 0.23) {
+        // Two narrow coloured facets cannot be mistaken for pickups.
+        const size = (o.type === 'ring' ? 84 : o.type === 'rock' ? 46 : 19) * f
+        const base = q.y + f * 32
+        const color = tint + (world.night ? '50' : '32')
+        shape(color, [q.x - size, base, q.x + size, base, q.x + size * 0.52, base + 9 * f, q.x, base + 7 * f])
+        ellipse(q.x, base + 15 * f, size * 0.5, 2 * f, color)
+      }
+      // A hoop leaves the cockpit visible through its center. Solid
+      // silhouettes need a lighter touch to keep both engines in view.
+      const limit = o.type === 'ring' ? 0.72 : o.type === 'crystal' ? 0.54 : 0.37
+      const front = Math.min(opacity, limit) * mix
+      if (mix < 1) {
+        ctx.globalAlpha = opacity * (1 - mix) / (1 - front)
+        fleet.object(o.type, q.x, y, f, spin, row.index, lit)
+      }
+      if (front > 0)
+        foreground.push(() => {
+          ctx.globalAlpha = front
+          fleet.object(o.type, q.x, y, f, spin, row.index, lit)
+        })
+      ctx.globalAlpha = 1
+    }
+  }
+  function paintRows(r, world) {
+    const distance = trackRows(r)
+    for (let i = r.rows.length - 1; i >= 0; i--) {
+      const row = r.rows[i]
+      if (row.z >= gatePlane) break
+      paintRow(r, world, row, row.z, r.pilots.length)
+    }
+    // Continue from the last physical distance in the same far-to-near
+    // order. Never put a missed item back into the collision or save data.
+    for (let i = departing.length - 1; i >= 0; i--) {
+      const { row, origin, pilots } = departing[i]
+      const z = r.rows.includes(row) ? row.z : distance - origin
+      if (z >= Skyway.depth) {
+        departing.splice(i, 1)
+        continue
+      }
+      // Both gate ends bound the bank. Include the largest halo (87),
+      // its height above the road (36) and a little room for shake.
+      const a = point(-1.04, z), b = point(1.04, z)
+      if (Math.min(a.y, b.y) - 128 * u * a.k <= h) paintRow(r, world, row, z, pilots)
+    }
+  }
   function draw(r, page, t, dt, paint, ghost) {
     budget(page === 'flight')
     ctx.clearRect(0, 0, w, h)
@@ -477,35 +592,7 @@ function flightView(canvas) {
       ctx.stroke()
       ctx.globalAlpha = 1
     }
-    for (const row of r.rows.slice().reverse()) {
-      if (row.gap !== undefined && (row.broken || 0) !== (1 << r.pilots.length) - 1) gate(row)
-      for (const o of row.objects) {
-        if (o.touched && r.pilots.length === 1) continue
-        const q = point(o.lane, row.z),
-          f = q.k * u
-        const tint = powerColors[o.type] || (o.type === 'rock' ? '#ff3154' : '#ffce38')
-        if (o.touched) ctx.globalAlpha = 0.27
-        ellipse(q.x, q.y + f * 25, 49 * f, 10 * f, '#19072991')
-        ellipse(q.x, q.y + f * 22, 42 * f, 5 * f, tint + '5c')
-        const y = q.y - f * (o.type === 'ring' ? 0 : 36)
-        const phase = reduced.matches ? o.base ?? o.lane : o.lane
-        const spin = clock + phase * 4 + row.index * 1.35
-        const lit = world.night
-          ? 0.2 +
-            0.8 * Math.max(...r.pilots.map((p) => Math.max(0, 1 - Math.abs(p.lane - o.lane) * 2.9) * row.z))
-          : 0
-        if ((world.night || sky === 1 || sky === 2) && row.z > 0.23) {
-          // Two narrow coloured facets cannot be mistaken for pickups.
-          const size = (o.type === 'ring' ? 84 : o.type === 'rock' ? 46 : 19) * f
-          const base = q.y + f * 32
-          const color = tint + (world.night ? '50' : '32')
-          shape(color, [q.x - size, base, q.x + size, base, q.x + size * 0.52, base + 9 * f, q.x, base + 7 * f])
-          ellipse(q.x, base + 15 * f, size * 0.5, 2 * f, color)
-        }
-        fleet.object(o.type, q.x, y, f, spin, row.index, lit)
-        ctx.globalAlpha = 1
-      }
-    }
+    paintRows(r, world)
     const pending = r.rows.find((row) => row.z < 0.975 && !(row.collected & 1))
     if (pending && r.kind !== 'race') {
       const target = pending.objects[0]
@@ -547,6 +634,9 @@ function flightView(canvas) {
       )
     }
     for (const p of r.pilots) pilot(r, p, dt, world)
+    for (const paintFront of foreground) paintFront()
+    foreground.length = 0
+    ctx.globalAlpha = 1
     if (r.pilots.length > 1) {
       const badges = r.pilots.map((p) => ({ ...point(p.lane, 1), i: p.i, radius: 24 * u }))
       for (const { x, y, i } of spread(badges))
@@ -588,7 +678,8 @@ function flightView(canvas) {
       captions.push({ ...s, text, radius: ctx.measureText(text).width / 2 + 9 * u })
     }
     for (const s of spread(captions)) {
-      ctx.globalAlpha = Math.min(1, 3.4 * s.life)
+      // Hold the outline above a passing fence, then fade over the last sixth of a second.
+      ctx.globalAlpha = Math.min(1, 6 * s.life)
       ctx.strokeStyle = '#1e1138'
       ctx.lineWidth = 6 * u
       ctx.strokeText(s.text, s.x, s.y)

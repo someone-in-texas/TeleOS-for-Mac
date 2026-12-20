@@ -38,7 +38,11 @@ const Skyway = ((rules) => {
     const offset = reach * (c.curve * (1 + 0.34 * z) + c.bend * reach)
     const y =
       0.335 + 0.46 * z * (0.39 + 0.61 * z) + c.lift * reach * (1 + z * 0.75) + c.bank * lane * k * reach
-    return { x: w * (0.5 + offset + lane * 0.417 * k), y: h * (y + 0.08 * c.power * reach * z), k }
+    // Past the last simulated row, roll the deck and its remaining artwork
+    // down together. Join at the same slope so objects keep their speed
+    // through the handoff, even on a bank where the old curve turned up.
+    const exit = 2.5 * Math.max(0, z - 1.23) ** 2
+    return { x: w * (0.5 + offset + lane * 0.417 * k), y: h * (y + 0.08 * c.power * reach * z + exit), k }
   }
 
   // Distance, not wall time, pins the deck, scenery and sun to the same
@@ -104,8 +108,7 @@ const Skyway = ((rules) => {
     }
     return { m, center, slope, period, at }
   }
-  // Past the contact plane a steep, boosted bank can still expose the
-  // deck at a bottom corner. Extend only the paint, never the route.
+  // Allow room for the top of a gate or pickup to clear both lower corners.
   const depth = 1.748
   return { camera, point, distance, sunlight, depth }
 })(typeof module === 'undefined' ? Circuit : require('./circuit.js'))

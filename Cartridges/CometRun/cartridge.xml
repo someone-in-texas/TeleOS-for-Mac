@@ -2,7 +2,7 @@
 <!-- Cartridge guide: ../../CARTRIDGE-SPEC.md -->
 <cartridge schema="1" id="teleos.comet-run">
   <title>Comet Run</title>
-  <version>4.0.0</version>
+  <version>4.0.1</version>
   <developer>TeleOS</developer>
   <updated>2026-12-20</updated>
   <genre>Arcade</genre>
