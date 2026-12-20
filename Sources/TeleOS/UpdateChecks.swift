@@ -3,6 +3,113 @@ import AppKit
 import CartridgeKit
 
 extension ConsoleChecks {
+    private static func checkShopReminders(
+        _ c: Console, game: Cartridge, direct: UpdateInventory, next: GitHubRelease
+    ) throws {
+        let suite = "TeleOS.UpdateChecks." + UUID().uuidString
+        guard c.testing, let defaults = UserDefaults(suiteName: suite) else {
+            throw CartridgeError("Expected isolated update settings")
+        }
+        defer { defaults.removePersistentDomain(forName: suite) }
+        let store = c.shops
+        let saved = store.shops
+        let loading = store.loading
+        defer {
+            store.shops = saved
+            store.loading = loading
+        }
+        let root = c.personal.appendingPathComponent("Reminder Shop")
+        try FileManager.default.createDirectory(at: root, withIntermediateDirectories: false)
+        let source = next.revision.source
+        let path = "Games/Sky Lab"
+        func shop(_ commit: String, gated: Bool = false) throws -> Storefront {
+            let access = gated ? "<access type='account' url='https://store.example/account'/>" : ""
+            let xml = """
+                <shop format="1"><id>qa.arcade</id><name>Arcade</name><publisher>Tester</publisher>
+                <description>Test updates</description><version>1</version><collection name="Games">
+                <cartridge id="\(game.id)"><repository>\(source.url)</repository><commit>\(commit)</commit>
+                <subdirectory>\(path)</subdirectory>\(access)</cartridge></collection></shop>
+                """
+            try Data(xml.utf8).write(to: root.appendingPathComponent(ShopCatalog.manifest))
+            return try Storefront(ShopSubscription(ShopCatalog(at: root)))
+        }
+        let current = try shop(next.revision.commit)
+        let old = try GitHubRelease(
+            repositoryID: next.repositoryID, ownerID: next.ownerID,
+            revision: GitRevision(
+                source: source, branch: next.revision.branch, commit: String(repeating: "b", count: 40)),
+            info: ReleaseInfo(kind: .game, data: Data(contentsOf: game.manifest)))
+        let pin = try ShopPin(shopKey: current.id, commit: old.revision.commit, subdirectory: path)
+        let key = InstalledPackage.key(.game, game.id)
+        let ledger = [key: InstallReceipt(old, pin: pin), "game.qa.other": InstallReceipt(old)]
+        let bytes = try JSONEncoder().encode(ledger)
+        var malformed = try JSONSerialization.jsonObject(with: bytes) as? [String: [String: Any]]
+        malformed?[key]?["pin"] = ["shopKey": current.id, "commit": "invalid"]
+        guard let malformed else { throw CartridgeError("Missing receipt fixture") }
+        let invalid = try JSONSerialization.data(withJSONObject: malformed)
+        defaults.set(invalid, forKey: "githubReceipts")
+        let blocked = SoftwareUpdates(defaults: defaults)
+        blocked.replace(with: direct)
+        try require(
+            !blocked.receiptsValid && blocked.packages.isEmpty && blocked.message != nil
+                && defaults.data(forKey: "githubReceipts") == invalid,
+            "An unreadable pin lost installation records or switched to direct updates")
+
+        defaults.set(bytes, forKey: "githubReceipts")
+        let inventory = UpdateInventory(
+            checkout: nil, installed: nil, systemVersion: "Test", games: [game], controllers: c.hub.catalog,
+            receipts: ledger)
+        guard let item = inventory.packages.first, item.pin == pin else {
+            throw CartridgeError("Missing pinned game")
+        }
+        func restart() -> SoftwareUpdates {
+            let updates = SoftwareUpdates(defaults: defaults)
+            updates.console = c
+            updates.shopsChanged()
+            updates.replace(with: inventory)
+            return updates
+        }
+        store.shops = [current]
+        store.loading = false
+        let first = restart()
+        try first.record(next, for: item)
+        try require(first.count == 1 && restart().count == 1, "A shop reminder vanished on restart")
+        store.shops = []
+        store.loading = true
+        let waiting = restart()
+        try require(waiting.count == 0, "A reminder appeared before checking its shop")
+        store.shops = [current]
+        store.loading = false
+        waiting.shopsChanged()
+        try require(waiting.count == 1, "An inventory loading before its shop discarded a valid reminder")
+        store.shops = [try shop(String(repeating: "c", count: 40))]
+        waiting.shopsChanged()
+        do {
+            try waiting.record(next, for: item)
+            throw CartridgeError("A stale network result was accepted after repinning")
+        } catch is CancellationError {}
+        store.shops = [current]
+        let restored = restart()
+        try require(waiting.display(item) == nil && restored.count == 0, "A stale pin survived on disk")
+        try restored.record(next, for: item)
+        store.shops = []
+        restored.shopsChanged()
+        store.shops = [current]
+        try require(restored.count == 0 && restart().count == 0, "Removing a shop left a pending update")
+        store.shops = [try shop(next.revision.commit, gated: true)]
+        let tagged = try GitHubRelease(
+            repositoryID: next.repositoryID, ownerID: next.ownerID, revision: next.revision, info: next.info,
+            tag: PublishedTag(name: "v1.1", commit: next.revision.commit))
+        try restored.record(tagged, for: item, afterAccessReview: true)
+        let evidence = try JSONDecoder().decode(
+            [String: UpdateObservation].self, from: defaults.data(forKey: "githubObservations") ?? Data())
+        store.shops = [current]
+        try require(
+            evidence[key]?.applies(to: item) == true && restart().count == 0,
+            "A gated check lost its tag history or allowed an update outside the shop")
+        print("PASS damaged receipt protection, shop startup order, pin changes, removal and access review")
+    }
+
     static func checkUpdates(_ host: ConsoleWindow) async throws {
         let c = host.console
         guard c.testing, let window = host.window else { throw CartridgeError("Expected isolated test window") }
@@ -18,20 +125,43 @@ extension ConsoleChecks {
             checkout: nil, installed: nil, systemVersion: "Test", games: [game],
             controllers: c.hub.catalog, receipts: [:])
         guard let item = list.packages.first else { throw CartridgeError("Missing update candidate") }
-        func release(_ version: String) throws -> GitHubRelease {
-            let data = Data(xml.replacingOccurrences(of: ">1.0<", with: ">\(version)<").utf8)
+        func release(_ version: String, minimum: String? = nil) throws -> GitHubRelease {
+            var text = xml.replacingOccurrences(of: ">1.0<", with: ">\(version)<")
+            if let minimum {
+                text = text.replacingOccurrences(
+                    of: "</version>", with: "</version><minimumTeleOSVersion>\(minimum)</minimumTeleOSVersion>")
+            }
             return try GitHubRelease(
                 repositoryID: 42, ownerID: 7,
                 revision: GitRevision(source: url, branch: "main", commit: String(repeating: "a", count: 40)),
-                info: ReleaseInfo(kind: .game, data: data))
+                info: ReleaseInfo(kind: .game, data: Data(text.utf8)))
         }
         let next = try release("1.1")
+        try checkShopReminders(c, game: game, direct: list, next: next)
         try require(!software.automatic && !software.useLogin && software.count == 0, "Access must start off")
         software.replace(with: list)
         try software.record(try release("1.0.0+draft"), for: item)
         try require(software.count == 0 && item.updatePolicy == .version, "Same version raised a badge")
+        let future = "9999.1"
+        try software.record(try release("1.1", minimum: future), for: item)
+        let locked = SoftwareUpdates(defaults: c.defaults)
+        locked.replace(with: list)
+        let action = c.packageActions(for: item.id).first { $0.id == "install" }
+        try require(
+            locked.count == 1 && locked.requiredUpgrade(item) == future && locked.status(item).contains("1.1")
+                && locked.status(item).contains(future) && action?.enabled == false
+                && action?.title.contains(future) == true,
+            "An incompatible update disappeared, lost its requirement or enabled installation")
+        let comparable = (try? PackageVersion(Resources.version)) != nil
+        try software.record(try release("1.1", minimum: comparable ? Resources.version : "0"), for: item)
+        try require(
+            software.requiredUpgrade(item) == (comparable ? nil : "0"),
+            "The running TeleOS version was compared incorrectly")
         try software.record(next, for: item)
-        try require(software.count == 1 && software.badge == "1 update", "Home reminder missing")
+        try require(
+            software.count == 1 && software.badge == "1 update" && software.requiredUpgrade(item) == nil,
+            "A compatible update lost its reminder or kept an old requirement")
+        print("PASS minimum TeleOS version survives restart and blocks only incompatible updates")
         c.hub.releaseInputs()
         c.home()
         try await pause(0.2)

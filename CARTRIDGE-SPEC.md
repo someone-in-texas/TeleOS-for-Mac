@@ -65,6 +65,7 @@ The manifest, title, identifier and runtime are required. Optional elements may 
 | `players` | Inclusive `min` and `max` in 1–4. Each omitted attribute defaults to 1. TeleOS routes the first `max` player numbers to the game. Your game controls joining and leaving within that limit. |
 | `description`, `controls` | Up to 480 and 360 characters for Details. Favor a couple of short sentences for a TV. |
 | `icon` | A relative `src` beside the manifest or base64-encoded bytes inside the element. PNG, JPEG or WebP up to 5 MiB decoded and 4096 pixels per side. Use a square cover around 1024–1536 pixels. |
+| `minimumTeleOSVersion` | Optional plain child such as `<minimumTeleOSVersion>2.0.0</minimumTeleOSVersion>`. A [minimum console version](SHOP-SPEC.md#require-a-teleos-version) keeps the listing visible and locks incompatible installs and updates. |
 | `shopListing` | Optional shop icon, captioned screenshots, recommended age, requirements and other details. |
 | `runtime` | `type="web"`. The optional `root` defaults to the manifest directory. The optional `entry` defaults to `index.html` inside that root. Both the game entry and log must be existing .html or .htm files. |
 | `input` | A gamepad profile and optional selectors for the native controller action and windowed-only controls. |

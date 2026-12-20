@@ -77,6 +77,8 @@ Omitting the attribute keeps legacy text and checks. Clones follow their origin 
 
 ### Listing a profile in a shop
 
+Add an optional `<minimumTeleOSVersion>2.0.0</minimumTeleOSVersion>` child directly inside `controller` when the mapping needs a [minimum console version](SHOP-SPEC.md#require-a-teleos-version). Use a plain numeric version. TeleOS keeps the listing visible and locks incompatible installations or updates. An existing mapping remains available.
+
 Add one optional [`shopListing`](SHOP-SPEC.md#describe-an-item-in-its-package) child directly inside `controller`. A profile can include `developer` and `description` there along with an icon, captioned screenshots, recommended age, requirements and other details. The [Orbit Pad example](Shops/Orbit%20Arcade/packages/Orbit%20Pad/Controller.xml) uses a fictional vendor.
 
 Keep the referenced images alongside `Controller.xml` or below its folder. The shop checks the images. XML-only import still works without them. Listing text cannot change matching, the driver or access to hardware. Older readers that reject unfamiliar elements need an update before importing these profiles.

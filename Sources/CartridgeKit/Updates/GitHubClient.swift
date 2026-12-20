@@ -18,26 +18,33 @@ private final class RejectRedirects: NSObject, URLSessionTaskDelegate {
     }
 }
 
-/// The app only reads github.com. No web views, archive redirects, host
-/// preferences, cookies or background credentials participate in checking.
+/// API credentials stay on api.github.com. Only anonymous, verified public
+/// files may use the raw host. No redirects, cookies or credential storage.
 public struct GitHubClient: Sendable {
     let token: String?
-    private let read: @Sendable (URLRequest, Int) async throws -> Data
+    let shopTrees = ShopTreeCache()
+
+    enum Response: Sendable {
+        case body(Data, etag: String? = nil)
+        case notModified
+    }
+    private let send: @Sendable (URLRequest, Int) async throws -> Response
 
     public init(useGitHubCLI: Bool = false) throws {
-        self.init(
-            token: try useGitHubCLI ? LocalTool.githubLogin() : nil,
-            read: { request, limit in
-                try await Self.download(request, limit: limit)
-            })
+        token = try useGitHubCLI ? LocalTool.githubLogin() : nil
+        send = { try await Self.download($0, limit: $1) }
     }
 
     init(token: String? = nil, read: @escaping @Sendable (URLRequest, Int) async throws -> Data) {
-        self.token = token
-        self.read = read
+        self.init(http: { .body(try await read($0, $1)) }, token: token)
     }
 
-    private static func download(_ request: URLRequest, limit: Int) async throws -> Data {
+    init(http: @escaping @Sendable (URLRequest, Int) async throws -> Response, token: String?) {
+        self.token = token
+        send = http
+    }
+
+    private static func download(_ request: URLRequest, limit: Int) async throws -> Response {
         let config = URLSessionConfiguration.ephemeral
         config.httpShouldSetCookies = false
         config.httpCookieStorage = nil
@@ -51,16 +58,23 @@ public struct GitHubClient: Sendable {
         guard let http = response as? HTTPURLResponse, http.url == request.url else {
             throw CartridgeError("GitHub returned an unexpected response.")
         }
+        let etag = http.value(forHTTPHeaderField: "ETag")
+        if http.statusCode == 304 {
+            guard let sent = request.value(forHTTPHeaderField: "If-None-Match"), etag == nil || etag == sent
+            else { throw CartridgeError("GitHub returned an unexpected cache response. Check again.") }
+            return .notModified
+        }
         try Self.checkStatus(http)
         let tooLarge = CartridgeError("The response exceeds the size limit.")
         guard response.expectedContentLength <= limit else { throw tooLarge }
         var body = Data()
+        if response.expectedContentLength > 0 { body.reserveCapacity(Int(response.expectedContentLength)) }
         for try await byte in bytes {
             guard body.count < limit else { throw tooLarge }
             body.append(byte)
         }
         try Task.checkCancellation()
-        return body
+        return .body(body, etag: etag)
     }
 
     static func checkStatus(_ http: HTTPURLResponse) throws {
@@ -79,7 +93,10 @@ public struct GitHubClient: Sendable {
         }
     }
 
-    private func request(_ source: GitHubSource, _ path: String = "", raw: Bool = false) async throws -> Data {
+    private func response(
+        _ source: GitHubSource, _ path: String, raw: Bool = false, limit: Int = 512 * 1024,
+        validator: String? = nil
+    ) async throws -> Response {
         try Task.checkCancellation()
         guard let url = URL(string: "https://api.github.com/repos/" + source.slug + path),
             url.scheme == "https", url.host == "api.github.com", url.port == nil, url.user == nil
@@ -91,16 +108,59 @@ public struct GitHubClient: Sendable {
         request.setValue("2026-03-10", forHTTPHeaderField: "X-GitHub-Api-Version")
         request.setValue(
             raw ? "application/vnd.github.raw+json" : "application/vnd.github+json", forHTTPHeaderField: "Accept")
+        if raw { request.setValue("identity", forHTTPHeaderField: "Accept-Encoding") }
         if let token { request.setValue("Bearer " + token, forHTTPHeaderField: "Authorization") }
-        do { return try await read(request, raw ? 8 * 1024 * 1024 : 512 * 1024) } catch is CancellationError {
+        if let validator { request.setValue(validator, forHTTPHeaderField: "If-None-Match") }
+        return try await perform(request, limit: limit)
+    }
+
+    private func perform(_ request: URLRequest, limit: Int) async throws -> Response {
+        try Task.checkCancellation()
+        do {
+            let result = try await send(request, limit)
+            try Task.checkCancellation()
+            if case .body(let data, _) = result, data.count > limit {
+                throw CartridgeError("The response exceeds the size limit.")
+            }
+            return result
+        } catch is CancellationError {
+            throw CancellationError()
+        } catch URLError.cancelled {
             throw CancellationError()
         } catch let error as GitHubUnavailable { throw error } catch let error as CartridgeError {
             throw error
         } catch { throw CartridgeError("Unable to contact GitHub. Installed files are still available offline.") }
     }
 
-    func json<T: Decodable>(_ type: T.Type, _ source: GitHubSource, _ path: String = "") async throws -> T {
-        let data = try await request(source, path)
+    /// Build a new anonymous request without copying any API headers.
+    func publicFile(_ revision: GitRevision, escaped: String, limit: Int) async throws -> Data {
+        let address = "https://raw.githubusercontent.com/\(revision.source.slug)/\(revision.commit)/\(escaped)"
+        guard token == nil, let url = URL(string: address), url.host == "raw.githubusercontent.com",
+            url.scheme == "https", url.port == nil, url.user == nil, url.query == nil, url.fragment == nil
+        else { throw CartridgeError("Only anonymous public GitHub files are supported here.") }
+        var request = URLRequest(url: url, cachePolicy: .reloadIgnoringLocalCacheData)
+        request.setValue("TeleOS-for-Mac", forHTTPHeaderField: "User-Agent")
+        request.setValue("identity", forHTTPHeaderField: "Accept-Encoding")
+        guard case .body(let data, _) = try await perform(request, limit: limit)
+        else { throw CartridgeError("GitHub returned an unexpected cache response. Check again.") }
+        return data
+    }
+
+    func request(_ source: GitHubSource, _ path: String, raw: Bool = false, limit: Int? = nil) async throws -> Data
+    {
+        let maxBytes = limit ?? (raw ? 8 * 1024 * 1024 : 512 * 1024)
+        guard case .body(let data, _) = try await response(source, path, raw: raw, limit: maxBytes)
+        else { throw CartridgeError("GitHub returned an unexpected cache response. Check again.") }
+        return data
+    }
+
+    func json<T: Decodable>(
+        _ type: T.Type, _ source: GitHubSource, _ path: String = "", limit: Int = 512 * 1024
+    ) async throws -> T {
+        try decode(type, from: await request(source, path, limit: limit))
+    }
+
+    private func decode<T: Decodable>(_ type: T.Type, from data: Data) throws -> T {
         let decoder = JSONDecoder()
         decoder.dateDecodingStrategy = .iso8601
         decoder.keyDecodingStrategy = .convertFromSnakeCase
@@ -118,6 +178,8 @@ public struct GitHubClient: Sendable {
         let fullName: String
         let defaultBranch: String
         let disabled: Bool
+        let `private`: Bool?
+        let visibility: String?
     }
     struct Reference: Decodable {
         struct Object: Decodable {
@@ -132,9 +194,24 @@ public struct GitHubClient: Sendable {
         let repositoryID: Int64
         let ownerID: Int64
         let tip: GitRevision
+        let etag: String?
+        let isPublic: Bool
+
+        init(repositoryID: Int64, ownerID: Int64, tip: GitRevision, etag: String? = nil, isPublic: Bool = false) {
+            self.repositoryID = repositoryID
+            self.ownerID = ownerID
+            self.tip = tip
+            self.etag = etag
+            self.isPublic = isPublic
+        }
     }
 
-    func checkedBranch(_ source: GitHubSource, branch: String?) async throws -> Branch {
+    func checkedBranch(
+        _ source: GitHubSource, branch: String?, previous: ShopRevision? = nil, etag: String? = nil
+    ) async throws -> Branch {
+        let changed = CartridgeError(
+            "The shop owner, repository or default branch changed. Review the source again.")
+        if let previous, !previous.revision.source.matches(source) { throw changed }
         let repository = try await json(Repository.self, source)
         let canonical = try GitHubSource("https://github.com/" + repository.fullName)
         guard canonical.matches(source), repository.id > 0, repository.owner.id > 0, !repository.disabled else {
@@ -142,18 +219,43 @@ public struct GitHubClient: Sendable {
         }
         let name = branch ?? repository.defaultBranch
         guard GitRevision.validBranch(name) else { throw CartridgeError("This branch can’t be tracked safely.") }
-        let reference: Reference
+        if let previous {
+            guard previous.repositoryID == repository.id, previous.ownerID == repository.owner.id,
+                previous.revision.branch == name
+            else { throw changed }
+        }
+        let validator = previous?.validator(etag)
+        let result: Response
         do {
-            reference = try await json(Reference.self, canonical, "/git/ref/heads/" + name)
+            result = try await response(canonical, "/git/ref/heads/" + name, validator: validator)
         } catch is GitHubUnavailable {
             throw CartridgeError("Couldn’t read this branch. Check its name and your GitHub access.")
         }
-        guard reference.ref == "refs/heads/" + name, reference.object.type == "commit" else {
-            throw CartridgeError("GitHub did not return the selected branch.")
+        let commit: String
+        let currentETag: String?
+        switch result {
+        case .notModified:
+            guard let previous, validator != nil else {
+                throw CartridgeError("GitHub returned an unexpected cache response. Check again.")
+            }
+            commit = previous.revision.commit
+            currentETag = validator
+        case .body(let bytes, let received):
+            let reference = try decode(Reference.self, from: bytes)
+            guard reference.ref == "refs/heads/" + name, reference.object.type == "commit",
+                reference.object.sha.contains(where: { $0 != "0" })
+            else { throw CartridgeError("GitHub did not return the selected branch.") }
+            commit = reference.object.sha
+            currentETag = received.flatMap { value in
+                guard value.utf8.count <= 256 else { return nil }
+                if let token, value.contains(token) { return nil }
+                return value
+            }
         }
         return try Branch(
             repositoryID: repository.id, ownerID: repository.owner.id,
-            tip: GitRevision(source: canonical, branch: name, commit: reference.object.sha))
+            tip: GitRevision(source: canonical, branch: name, commit: commit), etag: currentETag,
+            isPublic: repository.private == false && (repository.visibility ?? "public") == "public")
     }
 
     func inspect(_ branch: Branch, kind: PackageKind, tag: PublishedTag? = nil) async throws -> GitHubRelease {
@@ -171,6 +273,11 @@ public struct GitHubClient: Sendable {
         let info = try ReleaseInfo(kind: kind, data: payload)
         if let tag, !tag.matches(version: info.version) {
             throw CartridgeError("The version in \(kind.manifest) must match the published tag \(tag.name).")
+        }
+        if kind != .system {
+            // A shop preview verifies this copy against the Git tree before use.
+            await shopTrees.remember(branch, for: revision)
+            await shopTrees.remember(payload, for: revision, path: kind.manifest)
         }
         return GitHubRelease(
             repositoryID: branch.repositoryID, ownerID: branch.ownerID,

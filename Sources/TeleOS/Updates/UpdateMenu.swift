@@ -34,12 +34,13 @@ extension Console {
         var items = [
             Choice(
                 busy ? "stop.circle" : "arrow.clockwise", busy ? "Stop Checking" : "Check Now",
-                detail: "Checks TeleOS, games and controllers that have a GitHub source.", id: "checkNow"
+                detail: "Checks TeleOS, games and controllers that have a GitHub source.", id: "checkNow",
+                enabled: software.receiptsValid
             ) {
                 if busy { self.software.stop() } else { self.software.refresh(online: true) }
             },
             Choice(
-                "calendar", "Automatic checks", detail: "Check GitHub once a day when you open Home.",
+                "calendar", "Automatic checks", detail: "Check updates, shops and featured covers daily on Home.",
                 value: software.automatic ? "On" : "Off", id: "automatic"
             ) {
                 self.software.setAutomatic(!self.software.automatic)
@@ -102,8 +103,14 @@ extension Console {
         } else {
             line += "  ·  Shared copy"
         }
-        if item.kind != .system { line += "  ·  " + item.reminderLabel }
+        if item.kind != .system {
+            line += "  ·  " + (item.pin == nil ? item.reminderLabel : "Reviewed shop versions")
+        }
         if let detail = software.detail(item) { return line + "\n" + detail }
+        if let minimum = software.requiredUpgrade(item) {
+            return line
+                + "\nThis update needs TeleOS \(minimum) or later. Update TeleOS first in Settings → Updates."
+        }
         if let next = software.display(item) {
             line += "\nAvailable " + next + ". Review the repository before installing."
         }
@@ -122,10 +129,13 @@ extension Console {
         var entries = [Choice]()
         let busy = software.checking != nil
         if let next = software.display(item) {
+            let minimum = software.requiredUpgrade(item)
             entries.append(
                 Choice(
-                    "arrow.down.circle.fill", "Review & Install…", detail: next,
-                    id: "install", enabled: allowsDesktop && !busy && session == nil && !gallery.writing,
+                    minimum == nil ? "arrow.down.circle.fill" : "lock.fill",
+                    minimum.map { "Requires TeleOS \($0)" } ?? "Review & Install…", detail: next,
+                    id: "install",
+                    enabled: minimum == nil && allowsDesktop && !busy && session == nil && !gallery.writing,
                     desktopOnly: true
                 ) {
                     self.reviewGitHub(item.source, kind: item.kind, updating: item)
@@ -140,7 +150,10 @@ extension Console {
                 })
         } else {
             entries.append(
-                Choice("arrow.clockwise", busy ? "Stop Checking" : "Check Now", id: "checkNow") {
+                Choice(
+                    "arrow.clockwise", busy ? "Stop Checking" : "Check Now", id: "checkNow",
+                    enabled: software.receiptsValid
+                ) {
                     if busy { self.software.stop() } else { self.software.refresh(online: true) }
                 })
         }

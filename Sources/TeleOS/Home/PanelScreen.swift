@@ -90,6 +90,7 @@ struct PanelScreen: View {
         case .gameStats: return "Play Stats"
         case .stats: return "Play Stats"
         case .gallery: return "Gallery"
+        case .shops: return "Shops"
         case .controllers: return "Controllers"
         case .controllerTypes: return "Controller Types"
         case .profile(let id): return hub.catalog.profiles.first { $0.id == id }?.name ?? "Controller"
@@ -234,6 +235,9 @@ struct PanelScreen: View {
             VStack(alignment: .leading, spacing: 11 * l.s) {
                 release(
                     Resources.versionLabel,
+                    "Open Shops to browse while a game is suspended. Review new games in a window.")
+                release(
+                    "Version 1.9.1  ·  Build 16",
                     "Comet Run racers lean into the course. Rings and fences pass smoothly out of view.")
                 release(
                     "Version 1.9.0  ·  Build 15",
@@ -288,7 +292,7 @@ struct PanelScreen: View {
                     "For AirPlay, choose Screen Mirroring in Control Center. Switch display modes with the mouse\(console.shortcuts[.fullScreen].map { " or " + $0.display } ?? ""). Import games or controllers in windowed mode."
                 )
                 note(
-                    "Change shortcuts in Settings → Keyboard & Mouse. A low Mac battery warning leaves your game running."
+                    "Browse Shops while a game is suspended. Use the shoulders for previews. Change shortcuts in Settings → Keyboard & Mouse."
                 )
             }
         case .closeGame(let target, _):

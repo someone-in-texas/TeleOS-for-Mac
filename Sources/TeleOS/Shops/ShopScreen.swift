@@ -1,0 +1,251 @@
+import AppKit
+import CartridgeKit
+import SwiftUI
+
+/// One focus model drives the controller, keyboard and pointer. Artwork can
+/// change behind the screen, but the footer and all decisions stay native.
+struct ShopScreen: View {
+    @ObservedObject var console: Console
+    @ObservedObject var store: ShopStore
+    let l: Layout
+    @Environment(\.accessibilityReduceMotion) var systemReduced
+    var reduced: Bool { console.reducedMotion || systemReduced }
+    var pad: Bool { console.usingPad }
+    var backdrop: Bool { store.page == .selector || store.page == .browse }
+    var accent: Color { Color(red: 0.44, green: 0.96, blue: 0.87) }
+    var paper: Color { Color(red: 0.96, green: 0.98, blue: 1) }
+    var ink: Color { Color(red: 0.024, green: 0.063, blue: 0.14) }
+    var muted: Color { Color(red: 0.77, green: 0.85, blue: 0.94) }
+    var source: Storefront? { store.current }
+    var space: CGFloat { min(1.16, max(1, l.w / l.s / 1440)) }
+    var panelWidth: CGFloat { 1272 * space }
+
+    var body: some View {
+        ZStack {
+            sky
+            ZStack {
+                switch store.page {
+                case .selector: selector
+                case .browse: browse
+                case .detail: detail
+                case .picture: viewer
+                case .manage: manager
+                case .text: reader
+                }
+                if store.page != .picture {
+                    header.frame(width: panelWidth).position(x: 720, y: 62)
+                }
+                footer.frame(width: panelWidth).position(x: 720, y: 752)
+            }
+            .font(type(22)).foregroundStyle(paper)
+            .frame(width: 1440, height: 810)
+            .scaleEffect(l.s)
+            .frame(width: l.w, height: l.h)
+        }
+        .frame(width: l.w, height: l.h)
+        .clipped()
+        .allowsHitTesting(!console.software.reviewing)
+        .disabled(console.software.reviewing)
+    }
+
+    var sky: some View {
+        ZStack {
+            LinearGradient(
+                colors: [Color(red: 0.06, green: 0.24, blue: 0.32), ink],
+                startPoint: .topTrailing, endPoint: .bottomLeading)
+            if let art = store.catalog?.theme?.background {
+                bitmap(art, width: l.w, height: l.h, fit: false)
+            }
+            LinearGradient(
+                colors: [ink.opacity(0.86), ink.opacity(0.1)], startPoint: .leading, endPoint: .trailing)
+            LinearGradient(
+                stops: [
+                    .init(color: ink.opacity(0.42), location: 0),
+                    .init(color: ink.opacity(0.03), location: 0.23),
+                    .init(color: ink.opacity(0.78), location: 0.67),
+                    .init(color: ink.opacity(0.98), location: 0.99),
+                ], startPoint: .top, endPoint: .bottom)
+            if !backdrop { ink.opacity(0.77) }
+        }.allowsHitTesting(false).accessibilityHidden(true)
+    }
+
+    func type(_ size: CGFloat, _ weight: Font.Weight = .medium) -> Font {
+        .system(size: size, weight: weight, design: .rounded)
+    }
+
+    @ViewBuilder func bitmap(_ data: Data, width: CGFloat, height: CGFloat, fit: Bool) -> some View {
+        if let image = store.image(data) {
+            Image(nsImage: image).resizable().interpolation(.high)
+                .aspectRatio(contentMode: fit ? .fit : .fill).frame(width: width, height: height).clipped()
+        }
+    }
+
+    @ViewBuilder func badge(_ art: Data?, size: CGFloat, symbol: String = "storefront.fill") -> some View {
+        if let art {
+            bitmap(art, width: size, height: size, fit: true).accessibilityHidden(true)
+        } else {
+            Image(systemName: symbol).font(type(size * 0.68, .semibold)).foregroundStyle(accent)
+                .frame(width: size, height: size).accessibilityHidden(true)
+        }
+    }
+
+    func pill(_ title: String, symbol: String, filled: Bool = false, perform: @escaping () -> Void) -> some View {
+        Button(action: perform) {
+            Label(title, systemImage: symbol).font(type(20, .bold)).lineLimit(1).minimumScaleFactor(0.8)
+                .padding(.horizontal, 21).frame(height: 48)
+                .foregroundStyle(filled ? ink : paper)
+                .background(filled ? accent : ink.opacity(0.76), in: Capsule())
+                .overlay(Capsule().stroke(.white.opacity(filled ? 0 : 0.33), lineWidth: 1.3))
+        }.buttonStyle(.plain)
+    }
+
+    func icon(_ name: String, _ label: String, action: @escaping () -> Void) -> some View {
+        Button(action: action) {
+            Image(systemName: name).font(type(21, .bold)).frame(width: 46, height: 46)
+                .background(ink.opacity(0.78), in: Circle())
+                .overlay(Circle().stroke(.white.opacity(0.32)))
+        }.buttonStyle(.plain).accessibilityLabel(label).help(label)
+    }
+
+    var header: some View {
+        HStack(spacing: 15) {
+            Button {
+                store.selector()
+            } label: {
+                HStack(spacing: 12) {
+                    Image(systemName: "storefront.fill").foregroundStyle(accent).font(type(28, .semibold))
+                    Text("Shops").font(type(29, .bold))
+                }
+            }.buttonStyle(.plain).accessibilityLabel("All shops")
+            if store.page != .selector {
+                Rectangle().fill(.white.opacity(0.27)).frame(width: 1.5, height: 26).padding(.horizontal, 4)
+                if store.page == .manage {
+                    Text("Manage Shops").font(type(24, .semibold))
+                } else if let source {
+                    badge(source.catalog?.theme?.logo, size: 39)
+                    Text(verbatim: source.name).font(type(24, .bold)).lineLimit(1).minimumScaleFactor(0.68)
+                }
+            }
+            Spacer(minLength: 12)
+            if let source, store.page == .browse {
+                if store.refreshing.contains(source.id) {
+                    pill("Cancel refresh", symbol: "xmark", perform: { store.perform(.refresh, pad: false) })
+                } else if source.error != nil {
+                    pill("Retry", symbol: "arrow.clockwise", perform: { store.perform(.refresh, pad: false) })
+                } else if !source.sample {
+                    icon("arrow.clockwise", "Refresh shop") { store.perform(.refresh, pad: false) }
+                }
+            }
+            if store.page == .selector {
+                pill("Manage Shops", symbol: "slider.horizontal.3", filled: store.cursor == store.shops.count) {
+                    store.perform(.manage, pad: false)
+                }
+            } else {
+                pill(store.page == .browse ? "Switch shop" : "Back", symbol: "chevron.left") { store.back() }
+            }
+        }
+    }
+
+    func hint(_ key: String, _ title: String, _ input: ConsoleAction) -> some View {
+        Button {
+            store.handle(input, fromController: false)
+        } label: {
+            HStack(spacing: 9) {
+                Text(key).font(type(17, .heavy)).foregroundStyle(ink)
+                    .padding(.horizontal, 8).frame(minWidth: 29, minHeight: 29).background(paper, in: Capsule())
+                Text(title).font(type(19, .semibold))
+            }.frame(minHeight: 42)
+        }.buttonStyle(.plain).accessibilityLabel(title)
+    }
+
+    var footer: some View {
+        VStack(spacing: 14) {
+            Rectangle().fill(.white.opacity(0.22)).frame(height: 1.5)
+            HStack(spacing: 28) {
+                if let message = store.message {
+                    Text(verbatim: message).lineLimit(2).foregroundStyle(accent)
+                        .font(type(20, .bold)).layoutPriority(1)
+                } else if let source, store.page == .browse || store.page == .manage {
+                    if let error = source.error {
+                        let reason = source.catalog == nil ? error : "Showing saved catalog"
+                        Label(
+                            reason, systemImage: source.reviewed == nil ? "folder.badge.questionmark" : "wifi.slash"
+                        )
+                        .foregroundStyle(Color.amber)
+                    } else if let checked = source.registration.checked {
+                        Text("Refreshed \(checked.formatted(.relative(presentation: .named)))")
+                    } else {
+                        Text(source.sample ? "Offline example" : "Included catalog")
+                    }
+                } else if store.page == .selector {
+                    if console.suspended {
+                        Label("Game suspended", systemImage: "pause.circle")
+                    } else {
+                        Text("TeleOS").font(type(21, .bold))
+                    }
+                } else if store.page == .detail, let item = store.selected {
+                    if let error = store.errors[store.key(item)] {
+                        Label(error, systemImage: "wifi.slash").foregroundStyle(Color.amber)
+                    } else if store.requiredUpgrade(item) != nil {
+                        Text("Installed TeleOS " + Resources.version)
+                    } else if let reason = store.detailButtons.compactMap({ store.restriction($0.action) }).first {
+                        Label(reason, systemImage: "lock.fill")
+                    } else if store.working.contains(store.key(item)) {
+                        Text("Loading previews…")
+                    } else if let version = item.package?.info.version {
+                        Text("Version " + version)
+                    }
+                }
+                Spacer(minLength: 6)
+                if store.page == .browse {
+                    if store.rows.count > 1 { hint("↑↓", "Collection", .down) }
+                    if store.row?.entries.count ?? 0 > 1 { hint("←→", "Listing", .right) }
+                    if let source, source.error != nil {
+                        hint(pad ? "Y" : "⌫", store.refreshing.contains(source.id) ? "Cancel" : "Retry", .close)
+                    }
+                } else if store.page == .selector {
+                    hint(pad ? "X" : "I", "Manage", .details)
+                } else if store.page == .detail || store.page == .picture {
+                    if store.pictures.count > 1 { hint(pad ? "L R" : "[ ]", "Preview", .next) }
+                } else if store.page == .manage {
+                    hint("↑↓", "Shop", .down)
+                } else if store.page == .text && store.textCount > 1 {
+                    hint("←→", "Page", .next)
+                }
+                hint(pad ? "B" : "Esc", store.page == .selector ? "Home" : "Back", .back)
+                if store.page != .manage || store.focusedAction != nil {
+                    hint(pad ? "A" : "↵", selectLabel, .select)
+                }
+            }
+            .lineLimit(1).minimumScaleFactor(0.8).font(type(19, .semibold)).foregroundStyle(muted)
+        }
+    }
+    var selectLabel: String {
+        switch store.page {
+        case .selector: return store.cursor == store.shops.count ? "Manage" : "Open"
+        case .browse: return store.selected == nil ? "Refresh" : "Details"
+        case .picture: return "Close preview"
+        case .text: return "Done"
+        case .manage, .detail: return "Select"
+        }
+    }
+
+    func focusBorder(_ active: Bool, radius: CGFloat = 24) -> some View {
+        RoundedRectangle(cornerRadius: radius, style: .continuous)
+            .strokeBorder(active ? accent : .white.opacity(0.20), lineWidth: active ? 3.5 : 1.3)
+            .padding(active ? -6 : 0)
+            .shadow(color: active ? accent.opacity(0.50) : .clear, radius: 11)
+            .allowsHitTesting(false)
+    }
+}
+
+@MainActor
+extension ShopStore {
+    func image(_ data: Data) -> NSImage? {
+        let key = String(data.hashValue) as NSString
+        if let image = images.object(forKey: key) { return image }
+        guard let image = NSImage(data: data) else { return nil }
+        images.setObject(image, forKey: key, cost: Int(image.size.width * image.size.height * 4))
+        return image
+    }
+}

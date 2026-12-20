@@ -18,7 +18,7 @@ for fixture in BadFormat BadRepository ConflictingIDs EscapingAsset; do
     fi
 done
 echo "PASS offline shop example, unresolved source and four rejected catalogs"
-for check in --library --updates --navigation --gallery --developer --stats --modes --shortcuts --power --players --rumble --battery --sizes --solo --campaign --flight --race; do
+for check in --library --updates --shops --navigation --gallery --developer --stats --modes --shortcuts --power --players --rumble --battery --sizes --solo --campaign --flight --race; do
     printf '\nChecking %s\n' "${check#--}"
     "$app" --smoke --offscreen "$check" "$@"
 done

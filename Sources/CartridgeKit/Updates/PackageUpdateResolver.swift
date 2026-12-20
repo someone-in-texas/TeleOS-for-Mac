@@ -80,9 +80,27 @@ extension GitHubClient {
         return published
     }
 
-    public func candidate(for item: InstalledPackage) async throws -> GitHubRelease {
+    public func candidate(for item: InstalledPackage, pin: ShopPin? = nil) async throws -> GitHubRelease {
+        try item.checkChannel(pin)
         let result: GitHubRelease
-        if item.updatePolicy == .release {
+        if let pin {
+            if let tag = item.receipt?.tag { try await verifyTag(tag, source: item.source) }
+            result = try await pinnedPackage(
+                source: item.source, branch: item.branch, commit: pin.commit, kind: item.kind,
+                subdirectory: pin.subdirectory, requiringRelease: item.updatePolicy == .release)
+            try pin.verify(result)
+            guard try item.hasUpdate(result) else {
+                throw CartridgeError("The reviewed pin must provide a higher package version.")
+            }
+            // XML imports and subtree copies have no checkout in which to
+            // check a fast-forward. Compare only the previously reviewed SHA.
+            if item.checkout == nil, let previous = item.pin,
+                try await !contains(commit: previous.commit, on: result.revision)
+            {
+                throw CartridgeError("The pinned package’s history changed. Review the source again.")
+            }
+            return result
+        } else if item.updatePolicy == .release {
             result = try await publishedRelease(
                 source: item.source, branch: item.branch, kind: item.kind, approved: item.receipt?.tag)
         } else {

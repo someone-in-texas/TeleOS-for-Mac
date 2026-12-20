@@ -222,6 +222,7 @@ final class ConsoleWindow: NSWindowController, NSWindowDelegate {
         // Scripted checks use simulated input only. They must not depend
         // on keyboard focus while AppKit switches Spaces.
         guard console.interactive else { return }
+        console.shops.cancelControllerConsent()
         console.hub.active = false
         console.stats.track(nil)
     }
@@ -266,7 +267,7 @@ final class ConsoleWindow: NSWindowController, NSWindowDelegate {
                     if case .gallery = self.console.panel {
                         self.scrollSelection(event, gallery: true)
                         return nil
-                    } else if self.console.panel == nil {
+                    } else if self.console.browsingShops || self.console.panel == nil {
                         self.scrollSelection(event, gallery: false)
                         return nil
                     }
@@ -294,7 +295,9 @@ final class ConsoleWindow: NSWindowController, NSWindowDelegate {
         if amount == 0 { return }
         scrollDistance += amount
         if !event.hasPreciseScrollingDeltas || abs(scrollDistance) >= 50 {
-            if gallery {
+            if console.browsingShops {
+                console.handle(abs(x) > abs(y) ? (x < 0 ? .right : .left) : (y < 0 ? .down : .up))
+            } else if gallery {
                 console.handle(amount < 0 ? .right : .left)
             } else {
                 console.focusCard(console.card + (amount < 0 ? 1 : -1))
@@ -325,6 +328,7 @@ final class ConsoleWindow: NSWindowController, NSWindowDelegate {
         switch action {
         case .home: console.handle(.home)
         case .hide: NSApp.hide(nil)
+        case .shops: console.openShops()
         case .controllers, .settings:
             if !console.atHome { console.home() }
             console.present(action == .controllers ? .controllers : .settings)

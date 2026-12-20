@@ -157,7 +157,7 @@ public struct GitCheckout: Sendable {
         try git(["cat-file", "-e", revision.commit + "^{commit}"])
     }
 
-    static func validateTree(_ tree: Data, kind: PackageKind) throws {
+    static func validateTree(_ tree: Data, kind: PackageKind, rootManifest: String? = nil) throws {
         let unsafe = CartridgeError(
             "Use a ready-to-install Git tree with regular files, unique names and no symbolic links or submodules.")
         var total = 0
@@ -199,8 +199,9 @@ public struct GitCheckout: Sendable {
             total += size
             if total > 2 * 1024 * 1024 * 1024 { throw CartridgeError("The expanded package is larger than 2 GiB.") }
         }
-        guard seen.contains(kind.manifest.lowercased()) else {
-            throw CartridgeError("The repository is missing \(kind.manifest).")
+        let manifest = rootManifest ?? kind.manifest
+        guard seen.contains(manifest.lowercased()) else {
+            throw CartridgeError("The repository is missing \(manifest).")
         }
     }
     func checkTree(_ release: GitHubRelease) throws {

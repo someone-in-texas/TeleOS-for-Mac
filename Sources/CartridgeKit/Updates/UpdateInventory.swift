@@ -9,14 +9,16 @@ public struct InstallReceipt: Codable, Sendable, Equatable {
     public let digest: String
     public let xmlOnly: Bool
     public let tag: PublishedTag?
+    public let pin: ShopPin?
 
-    public init(_ release: GitHubRelease, xmlOnly: Bool = false) {
+    public init(_ release: GitHubRelease, xmlOnly: Bool = false, pin: ShopPin? = nil) {
         repositoryID = release.repositoryID
         ownerID = release.ownerID
         revision = release.revision
         digest = release.info.digest
         self.xmlOnly = xmlOnly
         tag = release.tag
+        self.pin = pin
     }
     public func accepts(_ release: GitHubRelease) -> Bool {
         release.repositoryID == repositoryID && release.ownerID == ownerID
@@ -96,10 +98,32 @@ public struct InstalledPackage: Sendable, Equatable, Identifiable {
         digest = info.digest
         itemID = info.id
         title = info.title
-        self.version = version ?? info.version
+        self.version = receipt?.pin == nil ? version ?? info.version : info.version
         updatePolicy = info.updatePolicy
         let git = GitCheckout(folder)
-        if git.isClone {
+        if let receipt, let pin = receipt.pin {
+            // A curated package must never fall through to a branch check,
+            // even after a local edit, a replaced clone or a missing .git.
+            let changed = CartridgeError("The pinned installation changed. Review its files and source again.")
+            guard kind != .system, receipt.ownerID > 0, receipt.repositoryID > 0,
+                receipt.revision.commit == pin.commit, receipt.digest == digest,
+                receipt.xmlOnly == (kind == .controller),
+                info.updatePolicy != .release || receipt.tag != nil,
+                receipt.tag == nil
+                    || (receipt.tag?.commit == pin.commit && receipt.tag?.matches(version: info.version) == true)
+            else { throw changed }
+            if kind == .game && pin.subdirectory == nil {
+                guard git.isClone, try git.revision() == receipt.revision else { throw changed }
+                checkout = receipt.revision
+            } else {
+                guard !FileManager.default.fileExists(atPath: folder.appendingPathComponent(".git").path)
+                else { throw changed }
+                checkout = nil
+            }
+            self.receipt = receipt
+            revision = receipt.revision
+            source = receipt.revision.source
+        } else if git.isClone {
             let current = try git.revision()
             if let installed {
                 guard current.source.matches(installed.source), current.branch == installed.branch else {
@@ -156,12 +180,49 @@ public struct InstalledPackage: Sendable, Equatable, Identifiable {
     }
     private var resolver: PackageUpdateResolver {
         PackageUpdateResolver(
-            policy: updatePolicy, version: version,
+            policy: pin == nil ? updatePolicy : .version, version: version,
             commit: revision?.commit ?? (updatePolicy == .commit ? observation?.revision.commit : nil),
             digest: digest)
     }
+    /// A catalog preview only knows the incoming policy. When leaving the
+    /// release channel, invite a fresh tag check before desktop approval.
+    private func needsReleaseCheck(_ preview: GitHubRelease) -> Bool {
+        pin != nil && updatePolicy == .release && preview.info.updatePolicy != .release && preview.tag == nil
+    }
+
+    public func canReviewUpdate(_ preview: GitHubRelease) throws -> Bool {
+        guard needsReleaseCheck(preview) else { return try hasUpdate(preview) }
+        try verify(preview)
+        return try resolver.offers(
+            version: preview.info.version, commit: preview.revision.commit, digest: preview.info.digest)
+    }
+
+    /// Only the missing evidence required by the installed release policy
+    /// can be added to the preview. The installer rechecks the complete result.
+    public func verifyPinnedUpdate(_ fresh: GitHubRelease, preview: GitHubRelease) throws {
+        guard pin != nil, try hasUpdate(fresh) else {
+            throw CartridgeError("Review a newer pin from the original shop.")
+        }
+        guard needsReleaseCheck(preview) else { return try fresh.verify(preview) }
+        try fresh.verify(
+            GitHubRelease(
+                repositoryID: preview.repositoryID, ownerID: preview.ownerID, revision: preview.revision,
+                info: preview.info, tag: fresh.tag))
+    }
+
     public func hasUpdate(_ release: GitHubRelease) throws -> Bool {
         try verify(release)
+        if pin != nil {
+            // A curated revision must also be a newer software version, even
+            // for developers who normally alert on every branch commit.
+            if updatePolicy == .release || release.info.updatePolicy == .release {
+                guard let tag = release.tag, tag.commit == release.revision.commit,
+                    tag.matches(version: release.info.version)
+                else { throw CartridgeError("Review the published release matching this shop pin.") }
+            }
+            return try resolver.offers(
+                version: release.info.version, commit: release.revision.commit, digest: release.info.digest)
+        }
         return try resolver.offers(
             version: release.info.version, commit: release.revision.commit, digest: release.info.digest,
             tag: release.tag)
@@ -187,7 +248,10 @@ public struct UpdateInventory: Sendable {
         func append(_ folder: URL, _ kind: PackageKind, _ id: String, _ name: String, _ shared: Bool = false) {
             let key = InstalledPackage.key(kind, id)
             let receipt = receipts[key]
-            guard shared || GitCheckout(folder).isClone || (kind == .controller && receipt?.xmlOnly == true) else {
+            guard
+                shared || GitCheckout(folder).isClone || receipt?.pin != nil
+                    || (kind == .controller && receipt?.xmlOnly == true)
+            else {
                 return
             }
             do {

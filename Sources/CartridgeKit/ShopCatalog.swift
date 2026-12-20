@@ -52,26 +52,41 @@ public struct ShopCatalog: Identifiable, Sendable {
     public let theme: Theme?
     public let collections: [Collection]
     public private(set) var entries: [ShopEntry]
+    let manifestBytes: Data
     public let manifestDigest: String
     /// Shop-wide membership ignores sorting, repeat placements and changing pins.
     public let collectionRevision: String
     private var budget: ShopResources.Budget
     /// Keep identity evidence across removal and reappearance. Retaining an
     /// old package here would also retain all its images outside the budget.
-    private struct SourceRecord: Sendable {
+    struct SourceRecord: Codable, Sendable {
         let kind: PackageKind
         let id: String?
         let pin: String?
         let review: InstallReceipt?
+
+        /// A reviewed commit stays verified when the preview is evicted.
+        func requiresReview(of next: String?) -> Bool {
+            guard let next else { return false }
+            return next != pin && next != review?.revision.commit
+        }
     }
-    private var history: [String: SourceRecord] = [:]
+    private(set) var history: [String: SourceRecord] = [:]
 
     public init(at selection: URL) throws {
+        try self.init(at: selection, savedManifest: nil)
+    }
+
+    init(at selection: URL, savedManifest: Data?) throws {
         let folder =
             selection.lastPathComponent == Self.manifest ? selection.deletingLastPathComponent() : selection
         let files = try ShopResources(root: folder)
         root = files.root
-        let bytes = try files.read(Self.manifest, limit: 262_144)
+        let bytes = try savedManifest ?? files.read(Self.manifest, limit: 262_144)
+        guard (1...262_144).contains(bytes.count) else {
+            throw CartridgeError("Use a nonempty shop manifest up to 256 KiB.")
+        }
+        manifestBytes = bytes
         try ShopXML.check(bytes)
         let document = try XMLDocument(data: bytes, options: [.nodeLoadExternalEntitiesNever])
         guard let shop = document.rootElement(), shop.name == "shop",
@@ -96,7 +111,7 @@ public struct ShopCatalog: Identifiable, Sendable {
         manifestDigest = ReleaseInfo.hash(bytes)
 
         let groups = shop.elements(forName: "collection")
-        guard (1...32).contains(groups.count) else { throw CartridgeError("Use 1 to 32 collections.") }
+        guard groups.count <= 32 else { throw CartridgeError("Use up to 32 collections.") }
         var names = Set<String>()
         var items: [ShopEntry] = []
         var indices: [String: Int] = [:]
@@ -113,7 +128,7 @@ public struct ShopCatalog: Identifiable, Sendable {
                 count += 1
                 guard count <= 512 else { throw CartridgeError("Use at most 512 listing references.") }
                 let item = try checking(label) { try ShopEntry(node) }
-                let key = item.source.key
+                let key = item.sourceKey
                 if let index = indices[key] {
                     try checking(label) { try items[index].merge(item) }
                 } else {
@@ -148,7 +163,7 @@ public struct ShopCatalog: Identifiable, Sendable {
             if let id = record.id { sources[id] = source }
         }
         for item in entries {
-            let key = item.source.key
+            let key = item.sourceKey
             let old = history[key]
             if let expected = item.expectedID, let loaded = item.package?.info.id, expected != loaded {
                 throw CartridgeError("The expected package ID differs from \(item.kind.manifest).")
@@ -164,7 +179,15 @@ public struct ShopCatalog: Identifiable, Sendable {
                 sources[id] = key
             }
             var review = old?.review
+            if let identity = item.identity, let review,
+                identity.owner != review.ownerID || identity.repository != review.repositoryID
+            {
+                throw CartridgeError("The catalog now specifies a different GitHub owner or repository.")
+            }
             if let next = item.release {
+                guard item.identity?.matches(next) != false else {
+                    throw CartridgeError("The package’s GitHub identity differs from the curator’s record.")
+                }
                 if let previous = review {
                     guard previous.accepts(next),
                         previous.tag == nil || previous.tag?.name != next.tag?.name || previous.tag == next.tag,
@@ -185,19 +208,20 @@ public struct ShopCatalog: Identifiable, Sendable {
     /// Merge into a temporary snapshot. Keep verified packages when a catalog
     /// changes its layout, without silently accepting a new kind, ID or owner.
     func continuing(_ prior: ShopCatalog) throws -> ShopCatalog {
-        let old = Dictionary(uniqueKeysWithValues: prior.entries.map { ($0.source.key, $0) })
+        let old = Dictionary(uniqueKeysWithValues: prior.entries.map { ($0.sourceKey, $0) })
         var result = self
         result.history = prior.history
         for (index, item) in entries.enumerated() {
-            let key = item.source.key
+            let key = item.sourceKey
             guard let known = prior.history[key] else { continue }
             if item.expectedID == nil { result.entries[index].expectedID = known.id }
             guard item.release == nil else { continue }
-            let previous = old[key]
-            if let pin = item.commit, pin != known.pin, previous?.release?.revision.commit != pin {
+            if known.requiresReview(of: item.commit) {
                 throw CartridgeError("Validate the newly pinned package before refreshing this shop.")
             }
-            guard let approved = previous?.release, let package = previous?.package else { continue }
+            guard let previous = old[key], previous.previews == item.previews,
+                let approved = previous.release, let package = previous.package
+            else { continue }
             try result.budget.charge(package.cost)
             result.entries[index].package = package
             result.entries[index].release = approved
@@ -206,16 +230,56 @@ public struct ShopCatalog: Identifiable, Sendable {
         return result
     }
 
+    /// Keep identity history separately from evictable media. A cached
+    /// catalog must agree with the records accepted before the last quit.
+    mutating func restore(_ records: [String: SourceRecord]) throws {
+        history = records
+        for index in entries.indices where entries[index].expectedID == nil {
+            entries[index].expectedID = records[entries[index].sourceKey]?.id
+        }
+        try rememberIdentities()
+    }
+
+    /// Browsing resolves just the visible entries. Reconcile under the same
+    /// identity, pin and media budget checks used by full-tree validation.
+    public mutating func attach(_ package: ShopPackage, release: GitHubRelease, to id: String) throws {
+        guard let i = entries.firstIndex(where: { $0.id == id }),
+            case .repository(let repo) = entries[i].source,
+            repo.matches(release.revision.source), release.repositoryID > 0, release.ownerID > 0,
+            release.revision.commit.contains(where: { $0 != "0" }),
+            release.info == package.info, release.info.kind == entries[i].kind,
+            entries[i].identity?.matches(release) != false,
+            entries[i].packageID == nil || entries[i].packageID == release.info.id,
+            entries[i].commit == nil || entries[i].commit == release.revision.commit,
+            (release.info.updatePolicy == .release) == (release.tag != nil),
+            release.tag == nil
+                || (release.tag?.commit == release.revision.commit
+                    && release.tag?.matches(version: release.info.version) == true)
+        else { throw CartridgeError("This package does not match the listing.") }
+        var next = self
+        if let before = entries[i].package?.cost {
+            next.budget.media += before.media
+            next.budget.manifests += before.manifests
+            next.budget.pixels += before.pixels
+        }
+        try next.budget.charge(package.cost)
+        next.entries[i].package = package
+        next.entries[i].release = release
+        try next.rememberIdentities()
+        self = next
+    }
+
     /// Supply a staged tree and the exact revision already verified by the
     /// GitHub reviewer. The package's optional upstream cannot change this source.
     public func resolving(_ release: GitHubRelease, at folder: URL) throws -> ShopCatalog {
         guard release.ownerID > 0, release.repositoryID > 0, !release.revision.commit.allSatisfy({ $0 == "0" }),
+            (release.info.updatePolicy == .release) == (release.tag != nil),
             release.tag == nil
                 || (release.tag?.commit == release.revision.commit
                     && release.tag?.matches(version: release.info.version) == true),
             let index = entries.firstIndex(where: {
                 guard case .repository(let repo) = $0.source else { return false }
-                return repo.matches(release.revision.source)
+                return $0.subdirectory == nil && repo.matches(release.revision.source)
             }),
             entries[index].kind == release.info.kind,
             entries[index].commit == nil || entries[index].commit == release.revision.commit

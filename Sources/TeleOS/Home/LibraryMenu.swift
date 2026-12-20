@@ -23,6 +23,7 @@ extension Console {
 
     var logGame: Cartridge? {
         switch panel {
+        case .shops: return shops.page == .detail ? shops.game : nil
         case .libraryGame(let id), .gameStats(let id, _): return libraryGame(id)
         case .library:
             let list = libraryGames

@@ -1,0 +1,463 @@
+import AppKit
+import CartridgeKit
+
+@MainActor
+extension Console {
+    var browsingShops: Bool {
+        if case .shops = panel { return true }
+        return false
+    }
+
+    func openShops() {
+        guard !poweringOff, !installing, !software.reviewing else { return }
+        if reader != nil { closeLog() }
+        if state == .playing { home() }
+        guard atHome else { return }
+        if browsingShops {
+            shops.selector()
+            return
+        }
+        tool = .shops
+        present(.shops)
+        shops.open()
+        software.refresh(online: false)
+    }
+}
+
+@MainActor
+extension ShopStore {
+    func open() {
+        startup()
+        warmJob?.cancel()
+        warmJob = nil
+        stopArt()
+        selector()
+    }
+
+    func leave() {
+        stopNetwork()
+        invalidateConsent()
+        if [.browse, .detail, .picture, .text].contains(page) {
+            visited[source] = focus
+            markVisited()
+        }
+        message = nil
+        console?.updateAudio()
+    }
+
+    func invalidateConsent() {
+        serial += 1
+    }
+
+    func cancelControllerConsent() {
+        if console?.installing == true { invalidateConsent() }
+    }
+
+    func selector() {
+        stopArt()
+        if [.browse, .detail, .picture, .text].contains(page) {
+            visited[source] = focus
+            markVisited()
+        }
+        page = .selector
+        cursor = shops.firstIndex { $0.id == source } ?? 0
+        photo = 0
+        preferredAction = nil
+        changedPage()
+    }
+
+    func changedPage() {
+        rememberAction()
+        message = nil
+        console?.resetPointer()
+        console?.hub.releaseInputs()
+        console?.updateAudio()
+    }
+
+    func choose(_ index: Int) {
+        guard shops.indices.contains(index) else { return }
+        if source != shops[index].id {
+            source = shops[index].id
+            preferredAction = nil
+            rememberAction()
+            console?.updateAudio()
+        }
+        cursor = index
+    }
+
+    func browse(_ id: String) {
+        guard let shop = shops.first(where: { $0.id == id }) else { return }
+        source = id
+        defaults.set(id, forKey: "lastShop")
+        focus = visited[id] ?? ShopFocus()
+        restoreFocus()
+        page = .browse
+        photo = 0
+        preferredAction = nil
+        changedPage()
+        if shop.subscription == nil && !refreshing.contains(id) { refresh(id, manual: true) }
+        loadVisible()
+    }
+
+    var cardStart: Int {
+        let count = row?.entries.count ?? 0
+        return max(0, min(max(count - 5, 0), itemIndex - 2))
+    }
+
+    func restoreFocus() {
+        guard let shelf = row else {
+            focus = ShopFocus()
+            return
+        }
+        let preferred = focus.choices[shelf.id] ?? focus.item
+        let item = shelf.entries.first { $0.id == preferred } ?? shelf.entries.first
+        focus.shelf = shelf.id
+        focus.item = item?.id ?? ""
+    }
+
+    func chooseRow(_ index: Int) {
+        let shelves = rows
+        guard shelves.indices.contains(index) else { return }
+        let next = shelves[index]
+        if focus.shelf != next.id {
+            focus.shelf = next.id
+            focus.item = focus.choices[next.id] ?? next.entries.first?.id ?? ""
+            restoreFocus()
+            loadVisible()
+        }
+    }
+
+    func chooseItem(_ id: String) {
+        guard page == .browse, row?.entries.contains(where: { $0.id == id }) == true else { return }
+        let start = cardStart
+        focus.item = id
+        focus.choices[focus.shelf] = id
+        if cardStart != start { loadVisible() }
+    }
+
+    func showItem(_ id: String) {
+        chooseItem(id)
+        guard selected?.id == id, page == .browse else { return }
+        page = .detail
+        preferredAction = nil
+        photo = 0
+        changedPage()
+        loadVisible()
+    }
+
+    func cyclePhoto(_ change: Int) {
+        guard !pictures.isEmpty else { return }
+        photo = (photo + change + pictures.count) % pictures.count
+    }
+
+    var manageButtons: [ShopButton] {
+        var result = [ShopButton("Add Shop", "plus.circle", .add), ShopButton("Local folder", "folder", .addLocal)]
+        if let current, !current.sample {
+            result.append(ShopButton("Refresh", "arrow.clockwise", .refresh))
+            result.append(ShopButton("Remove", "minus.circle", .remove))
+        }
+        return result
+    }
+
+    var detailButtons: [ShopButton] {
+        guard let item = selected else { return [] }
+        var result = [ShopButton]()
+        if let game {
+            let active = console?.session?.game.id == game.id
+            result.append(ShopButton(active ? "Resume" : "Play", "play.fill", .play))
+        }
+        if installed(item) {
+            if update(item) != nil {
+                result.append(ShopButton("Update", "arrow.down.circle", .update))
+            }
+        } else if item.access != nil {
+            result.append(ShopButton("Developer site", "safari", .access))
+        } else if item.package != nil {
+            result.append(ShopButton("Install", "arrow.down.circle", .install))
+        }
+        if errors[key(item)] != nil || (item.package == nil && !working.contains(key(item))) {
+            result.append(ShopButton("Retry", "arrow.clockwise", .retry))
+        }
+        result.append(ShopButton("About", "info.circle", .info))
+        if !pictures.isEmpty { result.append(ShopButton("Previews", "photo.on.rectangle", .picture)) }
+        if preview?.log != nil || game?.logURL != nil {
+            result.append(ShopButton("Dev log", "book", .log))
+        }
+        return result
+    }
+
+    var actions: [ShopButton] { page == .manage ? manageButtons : detailButtons }
+
+    func restriction(_ action: ShopAction) -> String? {
+        guard let console else { return "Return to Home first." }
+        switch action {
+        case .add, .addLocal, .remove:
+            if loading || saveBlocked { return "Check the subscription list first." }
+        case .install, .update, .access:
+            if let selected, let minimum = requiredUpgrade(selected) {
+                return "Requires TeleOS \(minimum) or later. Open Settings → Updates."
+            }
+            if let selected, case .repository = selected.source, !console.software.receiptsValid {
+                return "Check the installation records in Settings → Updates."
+            }
+            if console.session != nil { return "Close the suspended game before installing." }
+            if console.gallery.writing { return "Let screenshots finish saving first." }
+        default: return nil
+        }
+        if refreshing.contains(source) { return "Wait for the shop to finish refreshing." }
+        if !console.allowsDesktop || console.usingPad { return "Use a keyboard or mouse in a normal window." }
+        return nil
+    }
+
+    var focusedAction: Int? {
+        let buttons = actions
+        if let i = buttons.firstIndex(where: { $0.action == preferredAction }),
+            restriction(buttons[i].action) == nil
+        {
+            return i
+        }
+        return buttons.firstIndex { restriction($0.action) == nil }
+    }
+
+    func rememberAction() {
+        guard active, page == .manage || page == .detail else { return }
+        let action = focusedAction.map { actions[$0].action }
+        if preferredAction != action { preferredAction = action }
+    }
+
+    func moveAction(_ step: Int) {
+        guard let current = focusedAction else { return }
+        let buttons = actions
+        if abs(step) == 2 {
+            let row = current / 2 + step.signum()
+            let first = row * 2 + current % 2
+            for candidate in [first, first ^ 1] where buttons.indices.contains(candidate) {
+                if restriction(buttons[candidate].action) == nil {
+                    preferredAction = buttons[candidate].action
+                    return
+                }
+            }
+            return
+        }
+        var i = min(max(0, current + step), buttons.count - 1)
+        while buttons.indices.contains(i) {
+            if restriction(buttons[i].action) == nil {
+                preferredAction = buttons[i].action
+                return
+            }
+            i += step.signum()
+        }
+    }
+
+    func read(_ heading: String, lines: [String]) {
+        // Page by content so long names, requirements and URLs are reachable
+        // with a remote, even without a pointer or a native scroll view.
+        var wrapped = [String]()
+        for line in lines {
+            var remainder = line[...]
+            if remainder.isEmpty { wrapped.append("") }
+            while !remainder.isEmpty {
+                var part = remainder.prefix(75)
+                if part.count < remainder.count, let last = part.lastIndex(of: " "), last > part.startIndex {
+                    part = part[..<last]
+                }
+                wrapped.append(String(part))
+                remainder = remainder.dropFirst(part.count).drop(while: { $0 == " " })
+            }
+        }
+        text = ShopText(heading: heading, lines: wrapped)
+        textPage = 0
+        page = .text
+        changedPage()
+    }
+
+    func about(_ item: ShopEntry) {
+        var lines = [String]()
+        if let value = item.package {
+            if let name = value.developer { lines.append("By " + name) }
+            if let summary = value.summary { lines.append(summary) }
+            if let version = value.info.version { lines.append("Version " + version) }
+            if let minimum = value.info.minimumTeleOSVersion {
+                lines.append("Requires TeleOS \(minimum) or later. You have TeleOS \(Resources.version).")
+            }
+            if let needed = requiredUpgrade(item) {
+                lines.append("Open Settings → Updates and update TeleOS to \(needed) or later first.")
+            }
+            let facts = facts(item)
+            if !facts.isEmpty { lines.append(facts) }
+            if let controls = value.controls { lines.append(controls) }
+            if let listing = value.info.shopListing {
+                for line in listing.requirements { lines.append("Requires  ·  " + line) }
+                for detail in listing.details { lines.append(detail.name + "  ·  " + detail.value) }
+            }
+            if item.kind == .game {
+                lines.append(value.info.allowsHTTPS ? "Requests HTTPS access" : "Plays offline")
+            }
+        }
+        if let access = item.access {
+            lines.append(access.purpose.title + "  ·  " + (access.destination.host ?? ""))
+        }
+        if let id = item.packageID { lines.append("Package  ·  " + id) }
+        switch item.source {
+        case .repository(let source):
+            lines.append(source.url)
+            if let path = item.subdirectory { lines.append("Package folder  ·  " + path) }
+            if let release = item.release {
+                lines.append("Branch  ·  " + release.revision.branch)
+                if let tag = release.tag { lines.append("Release  ·  " + tag.name) }
+            }
+            if let sha = item.commit ?? item.release?.revision.commit { lines.append("Commit  ·  " + sha) }
+            if let installed = package(item) {
+                if !installed.source.matches(source) {
+                    lines.append("Installed from a different source. Updates follow your copy.")
+                }
+                lines.append("Installed  ·  " + installed.displayVersion + "  ·  " + installed.source.slug)
+                lines.append(
+                    installed.pin == nil
+                        ? "Updates follow your developer channel."
+                        : "Updates follow your original shop’s reviewed versions.")
+            } else if installed(item) {
+                lines.append("Your installed copy is managed separately.")
+            } else {
+                lines.append(
+                    item.commit != nil
+                        ? "Updates follow this shop’s reviewed pins." : "Updates follow the developer’s channel.")
+            }
+        case .folder(let path):
+            lines.append("Shop folder  ·  " + path)
+            lines.append("Installs an independent local copy.")
+        }
+        read(title(item), lines: lines)
+    }
+
+    func back() {
+        switch page {
+        case .selector:
+            console?.dismissPanel()
+            return
+        case .manage, .browse: selector()
+        case .detail:
+            page = .browse
+            restoreFocus()
+            photo = 0
+            loadVisible()
+        case .picture, .text: page = .detail
+        }
+        changedPage()
+    }
+
+    func handle(_ input: ConsoleAction, fromController: Bool) {
+        guard let console, active, console.atHome, !console.software.reviewing, !console.changingMode else {
+            return
+        }
+        if input == .back {
+            console.audio.play(.back)
+            back()
+            return
+        }
+        let delta = input == .left || input == .up || input == .previous ? -1 : 1
+        let vertical = input == .up || input == .down
+        let horizontal = input == .left || input == .right
+        let shoulder = input == .previous || input == .next
+        console.audio.play(input == .select ? .select : .move)
+        switch page {
+        case .selector:
+            if vertical || horizontal || shoulder {
+                let next = max(0, min(shops.count, cursor + delta))
+                if shops.indices.contains(next) { choose(next) } else { cursor = next }
+            } else if input == .select {
+                if shops.indices.contains(cursor) {
+                    browse(shops[cursor].id)
+                } else {
+                    perform(.manage, pad: fromController)
+                }
+            } else if input == .details {
+                perform(.manage, pad: fromController)
+            }
+        case .manage:
+            if vertical || shoulder {
+                choose(min(max(0, cursor + delta), shops.count - 1))
+            } else if horizontal {
+                moveAction(delta)
+            } else if input == .select, let i = focusedAction {
+                perform(actions[i].action, pad: fromController)
+            }
+        case .browse:
+            if vertical || shoulder {
+                chooseRow(min(max(0, rowIndex + delta), rows.count - 1))
+            } else if horizontal, let shelf = row {
+                let index = max(0, min(shelf.entries.count - 1, itemIndex + delta))
+                if shelf.entries.indices.contains(index) { chooseItem(shelf.entries[index].id) }
+            } else if input == .select {
+                if let item = selected { showItem(item.id) } else { refresh(source, manual: true) }
+            } else if input == .close, current?.sample != true {
+                perform(.refresh, pad: fromController)
+            } else if input == .details, let item = selected {
+                showItem(item.id)
+            }
+        case .detail:
+            if shoulder {
+                cyclePhoto(delta)
+            } else if input == .details {
+                if let item = selected { about(item) }
+            } else if horizontal || vertical {
+                moveAction((vertical ? 2 : 1) * delta)
+            } else if input == .select, let i = focusedAction {
+                perform(actions[i].action, pad: fromController)
+            }
+        case .picture:
+            if input == .select { back() } else if horizontal || shoulder || vertical { cyclePhoto(delta) }
+        case .text:
+            if input == .select {
+                back()
+            } else if horizontal || shoulder || vertical {
+                textPage = max(0, min(textPage + delta, textCount - 1))
+            }
+        }
+    }
+
+    var textCount: Int { max(1, ((text?.lines.count ?? 0) + 10) / 11) }
+
+    func perform(_ action: ShopAction, pad: Bool) {
+        guard let console, active, console.atHome, !console.software.reviewing, !console.changingMode else {
+            return
+        }
+        switch action {
+        case .browse(let id): browse(id)
+        case .switchShop: selector()
+        case .manage:
+            cursor = shops.firstIndex { $0.id == source } ?? 0
+            preferredAction = nil
+            page = .manage
+            changedPage()
+        case .refresh:
+            if refreshing.contains(source) {
+                refreshJobs.removeValue(forKey: source)?.cancel()
+                refreshing.remove(source)
+                tell("Refresh canceled")
+            } else {
+                refresh(source, manual: true)
+            }
+        case .add, .addLocal, .remove:
+            manage(action, pad: pad)
+        case .retry:
+            client = nil
+            loadVisible(force: true)
+        case .play:
+            if let game { console.play(game) }
+        case .install, .update, .access: requestInstall(action, pad: pad)
+        case .info: if let item = selected { about(item) }
+        case .picture:
+            if pictures.indices.contains(photo) {
+                page = .picture
+                changedPage()
+            }
+        case .log:
+            if let text = preview?.log {
+                read("Developer log", lines: text.components(separatedBy: .newlines))
+            } else if game?.logURL != nil {
+                console.openLog()
+            }
+        }
+    }
+}

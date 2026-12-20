@@ -51,6 +51,7 @@ final class Application: NSObject, NSApplicationDelegate, NSMenuItemValidation {
             self, selector: #selector(updateMarked), name: Resources.updateNotice,
             object: Bundle.main.bundleIdentifier)
         console.hub.start(paired: console.paired)
+        console.shops.startup()
         console.software.startup()
         let center = NSWorkspace.shared.notificationCenter
         for name in [
@@ -65,12 +66,15 @@ final class Application: NSObject, NSApplicationDelegate, NSMenuItemValidation {
     @objc private func updateMarked(_ note: Notification) { console.checkForUpdates() }
 
     @objc private func sleeping(_ note: Notification) {
+        console.shops.stopNetwork()
+        console.shops.invalidateConsent()
         if console.state == .playing { console.home() }
         console.audio.update(atHome: false, level: 0)
     }
 
     func applicationWillResignActive(_ notification: Notification) {
         if !console.interactive { return }
+        console.shops.invalidateConsent()
         console.cancelRecording()
         if console.state == .playing && host.window?.attachedSheet == nil { console.home() }
         console.stats.track(nil)
@@ -97,10 +101,20 @@ final class Application: NSObject, NSApplicationDelegate, NSMenuItemValidation {
         if console.installing { return .terminateCancel }
         if console.poweringOff && !console.shutdownComplete { return .terminateCancel }
         if terminating { return .terminateLater }
-        guard console.session != nil || console.gallery.writing else { return .terminateNow }
+        console.shops.stopNetwork()
+        console.shops.invalidateConsent()
+        if console.browsingShops { console.shops.leave() }
+        guard console.session != nil || console.gallery.writing || console.shops.saveJob != nil else {
+            return .terminateNow
+        }
         terminating = true
         console.gallery.afterWrites { [self] in
-            console.closeGame { sender.reply(toApplicationShouldTerminate: true) }
+            console.closeGame { [self] in
+                Task {
+                    _ = await console.shops.saveJob?.value
+                    sender.reply(toApplicationShouldTerminate: true)
+                }
+            }
         }
         return .terminateLater
     }
@@ -194,6 +208,8 @@ final class Application: NSObject, NSApplicationDelegate, NSMenuItemValidation {
             log.reload()
         } else if case .gallery = console.panel {
             console.gallery.refresh()
+        } else if console.browsingShops {
+            console.shops.refresh(console.shops.source, manual: true)
         } else if console.atHome {
             console.reloadLibrary()
             console.present(.library)
@@ -258,6 +274,7 @@ final class Application: NSObject, NSApplicationDelegate, NSMenuItemValidation {
         game.addItem(.separator())
         bind(game, .home)
         bind(game, .controllers)
+        bind(game, .shops)
         add(game, "Take Screenshot", #selector(screenshot), "s", [.command, .shift])
         add(game, "Gallery", #selector(gallery), "g", [.command, .shift])
         add(game, "Developer Log", #selector(log), "l")

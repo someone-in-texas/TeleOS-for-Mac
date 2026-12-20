@@ -59,6 +59,7 @@ public struct Cartridge: Identifiable, Sendable {
     public let developer: String?
     public let repository: GitHubSource?
     public let version: String?
+    public let minimumTeleOSVersion: String?
     public let updatePolicy: UpdatePolicy?
     public let shopListing: PackageListing?
     public let genre: String?
@@ -156,16 +157,13 @@ public struct Cartridge: Identifiable, Sendable {
         let directory = file.deletingLastPathComponent()
         let path = runtime.filePath("root", shop: shop) ?? "."
         let gameRoot: URL
-        let assets: ShopResources?
         if let shop {
-            gameRoot = try path == "." ? shop.root : shop.file(path, directory: true)
-            assets = try ShopResources(root: gameRoot)
+            gameRoot = try shop.webAsset(root: path)
         } else {
             gameRoot = try LocalFile.resolve(path, under: directory, folder: true)
-            assets = nil
         }
         func asset(_ name: String) throws -> URL {
-            if let assets { return try assets.file(name) }
+            if let shop { return try shop.webAsset(root: path, name: name) }
             return try LocalFile.resolve(name, under: gameRoot)
         }
         let start = runtime.filePath("entry", shop: shop) ?? "index.html"
@@ -237,13 +235,21 @@ public struct Cartridge: Identifiable, Sendable {
         title = name
         developer = try text("developer")
         version = try text("version", limit: 32)
+        minimumTeleOSVersion = try root.minimumTeleOSRequirement()
         updatePolicy = try root.packageUpdatePolicy(version: version)
         shopListing = try PackageListing(package: root)
         genre = try text("genre", limit: 40)
         summary = try text("description", limit: 480)
         controls = try text("controls", limit: 360)
         players = low...high
-        icon = try Self.icon(try one("icon"), at: directory, shop: shop)
+        let art = try one("icon")
+        if shop?.isPreview == true, shopListing?.icon != nil, art?.attribute(forName: "src") != nil {
+            // A remote shelf only downloads the author-selected listing
+            // image. The ordinary cover was checked in the Git tree.
+            icon = nil
+        } else {
+            icon = try Self.icon(art, at: directory, shop: shop)
+        }
         manifest = file
         site = gameRoot
         entry = start
@@ -254,6 +260,10 @@ public struct Cartridge: Identifiable, Sendable {
         controllerPanel = input?.value("controllerPanel")
         windowedOnly = input?.value("windowedOnly")
         rawHoripad = profile == "horipad-native"
+    }
+
+    static func previewIcon(_ node: XMLElement, in files: ShopResources) throws -> Data? {
+        try icon(node, at: files.root, shop: files)
     }
 
     private static func icon(_ node: XMLElement?, at directory: URL, shop: ShopResources?) throws -> Data? {

@@ -9,7 +9,7 @@ extension Console {
         }
         return window
     }
-    var canInstall: Bool { desktopWindow != nil && session == nil && !gallery.writing }
+    var canInstall: Bool { desktopWindow != nil && session == nil && !gallery.writing && software.receiptsValid }
 
     func configureLogin() {
         guard !software.reviewing, let window = desktopWindow else { return }
@@ -61,6 +61,10 @@ extension Console {
                 return
             }
             guard method == .alertSecondButtonReturn else { return }
+            if !software.receiptsValid, let issue = software.message {
+                present(.problem("Check installation records", issue))
+                return
+            }
             guard canInstall else {
                 present(
                     .problem(
@@ -102,16 +106,21 @@ extension Console {
                 #if DEBUG
                 let fixture = testing ? software.fixture : nil
                 #endif
+                let pin = item.flatMap { shops.approvedPin($0) }
                 let lookup = Task.detached(priority: .userInitiated) {
+                    () throws -> (GitHubClient, GitHubRelease, GitHubRelease?) in
                     #if DEBUG
                     if let fixture {
                         try await Task.sleep(for: .milliseconds(200))
-                        return (try GitHubClient(), fixture)
+                        return (try GitHubClient(), fixture, fixture)
                     }
                     #endif
                     let client = try GitHubClient(useGitHubCLI: login)
-                    if let item { return (client, try await client.candidate(for: item)) }
-                    return (client, try await client.newPackage(source: source, kind: kind))
+                    if let item {
+                        let check = try await client.checkedUpdate(for: item, pin: pin)
+                        return (client, check.release, check.reminder)
+                    }
+                    return (client, try await client.newPackage(source: source, kind: kind), nil)
                 }
                 let loading = NSAlert()
                 loading.messageText = "Checking GitHub…"
@@ -130,10 +139,10 @@ extension Console {
                     }
                 }
                 guard completed, canInstall else { return }
-                let (client, release) = try await lookup.value
+                let (client, release, reminder) = try await lookup.value
                 if let item {
-                    let available = try await Task.detached { try item.available(release) }.value
-                    try software.record(release, for: item, available: available)
+                    let available = try await Task.detached { try reminder != nil && item.available(release) }.value
+                    try software.record(reminder ?? release, for: item, available: available)
                     guard canInstall else { return }
                     guard available else {
                         present(.problem("Already up to date", "Your local version is current."))
@@ -148,8 +157,19 @@ extension Console {
                             "Another item uses this ID. Check Settings → Updates for a new version."))
                     return
                 }
-                let review = RepositoryReview(release, updating: item)
+                if release.info.requiresUpgrade(from: Resources.version),
+                    let minimum = release.info.minimumTeleOSVersion
+                {
+                    present(
+                        .problem(
+                            "TeleOS update required",
+                            "Requires TeleOS \(minimum) or later. Update TeleOS in Settings → Updates, then try again."
+                        ))
+                    return
+                }
+                let review = RepositoryReview(release, updating: item, pin: pin)
                 guard await review.confirm(in: window), canInstall else { return }
+                if let item, pin != shops.approvedPin(item) { return }
                 let confirmed: Bool
                 if kind == .system {
                     confirmed = await RepositoryReview.confirmBuild(in: window, release: release)
@@ -159,16 +179,17 @@ extension Console {
                 }
                 let installer = GitHubInstaller(
                     client: client, personal: personal, games: games, controllers: hub.catalog,
-                    application: Resources.bundled && !testing ? Bundle.main.bundleURL : nil)
+                    application: Resources.bundled && !testing ? Bundle.main.bundleURL : nil,
+                    teleOSVersion: Resources.version)
                 software.installing = "Preparing \(kind.label.lowercased())…"
                 hub.releaseInputs()
-                let outcome = try await installer.install(release, updating: item, confirmedNativeBuild: confirmed)
-                {
-                    [weak self] text in
-                    Task { @MainActor [weak self] in
-                        if let self, self.installing { self.software.installing = text }
-                    }
-                }
+                let outcome = try await installer.install(
+                    release, updating: item, confirmedNativeBuild: confirmed, pin: pin,
+                    progress: { [weak self] text in
+                        Task { @MainActor [weak self] in
+                            if let self, self.installing { self.software.installing = text }
+                        }
+                    })
                 try await completeInstall(outcome, release: release, previous: item)
             } catch is CancellationError {
                 software.installing = nil
@@ -194,6 +215,7 @@ extension Console {
         software.installed(result, release: release)
         if let replacement = result.application {
             software.installing = "Restarting TeleOS…"
+            _ = await shops.saveJob?.value
             defaults.synchronize()
             let config = NSWorkspace.OpenConfiguration()
             config.activates = true

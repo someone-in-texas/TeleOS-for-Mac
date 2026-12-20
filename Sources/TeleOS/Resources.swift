@@ -60,9 +60,11 @@ enum Resources {
         Library.discover(in: checkout.appendingPathComponent("MyCartridges", isDirectory: true))
     }
 
-    static func library(external: [String], lastPlayed: [String: Date], testing: Bool = false) -> Library {
+    static func library(
+        external: [String], lastPlayed: [String: Date], testing: Bool = false, testPersonal: URL? = nil
+    ) -> Library {
         let fm = FileManager.default
-        var candidates = checkout.map { localManifests(in: $0) } ?? []
+        var candidates = (testing ? testPersonal : checkout).map { localManifests(in: $0) } ?? []
         candidates += Library.discover(in: cartridges)
         if !testing {
             if checkout == nil { candidates += localManifests(in: personal) }

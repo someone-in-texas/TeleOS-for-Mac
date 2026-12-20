@@ -35,8 +35,26 @@ final class ShopResources {
     }
     private var seen: [String: (stat, Data)] = [:]
     var budget: Budget
+    /// A remote preview has only checked blobs and proof that the entry and
+    /// log are regular files in that same tree. Never open a local fallback.
+    struct Preview {
+        var blobs: [String: Data]
+        let html: Set<String>
+        var extraScreenshots: [(path: String, data: Data)] = []
+        var branchCover: Data?
+    }
+    private let preview: Preview?
+    var isPreview: Bool { preview != nil }
+    private var validated = Set<String>()
+
+    init(preview: Preview) {
+        self.preview = preview
+        budget = Budget()
+        root = URL(fileURLWithPath: "/", isDirectory: true)
+    }
 
     init(root: URL, budget: Budget = Budget()) throws {
+        preview = nil
         self.budget = budget
         guard root.isFileURL, (root.host ?? "").isEmpty, root.user == nil, root.password == nil, root.port == nil,
             root.query == nil, root.fragment == nil,
@@ -94,12 +112,24 @@ final class ShopResources {
     func file(
         _ relative: String, directory: Bool = false, inspect: (FileHandle, stat) throws -> Void = { _, _ in }
     ) throws -> URL {
+        guard preview == nil else { throw CartridgeError("A preview cannot open local files.") }
         try Self.validate(relative)
         let url = root.appendingPathComponent(relative, isDirectory: directory)
         do { try Self.check(url, directory: directory, inspect: inspect) } catch {
             throw CartridgeError("“\(relative)” — \(error.localizedDescription)")
         }
         return url
+    }
+
+    func webAsset(root folder: String, name: String? = nil) throws -> URL {
+        if folder == ".", name == nil { return root }
+        let path = [folder == "." ? nil : folder, name].compactMap { $0 }.joined(separator: "/")
+        guard let preview else { return try file(path, directory: name == nil) }
+        try Self.validate(path)
+        guard name == nil || preview.html.contains(path) else {
+            throw CartridgeError("The runtime entry or developer log is missing from this revision.")
+        }
+        return root.appendingPathComponent(path, isDirectory: name == nil)
     }
 
     private static func read(_ handle: FileHandle, size: Int64, limit: Int) throws -> Data {
@@ -110,6 +140,13 @@ final class ShopResources {
     }
 
     func read(_ relative: String, limit: Int) throws -> Data {
+        if let preview {
+            try Self.validate(relative)
+            guard let bytes = preview.blobs[relative], !bytes.isEmpty, bytes.count <= limit else {
+                throw CartridgeError("Check the preview file and its size.")
+            }
+            return bytes
+        }
         var data = Data()
         try file(relative) { handle, info in
             data = try Self.read(handle, size: info.st_size, limit: limit)
@@ -171,9 +208,34 @@ final class ShopResources {
 
     func image(_ relative: String) throws -> Data {
         let type = try Self.imageType(relative)
+        if preview != nil {
+            let data = try read(relative, limit: 4 * 1_048_576)
+            if !validated.contains(relative) {
+                try budget.charge(bytes: data.count, pixels: Self.validateImage(data, expected: type))
+                validated.insert(relative)
+            }
+            return data
+        }
         return try media(relative, limit: 4 * 1_048_576) { data in
             try Self.validateImage(data, expected: type)
         }
+    }
+
+    func extraScreenshots() throws -> [Data] {
+        try (preview?.extraScreenshots ?? []).map { image in
+            try Self.validate(image.path)
+            let pixels = try Self.validateImage(image.data, expected: Self.imageType(image.path))
+            try budget.charge(bytes: image.data.count, pixels: pixels)
+            return image.data
+        }
+    }
+
+    func accountForBranchCover(beside icon: Data?) throws -> Budget {
+        let initial = budget
+        if let cover = preview?.branchCover, cover != icon {
+            try budget.charge(bytes: cover.count, pixels: Self.validateImage(cover))
+        }
+        return budget.usage(since: initial)
     }
 
     /// Cartridge covers can also be embedded in the package XML.

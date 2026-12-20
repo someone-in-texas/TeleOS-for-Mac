@@ -1,13 +1,14 @@
 import Foundation
 
 public enum ShortcutAction: String, CaseIterable, Sendable {
-    case home, hide, controllers, settings, fullScreen
+    case home, hide, controllers, shops, settings, fullScreen
 
     public var title: String {
         switch self {
         case .home: return "Home / Resume"
         case .hide: return "Hide TeleOS"
         case .controllers: return "Controllers"
+        case .shops: return "Shops"
         case .settings: return "Settings"
         case .fullScreen: return "Toggle Full Screen"
         }
@@ -18,6 +19,7 @@ public enum ShortcutAction: String, CaseIterable, Sendable {
         case .home: return KeyChord("h")
         case .hide: return KeyChord("h", modifiers: [.shift, .command])
         case .controllers: return KeyChord("k")
+        case .shops: return KeyChord("b")
         case .settings: return KeyChord(",")
         case .fullScreen: return KeyChord("f", modifiers: [.control, .command])
         }
@@ -105,7 +107,7 @@ public struct KeyboardShortcuts: Equatable, Sendable {
         KeyChord("x"): "Cut", KeyChord("v"): "Paste", KeyChord("z"): "Undo",
         KeyChord("z", modifiers: [.command, .shift]): "Redo",
         KeyChord("v", modifiers: [.command, .option, .shift]): "Paste and Match Style",
-        KeyChord("b"): "Bold", KeyChord("i"): "Italic", KeyChord("u"): "Underline",
+        KeyChord("i"): "Italic", KeyChord("u"): "Underline",
     ]
 
     // Only save changes. An explicit null clears a shortcut, while an absent

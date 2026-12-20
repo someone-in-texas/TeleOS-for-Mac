@@ -27,6 +27,7 @@ extension Panel {
         case .teleOSLog: return "TeleOS Developer Log"
         case .stats: return "Play Stats"
         case .gallery: return "Gallery"
+        case .shops: return "Shops"
         case .power: return "Power Off"
         case .closeGame: return "Close Game"
         case .problem: return "Message"
@@ -39,7 +40,7 @@ extension ConsoleWindow {
     var canCapture: Bool {
         guard let window, console.testing || window.isKeyWindow, window.attachedSheet == nil,
             !window.isMiniaturized, !console.changingMode, !console.poweringOff, !console.installing,
-            !console.software.reviewing
+            !console.software.reviewing, !console.browsingShops
         else { return false }
         return console.state == .home || console.state == .playing
     }

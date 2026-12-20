@@ -62,6 +62,7 @@ public struct ControllerProfile: Identifiable, Equatable, Sendable {
     public let id: String
     public let name: String
     public let version: String
+    public let minimumTeleOSVersion: String?
     public let updatePolicy: UpdatePolicy?
     public let shopListing: PackageListing?
     public let repository: GitHubSource?
@@ -167,6 +168,7 @@ public struct ControllerProfile: Identifiable, Equatable, Sendable {
             throw CartridgeError("Choose a controller name that can also be used as a folder name.")
         }
         version = try root.field("version", limit: 24)
+        minimumTeleOSVersion = try root.minimumTeleOSRequirement()
         guard root.elements(forName: "updatePolicy").isEmpty else {
             throw CartridgeError("Use the updatePolicy attribute on <controller>.")
         }
@@ -192,7 +194,7 @@ public struct ControllerProfile: Identifiable, Equatable, Sendable {
             : driver == .hid ? ["device", "match", "report"] : ["device", "match"]
         try root.check(
             ["schema", "id", "name", "version", "updatePolicy", "driver", "layout"],
-            children: allowed + ["repository", "shopListing"])
+            children: allowed + ["repository", "shopListing", "minimumTeleOSVersion"])
 
         var rules = Set<Match>()
         for element in root.elements(forName: "match") {

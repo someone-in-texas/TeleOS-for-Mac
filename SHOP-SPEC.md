@@ -2,7 +2,7 @@
 
 A shop is an ordered set of links to games and controller profiles. Each package author owns their title, version, listing and software. A shop author chooses the shelves and sources.
 
-TeleOS 1.9 includes an offline validator, a working example and reusable catalog types in `CartridgeKit`. It has no shop browser, subscriptions on disk or shop installer yet. Validating a catalog never runs its games, plays its music, loads a web page, contacts GitHub or changes a library.
+Choose **Shops** on Home to browse catalogs. In a normal window, use **Manage Shops → Add Shop** to review a GitHub address or **Local folder** to open a developer checkout. The offline validator uses the same `CartridgeKit` parser. Validating a catalog never runs its games, plays its music, loads a web page, contacts GitHub or changes a library.
 
 ## Try it on a Mac
 
@@ -32,7 +32,7 @@ To play the trusted example separately, open [Orbit Relay](Shops/Orbit%20Arcade/
 | --- | --- |
 | `Shops/` | Reviewed, bundled definitions. The current build packages only Orbit Arcade and its listed resources. Any future official bootstrap belongs to the console. |
 | `MyShops/Projects/<name>/` | One independent developer working tree per shop. Put its manifest at the root. |
-| `MyShops/Subscriptions/` | Reserved for player-selected sources and visit state, kept outside developer checkouts. |
+| `MyShops/Subscriptions/` | Local subscription records with the selected sources, accepted identities, visit state and a backup of each local shop’s XML. |
 | `MyCartridges/` and `MyControllers/` | Independent games and controller profiles. A listing never installs a package. |
 
 A checkout-linked app uses the checkout for personal folders. A portable app uses `~/Games/TeleOS/`. Bundled shops live under `Contents/Resources/Shops/` in either app. The parent repository tracks only `MyShops/.gitkeep` inside the personal shop folder. Keep each project’s Git history inside its own folder. Check its Git root before staging, and never add the project to the parent.
@@ -93,6 +93,12 @@ Keep the authored order of both collections and their entries. A collection can 
 * `commit` optionally pins a repository to one nonzero, lowercase, 40-digit hexadecimal Git commit. Use the exact reviewed revision. A missing revision or a different branch tip cannot substitute for a pin.
 * `id` constrains the package to its expected stable ID. Use the appropriate game or personal controller ID rules. Include it whenever known to catch mistakes before downloading anything.
 
+* `identity` can further constrain a GitHub source. Use positive decimal IDs, for example `<identity owner="123456" repository="654321"/>`. The console checks both against GitHub. These fields confer no permissions.
+* `subdirectory` selects a single package in a larger repository. Supply a pin and ID. Put the manifest in that folder and all playable content under it. Installation exports only that folder. The repository still has to meet the normal transfer and file limits.
+* `label` (80 characters) and `note` (240) supply plain fallback text for a slow or unavailable listing. Package metadata takes precedence.
+* For a pinned listing with an ID, use up to eight `<preview src="docs/screen.jpg" caption="Two pilots on the starting grid."/>` elements. Paths start at the repository root. These stills are only a fallback when the developer supplies no screenshots. The same source must have consistent listing details across collections.
+* Pin a package with a numeric `version` so the console can compare curated updates, even if its direct GitHub installs normally use commit alerts. The next approved pin must also advance the same Git history. An upstream change by itself never moves the playable build. An unpinned listing uses the developer’s normal [update channel](docs/UPDATES.md#package-update-policies).
+
 This [synthetic pin fixture](Tests/Fixtures/Shops/RemotePin/TeleOS-Shop.xml) demonstrates the syntax. Replace both the URL and commit with your own reviewed values.
 
 ```xml
@@ -103,6 +109,19 @@ This [synthetic pin fixture](Tests/Fixtures/Shops/RemotePin/TeleOS-Shop.xml) dem
 ```
 
 Repeating an exact folder or equivalent GitHub address shares one package across shelves. The first placement wins within a shelf. The kind and pin must agree everywhere, including whether a pin is present. All supplied IDs for a source must agree. Two unrelated sources claiming the same ID conflict, including when a package’s ID becomes known later. A matching ID on a player’s machine grants no right to replace it. Compare its actual origin and receipt, and flag forks and unknown origins for review.
+
+### Independent developer access
+
+A third-party listing can link to one developer-operated flow. Choose `purchase`, `age-check` or `account`. This optional example links to an account page.
+
+```xml
+<cartridge id="studio.puzzle">
+  <repository>https://github.com/example/puzzle</repository>
+  <access type="account" url="https://games.example.com/account"/>
+</cartridge>
+```
+
+Use a plain public HTTPS address with no credentials, port, query, escapes or fragment. Never put a token or personal data in a catalog. TeleOS shows the destination and asks before opening the system browser. The player returns to TeleOS to check access. The developer’s service handles payment or verification and must enforce entitlements separately, for example through GitHub repository access. A public GitHub download is still public. There is no callback into the console, embedded checkout or automatic entitlement. No link bypasses normal review and consent.
 
 ## Describe an item in its package
 
@@ -132,6 +151,24 @@ Both package formats support one optional, nonempty `shopListing` directly insid
 | `developer`, `description` | Only inside a [controller listing](Shops/Orbit%20Arcade/packages/Orbit%20Pad/Controller.xml). Up to 100 and 480 characters respectively. For games use the existing root fields. |
 
 Leave unknown information out. Plain package readers check the listing declaration without loading the media. A shop validates those files in the same package snapshot. A controller can still be imported as XML alone.
+
+### Require a TeleOS version
+
+Both games and controllers may declare one plain child of the package root, alongside `shopListing`.
+
+```xml
+<minimumTeleOSVersion>2.0.0</minimumTeleOSVersion>
+```
+
+Omit this when the package has no minimum. Use a [numeric package version](docs/UPDATES.md#package-update-policies) without a leading `v`. TeleOS compares numeric components and prereleases, ignoring build metadata. This value is independent of `minimumAge` and of the shop version. Set it in the actual package manifest. A curator cannot lower it.
+
+When the console is older, the listing and screenshots remain visible. TeleOS locks installation and shows **Settings → Updates** with the required version. A higher requirement in a new build locks only that update. The earlier installation still plays or maps controls. A compatible console can review and install the new build. Older console readers may ignore an unfamiliar field, so keep the package’s own compatibility checks as well.
+
+### Refresh cover art without republishing a shop
+
+Update the icon in the game or profile repository’s default branch. Keep the same package ID, path and GitHub identity. For a pinned game the console reads the accepted metadata first, then checks only the current cover from the same source. An invalid replacement leaves the last good image in place. The title, version, requirements, screenshots, developer log and executable still come from the reviewed build.
+
+Private caches under the Mac user’s Caches directory separate libraries and sources. The preview store limits each source to 128 MiB and 256 files. The Home screen schedules a local read without waiting for disk or GitHub. With automatic checks enabled, a daily pass can refresh two stale catalogs and up to four covers from the first collection of a recently used shop. Up to two entries load together. Opening a detail page loads its screenshots and plain-text log on demand. Manual refresh uses **⌘R**. Closing the shop or starting a game cancels outstanding preview work.
 
 ## Paths, media and bounds
 

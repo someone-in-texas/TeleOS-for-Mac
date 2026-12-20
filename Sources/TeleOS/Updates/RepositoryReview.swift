@@ -11,7 +11,7 @@ final class RepositoryReview: NSObject {
     let consent: NSButton
     let address: NSTextField
 
-    init(_ release: GitHubRelease, updating old: InstalledPackage?) {
+    init(_ release: GitHubRelease, updating old: InstalledPackage?, pin: ShopPin? = nil) {
         let kind = release.info.kind
         let revision = release.revision
         let heading: String
@@ -49,9 +49,14 @@ final class RepositoryReview: NSObject {
         let version = (old.map { $0.displayVersion + " → " } ?? "") + release.displayVersion
         let changesPolicy = old != nil && old?.updatePolicy != release.info.updatePolicy
         var details = "\(release.info.title)    \(version)\n\(release.info.id)\nBranch  \(revision.branch)"
+        if let minimum = release.info.minimumTeleOSVersion { details += "\nRequires TeleOS \(minimum) or later" }
         if let tag = release.tag { details += "\nRelease  \(tag.name)" }
-        details += "\nCommit  \(revision.commit)\nGitHub repository ID  \(release.repositoryID)"
-        if kind != .system {
+        details +=
+            "\nCommit  \(revision.commit)\nOwner ID  \(release.ownerID)    Repository ID  \(release.repositoryID)"
+        if let pin {
+            if let folder = pin.subdirectory { details += "\nPackage folder  \(folder)" }
+            details += "\nFuture alerts  Reviewed shop versions"
+        } else if kind != .system {
             let next = release.info.updatePolicy?.reminderLabel ?? "Each commit (default)"
             if changesPolicy, let old {
                 risk +=

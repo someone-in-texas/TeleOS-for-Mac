@@ -2,6 +2,24 @@ import CryptoKit
 import Foundation
 
 extension XMLElement {
+    /// An attribute, a second declaration or a nested field could silently
+    /// bypass the minimum. Both schemas use a single root child.
+    func minimumTeleOSRequirement() throws -> String? {
+        let declarations = try nodes(
+            forXPath: ".//*[local-name()='minimumTeleOSVersion'] | .//@*[local-name()='minimumTeleOSVersion']")
+        guard !declarations.isEmpty else { return nil }
+        guard declarations.count == 1, let item = try single("minimumTeleOSVersion"), item.uri == nil,
+            (item.namespaces ?? []).isEmpty, (item.attributes ?? []).isEmpty,
+            (item.children ?? []).allSatisfy({ $0.kind == .text }),
+            let value = item.stringValue?.trimmingCharacters(in: CharacterSet(charactersIn: " \t\r\n")),
+            (try? PackageVersion(value)) != nil
+        else {
+            throw CartridgeError(
+                "Use one plain <minimumTeleOSVersion>2.0.0</minimumTeleOSVersion> inside the package root.")
+        }
+        return value
+    }
+
     /// Cartridge review and local play must interpret the same declaration.
     func packageUpdatePolicy(version: String?) throws -> UpdatePolicy? {
         guard attribute(forName: "updatePolicy") == nil else {
@@ -134,6 +152,7 @@ public struct ReleaseInfo: Equatable, Sendable {
     public let id: String
     public let title: String
     public let version: String?
+    public let minimumTeleOSVersion: String?
     public let updatePolicy: UpdatePolicy?
     public let shopListing: PackageListing?
     public let allowsHTTPS: Bool
@@ -141,6 +160,27 @@ public struct ReleaseInfo: Equatable, Sendable {
     public let digest: String
     public static func hash(_ data: Data) -> String {
         SHA256.hash(data: data).map { String(format: "%02x", $0) }.joined()
+    }
+
+    /// An incompatible package remains visible. Check the running console's
+    /// short version independently of the package version or notification rule.
+    public func requiresUpgrade(from version: String) -> Bool {
+        Self.requiresUpgrade(from: version, minimum: minimumTeleOSVersion)
+    }
+
+    public static func requiresUpgrade(from version: String, minimum: String?) -> Bool {
+        guard let minimum else { return false }
+        guard let current = try? PackageVersion(version), let minimum = try? PackageVersion(minimum)
+        else { return true }
+        return current < minimum
+    }
+
+    public func checkCompatibility(with version: String?) throws {
+        if let minimumTeleOSVersion, requiresUpgrade(from: version ?? "") {
+            throw CartridgeError(
+                "Requires TeleOS \(minimumTeleOSVersion) or later. Update TeleOS in Settings → Updates before installing."
+            )
+        }
     }
 
     public init(kind: PackageKind, data: Data) throws {
@@ -155,6 +195,7 @@ public struct ReleaseInfo: Equatable, Sendable {
             repository = p.repository
             title = p.name
             version = p.version
+            minimumTeleOSVersion = p.minimumTeleOSVersion
             updatePolicy = p.updatePolicy
             shopListing = p.shopListing
             id = p.id
@@ -168,6 +209,7 @@ public struct ReleaseInfo: Equatable, Sendable {
                 let build = plist["CFBundleVersion"] as? String, !build.isEmpty
             else { throw CartridgeError("This source doesn’t have a compatible TeleOS Info.plist.") }
             title = "TeleOS"
+            minimumTeleOSVersion = nil
             updatePolicy = nil
             shopListing = nil
             repository = nil
@@ -197,6 +239,7 @@ public struct ReleaseInfo: Equatable, Sendable {
             id = gameID
             let label = try root.single("version")?.stringValue?.trimmingCharacters(in: .whitespacesAndNewlines)
             version = label?.isEmpty == true ? nil : label
+            minimumTeleOSVersion = try root.minimumTeleOSRequirement()
             updatePolicy = try root.packageUpdatePolicy(version: version)
             shopListing = try PackageListing(package: root)
         }

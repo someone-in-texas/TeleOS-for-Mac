@@ -1,0 +1,297 @@
+import AppKit
+import CartridgeKit
+import SwiftUI
+
+/// A shop subscription is independent of both the Home library and its
+/// running game. Browsing never loads an HTML entry or registers a package.
+struct Storefront: Identifiable, Sendable {
+    var registration: ShopRegistration
+    var subscription: ShopSubscription?
+    var sample = false
+    var error: String?
+    var id: String { registration.id }
+    var name: String { registration.record.name }
+    var catalog: ShopCatalog? { subscription?.catalog }
+    var reviewed: ShopRevision? { registration.record.reviewed }
+    var source: String {
+        if sample { return "Included with TeleOS" }
+        return reviewed?.revision.source.slug ?? "Local folder"
+    }
+
+    init(_ shop: ShopSubscription, sample: Bool = false, checked: Date? = nil, etag: String? = nil) {
+        self.sample = sample
+        subscription = shop
+        registration = ShopRegistration(shop, checked: checked, etag: etag)
+    }
+
+    init(saved: ShopRegistration, cache: URL) {
+        registration = saved
+        do {
+            subscription = try saved.reopen(in: cache)
+        } catch {
+            self.error = "Saved catalog unavailable. Refresh to try again."
+        }
+    }
+
+    mutating func sync() {
+        if let subscription {
+            registration = ShopRegistration(subscription, checked: registration.checked, etag: registration.etag)
+        }
+    }
+}
+
+struct ShopFocus {
+    var shelf = ""
+    var item = ""
+    var choices: [String: String] = [:]
+}
+
+struct ShopRow: Identifiable {
+    let id: String
+    let title: String
+    let entries: [ShopEntry]
+}
+
+enum ShopPage: Equatable {
+    case selector, manage, browse, detail, picture, text
+}
+
+enum ShopAction: Equatable {
+    case browse(String)
+    case manage, refresh, add, addLocal, remove, switchShop
+    case play, install, update, picture, info, log, access, retry
+}
+
+struct ShopButton: Identifiable {
+    let title: String
+    let symbol: String
+    let action: ShopAction
+    var id: String { title }
+    init(_ title: String, _ symbol: String, _ action: ShopAction) {
+        self.title = title
+        self.symbol = symbol
+        self.action = action
+    }
+}
+
+struct ShopText {
+    let heading: String
+    let lines: [String]
+}
+
+@MainActor
+final class ShopStore: ObservableObject {
+    weak var console: Console?
+    let library: ShopLibrary
+    let defaults: UserDefaults
+    let testing: Bool
+    @Published var shops: [Storefront] = []
+    @Published var page = ShopPage.selector
+    @Published var source = ""
+    @Published var cursor = 0
+    @Published var focus = ShopFocus()
+    @Published var photo = 0
+    @Published var preferredAction: ShopAction?
+    @Published var textPage = 0
+    @Published var text: ShopText?
+    @Published var message: String?
+    @Published var loading = true
+    @Published var refreshing = Set<String>()
+    @Published var working = Set<String>()
+    @Published var errors: [String: String] = [:]
+    @Published var previews: [String: ShopPreview] = [:]
+    var visited: [String: ShopFocus] = [:]
+    var firstLoad: Task<Void, Never>?
+    var refreshJobs: [String: Task<Void, Never>] = [:]
+    var artJob: Task<Void, Never>?
+    var warmJob: Task<Void, Never>?
+    var saveJob: Task<Bool, Never>?
+    var saveSequence = 0
+    var artGeneration = 0
+    var serial = 0
+    var messageSerial = 0
+    var saveBlocked = false
+    var lastWarm: Date?
+    var client: GitHubClient?
+    let images = NSCache<NSString, NSImage>()
+
+    init(personal: URL, defaults: UserDefaults, testing: Bool) {
+        self.testing = testing
+        self.defaults = defaults
+        let base = testing ? personal : FileManager.default.urls(for: .cachesDirectory, in: .userDomainMask)[0]
+        let cache = base.appendingPathComponent("com.someoneintexas.TeleOS/Shops", isDirectory: true)
+            .appendingPathComponent(ReleaseInfo.hash(Data(personal.path.utf8)), isDirectory: true)
+        library = ShopLibrary(personal: personal, cache: cache)
+        source = defaults.string(forKey: "lastShop") ?? ""
+        images.totalCostLimit = 70 * 1_048_576
+        images.countLimit = 64
+    }
+
+    var active: Bool { console?.browsingShops == true }
+    var current: Storefront? { shops.first { $0.id == source } }
+    var catalog: ShopCatalog? { current?.catalog }
+    var arrivals: Set<String> { Set(current?.subscription?.arrivals.map(\.id) ?? []) }
+    var selected: ShopEntry? { catalog?.entries.first { $0.id == focus.item } }
+    var preview: ShopPreview? { selected.flatMap { previews[key($0)] } }
+    var game: Cartridge? {
+        guard let item = selected, item.kind == .game else { return nil }
+        return console?.games.first { $0.id == item.packageID }
+    }
+    var canUseNetwork: Bool {
+        #if DEBUG
+        if testing { return CommandLine.arguments.contains("--preview") }
+        #endif
+        return true
+    }
+
+    func key(_ entry: ShopEntry, in shop: String? = nil) -> String { (shop ?? source) + "/" + entry.previewKey }
+
+    func installed(_ entry: ShopEntry) -> Bool {
+        guard let id = entry.packageID, let console else { return false }
+        switch entry.kind {
+        case .game: return console.games.contains { $0.id == id }
+        case .controller: return console.hub.catalog.profiles.contains { $0.id == id }
+        case .system: return false
+        }
+    }
+
+    func package(_ entry: ShopEntry) -> InstalledPackage? {
+        console?.software.packages.first { $0.itemID == entry.packageID && $0.kind == entry.kind }
+    }
+
+    func title(_ entry: ShopEntry) -> String {
+        if let name = entry.package?.info.title ?? entry.label { return name }
+        if case .repository(let repo) = entry.source { return String(repo.slug.split(separator: "/").last ?? "") }
+        return entry.packageID ?? entry.kind.label
+    }
+
+    func update(_ entry: ShopEntry) -> String? {
+        guard case .repository(let repo) = entry.source, let item = package(entry),
+            repo.matches(item.source), let software = console?.software,
+            let release = entry.release, (try? item.verify(release)) != nil
+        else { return nil }
+        if let pin = item.pin {
+            guard pin.shopKey == source, pin.subdirectory == entry.subdirectory,
+                release.revision.commit == entry.commit, entry.commit != pin.commit,
+                (try? item.canReviewUpdate(release)) == true
+            else { return nil }
+            return release.displayVersion
+        }
+        guard entry.subdirectory == nil else { return nil }
+        if let version = software.display(item) { return version }
+        // A matching direct checkout stays on the channel chosen by its
+        // owner. A newer verified version can invite a fresh desktop check.
+        guard release.revision.branch == item.branch || item.branch == nil,
+            let current = try? PackageVersion(item.version ?? ""),
+            let other = try? PackageVersion(release.info.version ?? ""), current < other
+        else { return nil }
+        return release.displayVersion
+    }
+
+    /// The requirement belongs to the offered release. Keep an earlier
+    /// working installation available, including Resume for a running game.
+    func requiredUpgrade(_ entry: ShopEntry) -> String? {
+        if installed(entry) {
+            guard update(entry) != nil else { return nil }
+            if let item = package(entry), let need = console?.software.requiredUpgrade(item) { return need }
+        }
+        guard let info = entry.package?.info, info.requiresUpgrade(from: Resources.version) else { return nil }
+        return info.minimumTeleOSVersion
+    }
+
+    func status(_ entry: ShopEntry) -> String? {
+        if let version = requiredUpgrade(entry) {
+            return installed(entry) ? "Installed · Needs \(version)" : "TeleOS \(version)+"
+        }
+        if let version = update(entry) { return "Update · " + version }
+        if let id = entry.packageID, entry.kind == .game, console?.session?.game.id == id { return "Suspended" }
+        if installed(entry) { return "Installed" }
+        if entry.access != nil { return "Developer site" }
+        if errors[key(entry)] != nil && entry.package == nil { return "Unavailable" }
+        if arrivals.contains(entry.id) { return "New" }
+        return nil
+    }
+
+    func caption(_ entry: ShopEntry) -> String {
+        guard let package = entry.package else { return entry.note ?? "Open for package details." }
+        return package.summary ?? entry.note ?? package.developer ?? entry.kind.label
+    }
+
+    func facts(_ entry: ShopEntry) -> String {
+        var result = [String]()
+        if let genre = entry.package?.genre { result.append(genre) }
+        if let count = entry.package?.players {
+            let first = count.lowerBound
+            let last = count.upperBound
+            result.append(first == last ? "\(first) player" + (first == 1 ? "" : "s") : "\(first)–\(last) players")
+        }
+        if entry.kind == .controller { result.append("Controller profile") }
+        if let age = entry.package?.info.shopListing?.minimumAge { result.append("Ages \(age)+") }
+        return result.joined(separator: "  ·  ")
+    }
+
+    func art(_ item: ShopEntry) -> Data? {
+        if let cover = previews[key(item)]?.cover ?? item.package?.icon { return cover }
+        if item.kind == .game, let game = console?.games.first(where: { $0.id == item.packageID }) {
+            if case .repository(let repo) = item.source,
+                game.repository?.matches(repo) == true
+                    || game.manifest.path.hasPrefix(Resources.cartridges.path + "/")
+            {
+                return game.icon
+            }
+        }
+        return nil
+    }
+
+    var pictures: [Data] { preview?.screenshots ?? selected?.package?.screenshots ?? [] }
+    var captions: [String] {
+        preview?.captions ?? selected?.package?.info.shopListing?.screenshots.map(\.caption) ?? []
+    }
+
+    var rows: [ShopRow] {
+        guard let catalog else { return [] }
+        var result = [ShopRow]()
+        let entries = catalog.entries
+        let index = Dictionary(uniqueKeysWithValues: entries.map { ($0.id, $0) })
+        func add(_ title: String, _ items: [ShopEntry], _ key: String? = nil) {
+            guard !items.isEmpty else { return }
+            let id = key ?? "filter/" + title
+            guard
+                !result.contains(where: {
+                    $0.id == id
+                        || ($0.title.caseInsensitiveCompare(title) == .orderedSame
+                            && $0.entries.map(\.id) == items.map(\.id))
+                })
+            else { return }
+            result.append(ShopRow(id: id, title: title, entries: items))
+        }
+        for shelf in catalog.collections {
+            add(shelf.name, shelf.members.compactMap { index[$0] }, "shelf/" + shelf.name)
+        }
+        let fresh = arrivals
+        add("New arrivals", entries.filter { fresh.contains($0.id) })
+        add("Updates", entries.filter { update($0) != nil })
+        add("Installed", entries.filter(installed))
+        add("Multiplayer", entries.filter { ($0.package?.players?.upperBound ?? 0) > 1 })
+        add("Controllers", entries.filter { $0.kind == .controller })
+        let genres = Set(entries.compactMap { $0.package?.genre })
+        for genre in genres.sorted() {
+            add(genre, entries.filter { $0.package?.genre == genre }, "genre/" + genre)
+        }
+        return result
+    }
+
+    var rowIndex: Int { rows.firstIndex(where: { $0.id == focus.shelf }) ?? 0 }
+    var row: ShopRow? { rows.first(where: { $0.id == focus.shelf }) ?? rows.first }
+    var itemIndex: Int { row?.entries.firstIndex(where: { $0.id == focus.item }) ?? 0 }
+
+    func tell(_ text: String) {
+        message = text
+        messageSerial += 1
+        let stamp = messageSerial
+        Task { [weak self] in
+            try? await Task.sleep(for: .seconds(4))
+            if self?.messageSerial == stamp { self?.message = nil }
+        }
+    }
+}

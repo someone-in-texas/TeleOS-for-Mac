@@ -1,5 +1,7 @@
 # TeleOS Game Console
 
+[Official website · teleos.games](https://teleos.games/)
+
 Turn a Mac into a living-room console. Pick a game, play solo or with friends, and press Home to suspend and resume. Comet Run and two controller profiles are included.
 
 [**How to install**](#how-to-install) · [Make Your First Game](#make-your-first-game)
@@ -126,6 +128,7 @@ Use a mouse, trackpad, keyboard or controller. The letter prompts follow the but
 | Gallery | V on Home or ⇧⌘G | Gallery |
 | Developer Log | L on Home or ⌘L | X → Developer Log, or All Games → game → Developer Log |
 | Play Stats | S on Home or ⌘Y | Play Stats |
+| Shops | ⌘B or Game → Shops | Shops on Home |
 | Settings | ⌘, | Settings |
 | Power Off TeleOS | P or the power button beside the clock, windowed only | Mouse or keyboard only |
 | Toggle full screen | ⌃⌘F, green window button or display button | Mouse or keyboard only |
@@ -140,11 +143,11 @@ Right-click the Dock icon to return Home, resume or choose a recent game.
 
 ### Keyboard & Mouse
 
-Open **Settings → Keyboard & Mouse** to change Home / Resume, Hide TeleOS, Controllers, Settings or Toggle Full Screen. Click a shortcut or select it and press Return. Hold ⌘ and press a letter, number or punctuation key. You can add Shift, Option or Control. If the combination is in use, TeleOS shows the conflict and keeps the previous shortcut. Press Escape to cancel.
+Open **Settings → Keyboard & Mouse** to change Home / Resume, Hide TeleOS, Controllers, Shops, Settings or Toggle Full Screen. Click a shortcut or select it and press Return. Hold ⌘ and press a letter, number or punctuation key. You can add Shift, Option or Control. If the combination is in use, TeleOS shows the conflict and keeps the previous shortcut. Press Escape to cancel.
 
 Use the delete button or press Delete while recording to clear a shortcut. Use the curved arrow beside a row to restore its default, or choose **Restore All Defaults**. Changes take effect in the menus immediately and stay on this Mac. **⌘ Return** and the physical **Home** key still work after clearing or changing Home / Resume. Text fields keep their editing keys.
 
-![Keyboard & Mouse with five shortcuts and individual clear and restore buttons](docs/images/keyboard-mouse.jpg)
+![Keyboard & Mouse with six shortcuts and individual clear and restore buttons](docs/images/keyboard-mouse.jpg)
 
 ### Mac battery
 
@@ -264,7 +267,21 @@ After a playtest, open **Game Details → Mark as Unread**, or right-click the c
 
 Marking a game preserves its saves, play time and position on Home. See [Update badges](CARTRIDGE-SPEC.md#update-badges) for detection rules and the test workflow.
 
-## Make a shop catalog
+## Browse shops
+
+Choose **Shops** on Home or press **⌘B**, even during a game. Choose a shop and press A. Up and Down change collections. Left and Right pick a listing. Open a game to see its screenshots, supported players, developer notes and age or device recommendations when supplied. Use the shoulders or **[** and **]** to page through previews. B or Escape goes back one step. Home returns to the suspended game’s cover.
+
+![Orbit Relay details with two captioned previews and an install button](docs/images/shop-details.jpg)
+
+Try **Orbit Arcade** offline. To add another shop, open **Manage Shops** in a normal window. Use **Add Shop** with a GitHub repository address, or choose **Local folder**. Check the owner, address and shop ID before accepting. For a private repository, sign in separately and opt into GitHub CLI in **Settings → Updates**. Never enter credentials into a URL.
+
+You can still view an installed game. Select **Play** or **Resume** to open your copy. When an update is available through the same source, review it before installing. If the new package needs a newer TeleOS, you can keep using your current copy. Choose **Settings → Updates** to upgrade TeleOS first. New arrivals in a shop are separate from software updates.
+
+Use the keyboard or mouse in a normal window to manage sources or install. Close any suspended game first and wait for screenshots to finish saving. Check the exact repository, version, commit and access in the review. Local listings install a separate copy. Removing a subscription leaves installed games, profiles, saves and authoring folders alone.
+
+**⌘R** checks the selected shop. With automatic checks enabled, TeleOS refreshes a small number of stale shops and featured covers in the background after Home appears. Open a listing for its screenshots. The last verified catalog and cached previews remain available offline. See [updates and privacy](docs/UPDATES.md).
+
+### Make a shop catalog
 
 [Orbit Arcade](Shops/Orbit%20Arcade/TeleOS-Shop.xml) is a complete offline example with a small puzzle and a sample controller. Try the validator in Terminal.
 
@@ -272,7 +289,7 @@ Marking a game preserves its saves, play time and position on Home. See [Update 
 "$HOME/Applications/TeleOS.app/Contents/MacOS/TeleOS" --validate-shop --example
 ```
 
-The same command accepts a shop folder or its `TeleOS-Shop.xml`. It checks local packages and artwork, reports unchecked GitHub references and leaves your library alone. Browsing and installation from shops are still to come.
+The same command accepts a shop folder or its `TeleOS-Shop.xml`. It checks local packages and artwork, reports unchecked GitHub references and leaves your library alone.
 
 Keep independent projects under `MyShops/Projects/` in the linked checkout or `~/Games/TeleOS/MyShops/Projects/` for a portable app. The [shop specification](SHOP-SPEC.md) explains collections, pins and developer-supplied details such as captioned screenshots, a recommended age and requirements.
 

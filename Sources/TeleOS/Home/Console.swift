@@ -4,13 +4,14 @@ import SwiftUI
 import WebKit
 
 enum HomeTool: Int {
-    case controllers, gallery, stats, settings, fullScreen, allGames
-    static let shortcuts: [Self] = [.controllers, .gallery, .stats, .settings, .fullScreen]
+    case controllers, gallery, stats, shops, settings, fullScreen, allGames
+    static let shortcuts: [Self] = [.controllers, .gallery, .stats, .shops, .settings, .fullScreen]
     var name: String {
         switch self {
         case .controllers: return "Controllers"
         case .gallery: return "Gallery"
         case .stats: return "Play Stats"
+        case .shops: return "Shops"
         case .settings: return "Settings"
         case .fullScreen: return "Full Screen"
         case .allGames: return "All Games"
@@ -21,6 +22,7 @@ enum HomeTool: Int {
         case .controllers: return "gamecontroller.fill"
         case .gallery: return "photo.on.rectangle.angled"
         case .stats: return "chart.bar.fill"
+        case .shops: return "storefront.fill"
         case .settings: return "gearshape.fill"
         case .fullScreen: return "arrow.up.left.and.arrow.down.right"
         case .allGames: return "square.grid.2x2.fill"
@@ -39,7 +41,7 @@ enum Panel {
     case order(moving: Int?)
     case updates
     case updateItem(String)
-    case paired, settings, keyboardMouse, help, teleOSLog, stats, gallery, power
+    case paired, settings, keyboardMouse, help, teleOSLog, stats, gallery, shops, power
     case closeGame(launch: Cartridge?, fragment: String?)
     case problem(String, String)
 }
@@ -52,6 +54,7 @@ final class Console: ObservableObject {
     @Published private(set) var unread = Set<String>()
     private let updates: GameUpdates
     let software: SoftwareUpdates
+    let shops: ShopStore
     private var scannedFiles: [URL: Date] = [:]
     private(set) var images: [String: NSImage] = [:]
     @Published var card = 0
@@ -64,9 +67,16 @@ final class Console: ObservableObject {
     @Published var panel: Panel? {
         didSet {
             cancelRecording()
+            if case .closeGame = panel {
+                if case .shops = oldValue { returnToShop = true } else { returnToShop = false }
+            } else {
+                returnToShop = false
+            }
+            if case .shops = oldValue, !browsingShops { shops.leave() }
             host?.placeBatteryHint()
         }
     }
+    private(set) var returnToShop = false
     @Published var recording: ShortcutAction?
     @Published var shortcutError: String?
     @Published var shortcuts: KeyboardShortcuts {
@@ -86,6 +96,7 @@ final class Console: ObservableObject {
     @Published var state: PlayState = .home {
         didSet {
             if state != oldValue { navigationPriority = NavigationPriority() }
+            if state != .home { shops.stopNetwork() }
             hub.inGame = state == .playing
             host?.stateChanged()
             updateTracking()
@@ -101,7 +112,10 @@ final class Console: ObservableObject {
     var poweringOff: Bool { shutdownMessage != nil }
     var installing: Bool { software.installing != nil }
     var allowsDesktop: Bool { !isFullscreen && !changingMode && !poweringOff && !installing }
-    @Published var usingPad = false
+    @Published var usingPad = false {
+        willSet { if newValue != usingPad { shops.rememberAction() } }
+        didSet { if oldValue != usingPad { shops.rememberAction() } }
+    }
     var navigationPriority = NavigationPriority()
     var pointerNavigation = false
     private var hoverCandidate: Int?
@@ -180,6 +194,7 @@ final class Console: ObservableObject {
         shortcuts = KeyboardShortcuts(defaults: defaults)
         updates = GameUpdates(defaults: defaults)
         software = SoftwareUpdates(defaults: defaults)
+        shops = ShopStore(personal: personal, defaults: defaults, testing: testing)
         stats = PlayStats(defaults: defaults)
         audio = MenuAudio(enabled: !testing)
         defaults.register(defaults: ["music": 2, "chimes": true, "restoreLights": true, "tvScale": true])
@@ -191,6 +206,7 @@ final class Console: ObservableObject {
         reducedMotion = defaults.bool(forKey: "motion")
         lastPlayed = defaults.dictionary(forKey: "lastPlayed") as? [String: Date] ?? [:]
         software.console = self
+        shops.console = self
         audio.effectsEnabled = chimes
         gallery.shutter = { [weak audio] in audio?.play(.capture) }
         hub.autoLights = restoreLights
@@ -229,8 +245,11 @@ final class Console: ObservableObject {
     var issues: [String] { libraryIssues }
 
     func displayMode(fullscreen: Bool, changing: Bool = false) {
+        shops.rememberAction()
+        if changing || isFullscreen != fullscreen { shops.invalidateConsent() }
         isFullscreen = fullscreen
         changingMode = changing
+        shops.rememberAction()
         resetPointer()
         if !allowsDesktop, case .power = panel { panel = nil }
         if !allowsDesktop && hub.scanning { hub.stopDiscovery() }
@@ -306,7 +325,8 @@ final class Console: ObservableObject {
 
     func reloadLibrary(focus id: String? = nil) {
         let keep = id ?? selected?.id
-        let library = Resources.library(external: external, lastPlayed: lastPlayed, testing: testing)
+        let library = Resources.library(
+            external: external, lastPlayed: lastPlayed, testing: testing, testPersonal: personal)
         libraryIssues = library.issues
         var all = library.games
         if let game = session?.game, !all.contains(where: { $0.id == game.id }) {
@@ -343,6 +363,7 @@ final class Console: ObservableObject {
 
     func checkForUpdates() {
         guard !installing else { return }
+        if !testing { shops.warm() }
         software.startup()
         if atHome, panel == nil, fileDates() != scannedFiles {
             reloadLibrary()
@@ -571,7 +592,7 @@ final class Console: ObservableObject {
         if let panel {
             switch panel {
             case .libraryGame: logReturn = (panel, 2)
-            case .library, .gameStats: logReturn = (panel, row)
+            case .library, .gameStats, .shops: logReturn = (panel, row)
             default: break
             }
         }

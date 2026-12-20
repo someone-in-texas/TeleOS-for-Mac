@@ -14,6 +14,34 @@ TeleOS runs installed games from disk. A network connection is optional. For the
 
 These are the defaults when no policy is installed. Checkouts and GitHub XML imports can receive an offer for a new commit with an unchanged version. A manually rebuilt app can be newer or older than its checkout. TeleOS records the commit it was built from and detects a new checkout source or branch. Rebuild manually after deliberately changing either. Keep the original checkout on disk.
 
+## Quiet TeleOS commits
+
+Console maintainers can keep an individual commit out of update reminders. Add this exact Git trailer in a final paragraph separated from the subject or body by a blank line.
+
+```text
+Refresh the screenshots
+
+TeleOS-Update: quiet
+```
+
+The marker works for any files, including documentation, scripts, pictures and videos. Without it, even a README edit can trigger a console update. Use the trailer once. A title, quoted example, duplicate marker or unrecognized value leaves the commit visible. When squashing or merging, choose the message that lands on the tracked branch. A merge has its own marker and TeleOS follows its first parent.
+
+If every commit since the installed build is quiet, there is no new offer. An earlier regular update stays available under its original version or commit, so hiding it still works. The next regular commit uses the normal reminder rule. Review and installation always use the exact current branch tip, which includes the quiet changes. Native code still requires separate approval. This marker has no effect on independent games, controllers or catalogs.
+
+When the tip differs from the installed build, TeleOS checks [commit messages and parents](https://docs.github.com/en/rest/commits/commits#list-commits) at GitHub revisions, up to four requests of 30 commits. If it cannot verify the history within those limits, it leaves the app in place and reports the problem in Updates.
+
+## Updates from shops
+
+A shop version controls its shelves. Each listed package has its own revision. The last verified subscription and visit history live under `MyShops/Subscriptions`. The private Mac cache holds verified GitHub snapshots and previews. Treat the subscription list, cache, local screenshots and private repository names as personal data. Keep them out of public archives and issue reports.
+
+* **Compatibility** — authors can declare a [minimum TeleOS version](../SHOP-SPEC.md#require-a-teleos-version). The console checks the offered revision on every install and update. Upgrade TeleOS first in Settings → Updates if prompted. The installed version stays available.
+* A **pinned** copy follows the shop that installed it. The next reviewed commit must be a forward change on the same source and contain a higher numeric package version. Removing the shop pauses this channel. A change to a cover or the developer’s branch alone cannot trigger it.
+* A **direct** GitHub copy keeps its original branch or release policy. Browsing a different shop or a fork never switches that choice. Use Settings → Updates to check the installed source independently.
+* A **local folder** installs as a separate copy. Updates require separate review. A controller mapping imports only its XML. The original folder stays intact.
+* A third-party developer may require an external step. Open the displayed HTTPS address only if you trust the operator. The developer controls access to the software on GitHub. TeleOS never processes payment or collects age or account details. Review the actual repository separately.
+
+On Home, automatic checks can revisit up to two stale catalog sources and the first four listings of a featured shelf per pass. Checks are normally daily. Disabling automatic checks stops background GitHub work. Opening a shop or a detail page loads the requested information, and **⌘R** requests a fresh check. Screenshots and developer notes load on demand. Private access always uses the existing GitHub CLI opt-in. A network error never grants permission to install from stale evidence.
+
 ## Package update policies
 
 Open an item in **Settings → Updates** to see its source, installed version and alert rule. Independent authors can set `updatePolicy` in the [cartridge](../CARTRIDGE-SPEC.md#choose-when-players-hear-about-an-update) or [controller](../CONTROLLER-SPEC.md#update-policy) manifest. This leaves the native TeleOS updater and bundled software on their existing path.

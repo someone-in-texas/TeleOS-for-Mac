@@ -14,6 +14,7 @@ public struct GitHubInstaller: Sendable {
     public let controllers: ControllerCatalog
     public let games: [Cartridge]
     public let application: URL?
+    private let teleOSVersion: String?
     let client: GitHubClient
     var transfer: @Sendable (GitCheckout, GitRevision, GitHubClient, Bool) throws -> Void = {
         try $0.fetch($1, client: $2, shallow: $3)
@@ -21,12 +22,13 @@ public struct GitHubInstaller: Sendable {
 
     public init(
         client: GitHubClient, personal: URL, games: [Cartridge], controllers: ControllerCatalog,
-        application: URL? = nil
+        application: URL? = nil, teleOSVersion: String? = nil
     ) {
         self.client = client
         self.games = games
         self.controllers = controllers
         self.application = application
+        self.teleOSVersion = teleOSVersion
         gamesFolder = personal.appendingPathComponent("MyCartridges", isDirectory: true)
     }
 
@@ -37,8 +39,17 @@ public struct GitHubInstaller: Sendable {
         return path
     }
 
-    private func checkDestination(_ release: GitHubRelease, old: InstalledPackage?) throws {
+    private func checkDestination(_ release: GitHubRelease, old: InstalledPackage?, pin: ShopPin?) throws {
+        try release.info.checkCompatibility(with: teleOSVersion)
+        if let pin {
+            try pin.verify(release)
+            let parent = release.info.kind == .game ? gamesFolder : controllers.personal
+            guard parent.resolvingSymlinksInPath().path == parent.path,
+                old == nil || old?.folder.deletingLastPathComponent().path == parent.standardizedFileURL.path
+            else { throw CartridgeError("Install a pinned package only in its local personal library.") }
+        }
         if let old {
+            try old.checkChannel(pin)
             let file = old.folder.appendingPathComponent(old.kind.manifest)
             guard old.folder.resolvingSymlinksInPath().path == old.folder.path,
                 file.resolvingSymlinksInPath().path == file.path,
@@ -76,10 +87,15 @@ public struct GitHubInstaller: Sendable {
         }
     }
 
-    private func checkSource(_ release: GitHubRelease, updating old: InstalledPackage?) async throws {
+    private func checkSource(_ release: GitHubRelease, updating old: InstalledPackage?, pin: ShopPin?) async throws
+    {
         let current: GitHubRelease
         if let old {
-            current = try await client.candidate(for: old)
+            current = try await client.candidate(for: old, pin: pin)
+        } else if let pin {
+            current = try await client.pinnedPackage(
+                source: release.revision.source, branch: release.revision.branch, commit: pin.commit,
+                kind: release.info.kind, subdirectory: pin.subdirectory)
         } else if release.tag != nil {
             current = try await client.publishedRelease(
                 source: release.revision.source, branch: release.revision.branch, kind: release.info.kind)
@@ -125,10 +141,11 @@ public struct GitHubInstaller: Sendable {
         }
     }
 
-    private func publishMapping(_ release: GitHubRelease, at folder: URL, old: InstalledPackage?) throws
+    private func publishMapping(_ release: GitHubRelease, at folder: URL, old: InstalledPackage?, pin: ShopPin?)
+        throws
         -> UpdateResult
     {
-        let receipt = InstallReceipt(release, xmlOnly: true)
+        let receipt = InstallReceipt(release, xmlOnly: true, pin: pin)
         let data = try ControllerProfile.read(folder)
         if let old {
             let file = old.folder.appendingPathComponent("Controller.xml")
@@ -136,7 +153,7 @@ public struct GitHubInstaller: Sendable {
                 .appendingPathComponent("Controller.xml")
             try data.write(to: backup, options: .withoutOverwriting)
             do {
-                try checkDestination(release, old: old)
+                try checkDestination(release, old: old, pin: pin)
                 try SystemReplacement.exchange(file, backup)
             } catch {
                 try? FileManager.default.removeItem(at: backup.deletingLastPathComponent())
@@ -150,11 +167,11 @@ public struct GitHubInstaller: Sendable {
             application: nil)
     }
 
-    private func publishGame(_ release: GitHubRelease, at folder: URL, old: InstalledPackage?) throws
+    private func publishGame(_ release: GitHubRelease, at folder: URL, old: InstalledPackage?, pin: ShopPin?) throws
         -> UpdateResult
     {
         let fm = FileManager.default
-        let receipt = InstallReceipt(release)
+        let receipt = InstallReceipt(release, pin: pin)
         if let old, old.folder.deletingLastPathComponent().path == gamesFolder.standardizedFileURL.path {
             // Swap only a direct, non-Git personal subfolder. Preserve all
             // original ZIP contents in a hidden sibling for recovery.
@@ -162,7 +179,7 @@ public struct GitHubInstaller: Sendable {
                 old.folder.lastPathComponent, isDirectory: true)
             try fm.moveItem(at: folder, to: backup)
             do {
-                try checkDestination(release, old: old)
+                try checkDestination(release, old: old, pin: pin)
                 try SystemReplacement.exchange(old.folder, backup)
             } catch {
                 try? fm.removeItem(at: backup.deletingLastPathComponent())
@@ -172,7 +189,8 @@ public struct GitHubInstaller: Sendable {
         }
         // Never exchange an arbitrary external directory, which may contain
         // unrelated documents. Install a new personal copy and keep the old one.
-        let target = gamesFolder.appendingPathComponent(release.revision.source.folder, isDirectory: true)
+        let name = pin?.subdirectory.map { ($0 as NSString).lastPathComponent } ?? release.revision.source.folder
+        let target = gamesFolder.appendingPathComponent(name, isDirectory: true)
         guard !fm.fileExists(atPath: target.path) else {
             throw CartridgeError("A folder with this name already exists in MyCartridges.")
         }
@@ -183,6 +201,8 @@ public struct GitHubInstaller: Sendable {
     public func install(
         _ release: GitHubRelease, updating old: InstalledPackage? = nil,
         confirmedNativeBuild: Bool = false,
+        pin: ShopPin? = nil,
+        authorize: @Sendable () async throws -> Void = {},
         progress: @Sendable (String) -> Void = { _ in }
     ) async throws -> UpdateResult {
         let kind = release.info.kind
@@ -190,9 +210,10 @@ public struct GitHubInstaller: Sendable {
             throw CartridgeError("Building TeleOS requires separate confirmation.")
         }
         let fm = FileManager.default
-        try checkDestination(release, old: old)
+        try await authorize()
+        try checkDestination(release, old: old, pin: pin)
         progress("Rechecking the reviewed GitHub revision…")
-        try await checkSource(release, updating: old)
+        try await checkSource(release, updating: old, pin: pin)
         let checkout = old?.checkout
         let clone = checkout == nil && kind == .game
         if clone {
@@ -213,14 +234,17 @@ public struct GitHubInstaller: Sendable {
         }
         progress("Fetching " + release.revision.short + " from GitHub…")
         try transfer(repo, release.revision, client, checkout == nil)
-        try repo.checkTree(release)
+        if pin?.subdirectory == nil { try repo.checkTree(release) }
         progress("Checking files and package identity…")
+        let branchTip = release.tag == nil && pin == nil
         let folder: URL
-        if let checkout {
+        if let directory = pin?.subdirectory {
+            folder = try repo.exportPackage(release, subdirectory: directory, under: temp)
+        } else if let checkout {
             try repo.checkForward(from: checkout, to: release.revision)
             folder = try repo.export(release.revision, under: temp)
         } else if clone {
-            try repo.checkoutNew(release.revision, branchTip: release.tag == nil)
+            try repo.checkoutNew(release.revision, branchTip: branchTip)
             folder = repo.root
         } else {
             // Only extract Controller.xml, even if other files were published.
@@ -238,22 +262,32 @@ public struct GitHubInstaller: Sendable {
             swap = try SystemReplacement.build(
                 at: folder, application: application, checkout: repo.root, release: release)
         }
-        if kind == .system || release.tag != nil {
-            // Re-read the tag after the transfer too. A release must never
-            // be replaced with the tip of its branch after review.
-            try await checkSource(release, updating: old)
-        }
+        // The owner, branch or manifest can change during any transfer,
+        // including ordinary branch installs from a shop listing.
+        try await checkSource(release, updating: old, pin: pin)
         try Task.checkCancellation()
-        try checkDestination(release, old: old)
+        // Consent can be revoked while a package is downloading. Make this
+        // the last suspension point before making anything visible.
+        try await authorize()
+        try Task.checkCancellation()
         progress("Finishing installation…")
-        if let checkout {
-            try repo.advance(from: checkout, to: release.revision, branchTip: release.tag == nil)
-            if let swap { try SystemReplacement.exchange(swap.application, swap.previous) }
-            committed = true
-            return UpdateResult(
-                receipt: InstallReceipt(release), folder: repo.root, backup: swap?.previous, application: swap)
+        func activate() throws -> UpdateResult {
+            try checkDestination(release, old: old, pin: pin)
+            if kind != .system { try verifyFiles(release, in: folder, old: old) }
+            try Task.checkCancellation()
+            if let checkout {
+                try repo.advance(from: checkout, to: release.revision, branchTip: branchTip)
+                if let swap { try SystemReplacement.exchange(swap.application, swap.previous) }
+                committed = true
+                return UpdateResult(
+                    receipt: InstallReceipt(release, pin: pin), folder: repo.root, backup: swap?.previous,
+                    application: swap)
+            }
+            if clone { return try publishGame(release, at: folder, old: old, pin: pin) }
+            return try publishMapping(release, at: folder, old: old, pin: pin)
         }
-        if clone { return try publishGame(release, at: folder, old: old) }
-        return try publishMapping(release, at: folder, old: old)
+        if kind == .system { return try activate() }
+        return try LocalShopInstall.withCheckedID(
+            release.info.id, in: gamesFolder.deletingLastPathComponent(), excluding: old?.folder, activate)
     }
 }

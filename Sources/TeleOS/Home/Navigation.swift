@@ -83,6 +83,10 @@ extension Console {
         }
         if fromController, case .power = panel { return }
         resetPointer()
+        if browsingShops, action != .home {
+            shops.handle(action, fromController: fromController)
+            return
+        }
         if case .gallery = panel, action != .home {
             if gallery.handle(action) {
                 dismissPanel()
@@ -191,6 +195,7 @@ extension Console {
         case .controllers: present(.controllers)
         case .gallery: present(.gallery)
         case .stats: present(.stats)
+        case .shops: openShops()
         case .settings: present(.settings)
         case .allGames: present(.library)
         case .fullScreen:
@@ -230,6 +235,10 @@ extension Console {
         resetPointer()
         var returnRow = 0
         switch panel {
+        case .closeGame where returnToShop:
+            panel = .shops
+            shops.loadVisible()
+            shops.changedPage()
         case .libraryGame(let id):
             panel = .library
             returnRow = libraryGames.firstIndex { $0.id == id } ?? 0
@@ -571,7 +580,7 @@ extension Console {
             ]
         case .help, .teleOSLog, .problem, .testPad:
             return [Choice("checkmark", "Done") { self.dismissPanel() }]
-        case .stats, .gallery, nil: return []
+        case .stats, .gallery, .shops, nil: return []
         }
     }
 

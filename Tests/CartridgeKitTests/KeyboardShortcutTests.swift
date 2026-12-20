@@ -9,12 +9,13 @@ struct KeyboardShortcutTests {
         #expect(keys[.home]?.display == "⌘H")
         #expect(keys[.hide]?.display == "⇧⌘H")
         #expect(keys[.controllers]?.display == "⌘K")
+        #expect(keys[.shops]?.display == "⌘B")
         #expect(keys[.settings]?.display == "⌘,")
         #expect(keys[.fullScreen]?.display == "⌃⌘F")
         for action in ShortcutAction.allCases {
             #expect(keys.action(for: action.defaultShortcut) == action)
         }
-        #expect(keys.action(for: KeyChord("b")) == nil)
+        #expect(keys.action(for: KeyChord("b", modifiers: [])) == nil)
         #expect(keys.action(for: KeyChord("h", modifiers: [])) == nil)
         #expect(keys.assign(nil, to: .home) == nil)
         #expect(keys.action(for: KeyChord("H")) == nil)
@@ -41,7 +42,7 @@ struct KeyboardShortcutTests {
 
     @Test func protectsEditingAndFixedCommands() {
         var keys = KeyboardShortcuts()
-        for key in ["a", "x", "c", "v", "z", "b", "i", "u", "q", "m", "w", "o", "r", "l", "y", "?"] {
+        for key in ["a", "x", "c", "v", "z", "i", "u", "q", "m", "w", "o", "r", "l", "y", "?"] {
             #expect(keys.assign(KeyChord(key), to: .controllers) != nil)
         }
         for key in ["s", "g", "w", "z", "/"] {
@@ -53,6 +54,33 @@ struct KeyboardShortcutTests {
         #expect(keys.assign(KeyChord("p", modifiers: []), to: .hide) != nil)
         #expect(keys.assign(KeyChord("j", modifiers: [.control, .shift]), to: .hide) != nil)
         #expect(keys == KeyboardShortcuts())
+    }
+
+    @Test func shopsInheritsDefaultAlongsideEarlierOverrides() throws {
+        let domain = "TeleOS.shortcuts." + UUID().uuidString
+        let defaults = try #require(UserDefaults(suiteName: domain))
+        defer { defaults.removePersistentDomain(forName: domain) }
+        let legacy: [String: KeyChord?] = ["home": KeyChord("j"), "controllers": nil]
+        defaults.set(try JSONEncoder().encode(legacy), forKey: "keyboardShortcuts")
+        var keys = KeyboardShortcuts(defaults: defaults)
+        #expect(keys.action(for: KeyChord("b")) == .shops)
+        #expect(keys.action(for: KeyChord("j")) == .home)
+        #expect(keys[.controllers] == nil)
+        #expect(keys.assign(KeyChord("B"), to: .hide)?.contains("Shops") == true)
+        #expect(keys.assign(KeyChord("j"), to: .shops)?.contains("Home") == true)
+        let custom = KeyChord("b", modifiers: [.command, .shift])
+        #expect(keys.assign(custom, to: .shops) == nil)
+        #expect(keys.action(for: KeyChord("b")) == nil)
+        keys.save(to: defaults)
+        #expect(KeyboardShortcuts(defaults: defaults) == keys)
+        #expect(keys.assign(nil, to: .shops) == nil)
+        keys.save(to: defaults)
+        #expect(KeyboardShortcuts(defaults: defaults)[.shops] == nil)
+        #expect(keys.assign(ShortcutAction.shops.defaultShortcut, to: .shops) == nil)
+        keys.save(to: defaults)
+        #expect(KeyboardShortcuts(defaults: defaults) == keys)
+        #expect(keys[.home] == KeyChord("j"))
+        #expect(keys[.controllers] == nil)
     }
 
     @Test func persistClearsAndSwaps() throws {

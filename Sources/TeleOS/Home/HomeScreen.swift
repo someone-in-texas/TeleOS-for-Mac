@@ -64,6 +64,8 @@ struct HomeScreen: View {
                         .shadow(color: .black, radius: 8 * l.s)
                     } else if console.state == .loading || console.state == .stopping {
                         transitionScreen(l)
+                    } else if case .shops = console.panel {
+                        ShopScreen(console: console, store: console.shops, l: l)
                     } else if case .gallery = console.panel {
                         GalleryScreen(console: console, gallery: console.gallery, l: l)
                     } else if case .stats = console.panel {
@@ -332,11 +334,6 @@ struct HomeScreen: View {
                 let keyboardOnly = item == .fullScreen && console.usingPad
                 let active = enabled && console.tool == item && !keyboardOnly
                 let full = item == .fullScreen && console.isFullscreen
-                let tint: [Color] = [
-                    .ice, Color(red: 0.96, green: 0.79, blue: 1),
-                    Color(red: 1, green: 0.81, blue: 0.47),
-                    Color(red: 0.75, green: 0.83, blue: 1), Color(red: 0.68, green: 1, blue: 0.85),
-                ]
                 Button {
                     console.perform(item)
                 } label: {
@@ -352,7 +349,15 @@ struct HomeScreen: View {
                             Circle().stroke(.white.opacity(0.29), lineWidth: 1.4 * l.s)
                             Image(systemName: full ? "arrow.down.right.and.arrow.up.left" : item.icon)
                                 .font(.system(size: 31 * l.s, weight: .medium))
-                                .foregroundStyle(tint[item.rawValue])
+                                .foregroundStyle(toolColor(item))
+                            if item == .shops
+                                && console.shops.shops.contains(where: {
+                                    $0.subscription?.arrivals.isEmpty == false
+                                })
+                            {
+                                Image(systemName: "sparkles").font(l.font(24, .bold)).foregroundStyle(.mint)
+                                    .offset(x: 32 * l.s, y: -28 * l.s).accessibilityLabel("New arrivals")
+                            }
                             if active {
                                 Circle().stroke(Color.ice, lineWidth: 3 * l.s).padding(-5 * l.s)
                                     .shadow(color: .cyan, radius: 8 * l.s)
@@ -380,10 +385,22 @@ struct HomeScreen: View {
         }.animation(reduced ? nil : .easeOut(duration: 0.16), value: console.tool)
     }
 
+    private func toolColor(_ item: HomeTool) -> Color {
+        switch item {
+        case .controllers, .allGames: return .ice
+        case .gallery: return Color(red: 0.96, green: 0.79, blue: 1)
+        case .stats: return Color(red: 1, green: 0.81, blue: 0.47)
+        case .shops: return Color(red: 0.49, green: 1, blue: 0.87)
+        case .settings: return Color(red: 0.75, green: 0.83, blue: 1)
+        case .fullScreen: return Color(red: 0.68, green: 1, blue: 0.85)
+        }
+    }
+
     private func toolHelp(_ item: HomeTool) -> String {
         switch item {
         case .fullScreen: return console.shortcutHint(.fullScreen)
         case .controllers: return console.shortcutHint(.controllers)
+        case .shops: return console.shortcutHint(.shops)
         case .settings: return console.shortcutHint(.settings)
         case .gallery: return "View screenshots and try filters (V)"
         default: return item.name

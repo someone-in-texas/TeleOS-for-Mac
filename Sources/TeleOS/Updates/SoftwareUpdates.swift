@@ -12,8 +12,11 @@ private struct PendingVersion: Codable {
     let commit: String
     let policy: UpdatePolicy?
     let installedManifest: String?
+    let installedPin: ShopPin?
+    let offeredPin: ShopPin?
+    let minimum: String?
 
-    init(_ package: InstalledPackage, _ release: GitHubRelease) {
+    init(_ package: InstalledPackage, _ release: GitHubRelease, pin: ShopPin?) {
         source = package.source
         branch = package.branch
         installed = package.revision?.commit ?? package.digest
@@ -22,11 +25,23 @@ private struct PendingVersion: Codable {
         commit = release.revision.short
         policy = package.updatePolicy
         installedManifest = package.digest
+        installedPin = package.pin
+        offeredPin = pin
+        minimum = release.info.minimumTeleOSVersion
     }
     func applies(to package: InstalledPackage) -> Bool {
         source.matches(package.source) && branch == package.branch
             && installed == (package.revision?.commit ?? package.digest)
             && policy == package.updatePolicy && (installedManifest == nil || installedManifest == package.digest)
+            && installedPin == package.pin && (installedPin == nil) == (offeredPin == nil)
+    }
+
+    func label(for package: InstalledPackage) -> String {
+        display == package.displayVersion ? commit : display
+    }
+
+    var requiredUpgrade: String? {
+        ReleaseInfo.requiresUpgrade(from: Resources.version, minimum: minimum) ? minimum : nil
     }
 }
 
@@ -34,7 +49,12 @@ private struct PendingVersion: Codable {
 final class SoftwareUpdates {
     weak var console: Console?
     private let defaults: UserDefaults
-    private var receipts: [String: InstallReceipt]
+    /// A missing key is a fresh installation. An unreadable ledger must never
+    /// make an existing shop checkout eligible for a direct branch update.
+    private var receipts: [String: InstallReceipt]?
+    var receiptsValid: Bool { receipts != nil }
+    private static let receiptIssue =
+        "Can’t read the GitHub installation records. Restore your TeleOS preferences from a backup and restart before installing or updating."
     private var observations: [String: UpdateObservation]
     private var pending: [String: PendingVersion]
     private var checked = Set<String>()
@@ -44,11 +64,12 @@ final class SoftwareUpdates {
     private(set) var packages = [InstalledPackage]()
     private(set) var issues = [String]()
     private(set) var checking: String?
-    private(set) var message: String?
+    private var checkMessage: String?
+    var message: String? { receiptsValid ? checkMessage : Self.receiptIssue }
     private var scan: Task<Void, Never>?
     private var serial = 0
     var installing: String? { didSet { changed() } }
-    var reviewing = false
+    var reviewing = false { didSet { changed() } }
     #if DEBUG
     var fixture: GitHubRelease?
     #endif
@@ -58,7 +79,7 @@ final class SoftwareUpdates {
     var lastCheck: Date? { defaults.object(forKey: "githubLastChecked") as? Date }
     var count: Int {
         packages.filter { item in
-            guard let notice = pending[item.id] else { return false }
+            guard let notice = notice(for: item) else { return false }
             return reminders.shows(item.id, version: notice.version)
         }.count
     }
@@ -70,7 +91,13 @@ final class SoftwareUpdates {
             guard let data = defaults.data(forKey: key) else { return fallback }
             return (try? JSONDecoder().decode(T.self, from: data)) ?? fallback
         }
-        receipts = read("githubReceipts", [:])
+        if let value = defaults.object(forKey: "githubReceipts") {
+            receipts = (value as? Data).flatMap {
+                try? JSONDecoder().decode([String: InstallReceipt].self, from: $0)
+            }
+        } else {
+            receipts = [:]
+        }
         observations = read("githubObservations", [:])
         pending = read("githubAvailable", [:])
         reminders = read("githubReminders", UpdateReminders())
@@ -83,25 +110,39 @@ final class SoftwareUpdates {
 
     func setAutomatic(_ enabled: Bool) {
         defaults.set(enabled, forKey: "checkGitHub")
+        console?.shops.lastWarm = nil
+        if enabled { console?.shops.warm() } else { console?.shops.stopNetwork() }
         if enabled { refresh(online: true) } else { stop() }
         changed()
     }
 
     func setLogin(_ enabled: Bool) {
         stop()
+        console?.shops.stopNetwork()
         defaults.set(enabled, forKey: "useGitHubCLI")
         explanations.removeAll()
-        message = nil
+        checkMessage = nil
         changed()
     }
 
-    func version(_ item: InstalledPackage) -> String? { pending[item.id]?.version }
-    func display(_ item: InstalledPackage) -> String? {
-        guard let notice = pending[item.id] else { return nil }
-        return notice.display == item.displayVersion ? notice.commit : notice.display
+    private func notice(for item: InstalledPackage) -> PendingVersion? {
+        guard receiptsValid, let notice = pending[item.id], notice.applies(to: item) else { return nil }
+        if item.pin != nil {
+            guard let shops = console?.shops, !shops.loading, shops.approvedPin(item) == notice.offeredPin else {
+                return nil
+            }
+        }
+        return notice
     }
+    func version(_ item: InstalledPackage) -> String? { notice(for: item)?.version }
+    func display(_ item: InstalledPackage) -> String? { notice(for: item)?.label(for: item) }
+    func requiredUpgrade(_ item: InstalledPackage) -> String? { notice(for: item)?.requiredUpgrade }
     func status(_ item: InstalledPackage) -> String {
-        if let next = display(item) { return "Update to " + next }
+        if let notice = notice(for: item) {
+            let next = notice.label(for: item)
+            if let minimum = notice.requiredUpgrade { return "\(next) needs TeleOS \(minimum)" }
+            return "Update to " + next
+        }
         if explanations[item.id] != nil { return "Local copy" }
         return checked.contains(item.id) ? "Up to date" : "Installed"
     }
@@ -147,21 +188,27 @@ final class SoftwareUpdates {
     /// Always refresh the local inventory before a network check. Switching
     /// a library or changing a clone cannot reuse another source's reminder.
     func refresh(online: Bool) {
-        guard let c = console, !c.testing, !reviewing, installing == nil, checking == nil else { return }
+        guard let c = console, let saved = receipts, !reviewing, installing == nil, checking == nil else { return }
+        if c.testing {
+            #if DEBUG
+            guard !online, CommandLine.arguments.contains("--shop-live") else { return }
+            #else
+            return
+            #endif
+        }
         stop()
         let ticket = serial
         let games = c.games
         let catalog = c.hub.catalog
-        let source = Resources.checkout
-        let revision = Resources.installedRevision
+        let source = c.testing ? nil : Resources.checkout
+        let revision = c.testing ? nil : Resources.installedRevision
         let version = Resources.versionLabel.replacingOccurrences(of: "Version ", with: "").replacingOccurrences(
             of: "  ·  ", with: " · ")
-        let saved = receipts
         let observed = observations
         let login = useLogin
         if online {
             checking = "Reading installed versions…"
-            message = nil
+            checkMessage = nil
         }
         changed()
         scan = Task { [weak self] in
@@ -184,38 +231,76 @@ final class SoftwareUpdates {
                 let client = try await Task.detached(priority: .utility) { try GitHubClient(useGitHubCLI: login) }
                     .value
                 for item in list.packages {
+                    if item.pin != nil {
+                        await self.console?.shops.firstLoad?.value
+                        guard self.console?.shops.loading == false else { continue }
+                    }
                     guard self.serial == ticket, self.console?.atHome == true else { return }
+                    let pin = self.console?.shops.approvedPin(item)
+                    if item.pin != nil && pin == nil {
+                        self.pending[item.id] = nil
+                        self.explanations[item.id] =
+                            "This copy follows its original shop. Check the shop for a newer reviewed version."
+                        self.savePending()
+                        continue
+                    }
                     self.checking = "Checking " + item.title + "…"
                     self.changed()
                     do {
-                        let release = try await client.candidate(for: item)
+                        let (release, reminder) = try await client.checkedUpdate(for: item, pin: pin)
                         guard self.serial == ticket else { return }
-                        let available = try await Task.detached(priority: .utility) { try item.available(release) }
-                            .value
+                        let available = try await Task.detached(priority: .utility) {
+                            try reminder != nil && item.available(release)
+                        }.value
                         guard self.serial == ticket else { return }
-                        try self.record(release, for: item, available: available)
+                        guard pin == self.console?.shops.approvedPin(item) else { continue }
+                        try self.record(reminder ?? release, for: item, available: available)
                     } catch {
                         guard self.serial == ticket else { return }
+                        guard pin == self.console?.shops.approvedPin(item) else { continue }
                         self.unavailable(item, error: error)
                     }
                 }
             } catch {
                 guard self.serial == ticket else { return }
-                self.message = error.localizedDescription
+                self.checkMessage = error.localizedDescription
             }
             self.defaults.set(Date(), forKey: "githubLastChecked")
         }
     }
 
     func replace(with list: UpdateInventory) {
+        guard receiptsValid else { return }
         let previous = packages
         packages = list.packages
         issues = list.issues
         let same = Set(packages.filter { previous.contains($0) }.map(\.id))
         checked.formIntersection(same)
         explanations = explanations.filter { same.contains($0.key) }
-        pending = pending.filter { key, notice in packages.contains { $0.id == key && notice.applies(to: $0) } }
-        savePending()
+        reconcilePending()
+    }
+
+    func shopsChanged() {
+        // Shops and the inventory load independently. The first to finish
+        // cannot discard a saved offer still awaiting its other half.
+        guard receiptsValid, !packages.isEmpty, console?.shops.loading == false else { return }
+        reconcilePending()
+    }
+
+    private func reconcilePending() {
+        let before = pending.count
+        pending = pending.filter { key, saved in
+            guard let item = packages.first(where: { $0.id == key }), saved.applies(to: item) else { return false }
+            if item.pin != nil, let shops = console?.shops, !shops.loading,
+                shops.approvedPin(item) != saved.offeredPin
+            {
+                checked.remove(key)
+                explanations[key] = nil
+                return false
+            }
+            return true
+        }
+        if before != pending.count { savePending() } else { changed() }
         if let console {
             if case .updateItem(let id) = console.panel, !packages.contains(where: { $0.id == id }) {
                 console.panel = .updates
@@ -233,7 +318,17 @@ final class SoftwareUpdates {
         changed()
     }
 
-    func record(_ release: GitHubRelease, for item: InstalledPackage, available: Bool = true) throws {
+    func record(
+        _ release: GitHubRelease, for item: InstalledPackage, available: Bool = true,
+        afterAccessReview: Bool = false
+    ) throws {
+        guard receiptsValid else { throw CartridgeError(Self.receiptIssue) }
+        let pin = console?.shops.approvedPin(item, afterAccessReview: afterAccessReview)
+        if item.pin != nil {
+            guard console?.shops.loading == false, pin?.commit == release.revision.commit else {
+                throw CancellationError()
+            }
+        }
         let newer = try item.hasUpdate(release)
         // The item in an open panel may predate this check. A second
         // lookup for review must still detect a tag that moved in between.
@@ -244,9 +339,11 @@ final class SoftwareUpdates {
             observations[item.id] = observation
             saveObservations()
         }
-        checked.insert(item.id)
+        // Access review is for this visit only. Keep the evidence about a
+        // published tag, but never create a route around the shop's gate.
+        if afterAccessReview { checked.remove(item.id) } else { checked.insert(item.id) }
         explanations[item.id] = nil
-        pending[item.id] = available && newer ? PendingVersion(item, release) : nil
+        pending[item.id] = available && newer && !afterAccessReview ? PendingVersion(item, release, pin: pin) : nil
         savePending()
     }
 
@@ -267,11 +364,18 @@ final class SoftwareUpdates {
     }
 
     func installed(_ result: UpdateResult, release: GitHubRelease) {
+        guard var ledger = receipts else { return }
         let key = InstalledPackage.key(release.info.kind, release.info.id)
-        receipts[key] = result.receipt
+        ledger[key] = result.receipt
+        guard let data = try? JSONEncoder().encode(ledger) else {
+            receipts = nil
+            changed()
+            return
+        }
+        receipts = ledger
+        defaults.set(data, forKey: "githubReceipts")
         observations[key] = nil
         saveObservations()
-        defaults.set(try? JSONEncoder().encode(receipts), forKey: "githubReceipts")
         backups[key] = result.backup?.path
         defaults.set(backups, forKey: "githubRecovery")
         pending[key] = nil
