@@ -90,6 +90,13 @@ Run `node --test Tests/CometRun/*.test.cjs` for a fast check of the course rules
 
 Use `scripts/smoke.sh --offscreen --campaign` to exercise the packaged game and capture each world. This scenario uses a nonpersistent store and a simulated clock. Its first pilot earns the credits spent in the Hangar. A prepared sixth file opens late courses for screenshots.
 
+#### Phase 7 release checklist for Comet Run
+
+1. Run `node --test Tests/CometRun/*.test.cjs`. The drawing checks exercise checkpoint continuity, shared road and wing lighting, steep banks, Reduce Motion and the perfect-pass glint. Inspect screenshots separately for visual quality.
+2. With `PORTABLE=1`, run `scripts/smoke.sh --offscreen --campaign`, then `--solo` and `--flight` separately. Inspect the title, seven worlds, Hangar, grid, paused flight and unlocked podiums in `.build/previews`. Repeat on an offline browser from the bundled `site/index.html`.
+3. Use a disposable older pilot with a checkpoint and ghost. Fly First Light through the first hoop, resume Moonwake at a gate and suspend and resume during a sector change. Check the gate opening, attached exhaust, ghosts, finish order and score with the same starting state and inputs.
+4. Compare an 850 × 480 window, 1080p and a 4K backing buffer where available. Include Reduce Motion, missing sheets, sharp turns, Whiteout’s steep rise and four simultaneous night boosts. Look for clipped focus, unfinished skies or corners, flickering rails and false pickup reflections. Check frame intervals and the actual canvas dimensions on the same Mac at real speed. A stepped test clock cannot establish display performance.
+
 At the end of `make check` and `make previews`, the Checks app creates a fresh, uniquely identified on-disk WebKit store. It fills all six files through the game menus in an 850 × 480 view, starts and saves a flight in each and quits. A second process verifies every name and checkpoint, checks that the controls fit the TV layout and resumes the sixth pilot on a 3840 × 2160 flight canvas. The script removes its temporary store on exit.
 
 ### Update dots after testing

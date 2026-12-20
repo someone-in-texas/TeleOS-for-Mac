@@ -175,10 +175,10 @@ extension ConsoleChecks {
             true
             """)
         try await simulate(1810)
-        try await page("finish", "clear")
+        try await page("finish")
         try await webWait(web, "\(save).wins[0]>=1 && \(save).credits>=45 && !\(save).live")
         try await simulate(54)
-        try await webWait(web, "!document.querySelector('#menu').inert")
+        try await checkPodium(web, image: "tour-clear")
         try await click("shop")
         try await page("hangar", "hangar")
         try await pad(1)

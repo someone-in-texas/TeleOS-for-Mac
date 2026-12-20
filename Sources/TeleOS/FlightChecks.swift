@@ -4,6 +4,28 @@ import CartridgeKit
 import WebKit
 
 extension ConsoleChecks {
+    /// Wait for the podium, then capture the unlocked controls. The
+    /// deterministic display clock advances independently of CSS animations.
+    static func checkPodium(_ web: WKWebView, image: String) async throws {
+        try await webWait(
+            web,
+            """
+            !document.querySelector('#menu').inert &&
+              !!document.querySelector('.podium .leaders .craft') &&
+              !!document.querySelector('.podium h2')?.textContent
+            """)
+        if quick { return }
+        if CommandLine.arguments.contains("--offscreen") {
+            _ = try await js(
+                web,
+                """
+                document.querySelector('.results').getAnimations({subtree:true})
+                  .filter(a=>a.effect.getTiming().iterations===1).forEach(a=>a.finish())
+                """)
+        }
+        try await snapshot(web, image)
+    }
+
     /// Play a full night race in the bundled game using the same input bridge
     /// as a real controller. Advance display frames without editing game state.
     static func checkStartingGrid(_ host: ConsoleWindow) async throws {
@@ -123,6 +145,13 @@ extension ConsoleChecks {
         try await advance(c)
         if fast { try await until(0) }
         try await page("finish")
+        let ready = try await js(
+            web,
+            """
+            Array.from(document.querySelectorAll('.podium .craft')).some(
+              ship => ship.querySelector('img')?.naturalWidth > 0)
+            """)
+        try require(ready as? Bool == true, "Missing the winning ship at the start of the debrief")
         try await check(
             "document.getElementById('menu').inert && document.getElementById('results').textContent.includes('P4')"
         )
@@ -136,7 +165,7 @@ extension ConsoleChecks {
         try await page("finish")
         try await preview("debrief")
         if fast { _ = try await js(web, "advanceTestDisplay(62)") }
-        try await check("!document.getElementById('menu').inert")
+        try await checkPodium(web, image: "comet-podium")
         try await tap(0, c, player: 1)
         try await page("finish")
         c.hub.simulate(index: 0, PadState())

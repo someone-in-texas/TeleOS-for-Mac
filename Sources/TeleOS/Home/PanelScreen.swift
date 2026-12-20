@@ -234,6 +234,9 @@ struct PanelScreen: View {
             VStack(alignment: .leading, spacing: 11 * l.s) {
                 release(
                     Resources.versionLabel,
+                    "Fly Comet Run 4 through seven new landscapes with your existing pilot.")
+                release(
+                    "Version 1.7.0  ·  Build 13",
                     "Games and controllers can alert you only when a new version is ready.")
                 release(
                     "Version 1.6.0  ·  Build 12",

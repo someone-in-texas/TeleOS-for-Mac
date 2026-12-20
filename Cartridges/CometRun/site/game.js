@@ -229,6 +229,7 @@
     document.body.classList.toggle('flying', state === 'flight')
     menu.hidden = by('tip').hidden = state === 'flight'
     hud.hidden = state !== 'flight'
+    menu.querySelectorAll('.craft img').forEach((sheet) => sheet.remove())
     menu.innerHTML = html
     back = onBack
     change = step
@@ -291,6 +292,38 @@
       () => title('radio')
     )
   }
+  // Draw the two faces of the cover lettering at display resolution, independent
+  // of the adaptive flight canvas. Keep the heading as text for screen readers.
+  const wordmark = `<h1><span>COMET <strong>RUN</strong></span>
+    <svg viewBox="0 0 654 232" aria-hidden="true" fill-rule="evenodd">
+      <defs>
+        <linearGradient id="pearl" x2="0" y2="1">
+          <stop stop-color="#fff"/><stop offset=".62" stop-color="#fffafc"/><stop offset="1" stop-color="#d5dcff"/>
+        </linearGradient>
+        <linearGradient id="solar" x2="0" y2="1">
+          <stop stop-color="#fff47d"/><stop offset=".43" stop-color="#ffdc37"/><stop offset="1" stop-color="#ffac12"/>
+        </linearGradient>
+        <path id="comet" d="M25 0H106L99 23H37L31 29V61H103L94 84H9L0 74V23Z
+          M133 0H208L220 12V61L197 84H121L110 73V22Z M148 23L141 30V61H181L188 54V23Z
+          M228 84V0H264L292 37L321 0H356V84H326V37L292 75L258 37V84Z
+          M365 0H457L450 21H396V32H447L440 52H396V63H456L448 84H365Z
+          M464 0H563L555 24H525V84H493V24H456Z"/>
+        <path id="run" d="M100 94H202L215 107V140L199 155H183L217 184H172L135 150V184L100 191Z
+          M135 117V135L177 131L181 127V117Z
+          M224 94H259V159H293L301 151V94H336V160L311 184H238L224 170Z
+          M345 184V94H381L429 143V94H463V184H429L379 134V178Z
+          M12 132L91 120V132Z M9 153L91 141V153Z M472 120H554L472 132Z M472 141H549L472 153Z"/>
+      </defs>
+      <g transform="matrix(1 -.05 -.41 1 78 32)">
+        <g fill="#1c0c33" stroke="#1c0c33" stroke-width="9" stroke-linejoin="round" transform="translate(9 9)">
+          <use href="#comet"/><use href="#run"/>
+        </g>
+        <use href="#comet" fill="#7665ac" x="4" y="4"/>
+        <use href="#run" fill="#bb4827" x="4" y="4"/>
+        <use href="#comet" fill="url(#pearl)"/>
+        <use href="#run" fill="url(#solar)"/>
+      </g>
+    </svg></h1>`
   function title(id = 'campaign') {
     run = null
     profile = null
@@ -298,7 +331,8 @@
     page(
       'title',
       '<section id="front"><div class="eyebrow">STARFALL CIRCUIT</div>' +
-        '<h1>COMET <strong>RUN</strong></h1><div class="stack">' +
+        wordmark +
+        '<div class="stack">' +
         action('campaign', 'Campaign', () => choose('tour'), '', C.tour.length + ' courses') +
         action('endless', 'Endless', () => choose('endless'), '', 'Survival') +
         action('daily', 'Daily Run', () => choose('daily'), '', 'Today’s route') +
@@ -739,7 +773,7 @@
           .map(([name, color], i) =>
             btn(
               'paint' + i,
-              '<i title="' + name + '" style="background:' + color + '"></i>',
+              '<i role="img" aria-label="' + name + '" title="' + name + '" style="background:' + color + '"></i>',
               () => hangar('equip', i),
               i === preview ? 'on' : ''
             )
@@ -887,6 +921,23 @@
     )
     showGrid()
   }
+  // Grid and finish portraits use the straight-ahead tile of the same
+  // 5 × 5 bank sheets as the fleet. Never build a URL from arbitrary save text.
+  function portrait(i, paint = 0) {
+    const livery = [Number.isInteger(paint) && C.paints[paint] ? paint : 0, 7, 8, 9][i]
+    return `<i class="craft" aria-hidden="true"><span data-livery="${livery}"></span></i>`
+  }
+  // A CSS URL would reload the sheet from the cartridge at the finish.
+  // Use the decoded image that just crossed the stripe, including on a tie.
+  function showPortraits() {
+    for (const slot of menu.querySelectorAll('.craft span')) {
+      const sheet = view.portrait(Number(slot.dataset.livery))
+      if (sheet.complete && !sheet.naturalWidth) continue
+      sheet.alt = ''
+      sheet.draggable = false
+      slot.append(sheet)
+    }
+  }
   function showGrid() {
     by('grid').innerHTML = view.colors
       .map((color, i) => {
@@ -897,9 +948,9 @@
           i < grid.length
             ? '<b>P' +
               (i + 1) +
-              '</b><i style="background-image:url(fleet/bank-' +
-              [0, 7, 8, 9][i] +
-              '.webp)"></i><strong>' +
+              '</b>' +
+              portrait(i) +
+              '<strong>' +
               label +
               '</strong><small>' +
               (i ? 'Ready' : 'Race leader') +
@@ -916,6 +967,7 @@
         )
       })
       .join('')
+    showPortraits()
     const waiting = by('takeoff').disabled
     by('takeoff').disabled = grid.length < 2
     if (grid.length < 2 && selected?.id === 'takeoff') {
@@ -964,7 +1016,7 @@
     sound.cue('select')
   }
   function notify(type, p, value) {
-    view.event(type, p, value)
+    view.event(type, p, value, run)
     sound.cue(type, p)
     if (type === 'sector') {
       scene(run.world)
@@ -1094,6 +1146,15 @@
       )
     } else if (mode === 'paused') back()
   }
+  function podium(title, leaders, paint, caption) {
+    const ships = leaders
+      .map((i) => {
+        const tag = leaders.length > 1 ? `<figcaption>P${i + 1}</figcaption>` : ''
+        return `<figure style="--pilot:${view.colors[i]}">${portrait(i, paint)}${tag}</figure>`
+      })
+      .join('')
+    return `<section class="podium"><h2>${title}</h2><div class="leaders">${ships}</div>${caption}</section>`
+  }
   function finish() {
     const r = run,
       p = r.pilots[0],
@@ -1105,7 +1166,8 @@
       msg = '',
       actions = '',
       first = 'again',
-      result = ''
+      result = '',
+      leaders = [0]
     const roster = race ? r.pilots.map((p) => p.pad) : []
     const again = () => {
       // Give missing guests a chance to reconnect instead of launching
@@ -1121,10 +1183,18 @@
         store(raceKey(), high)
         msg = 'New record'
       } else msg = 'Best ' + fmt(raceBest())
-      result = [...r.pilots]
-        .sort((a, b) => b.score - a.score)
-        .map((s) => 'P' + (s.i + 1) + '   ·   ' + s.score + ' points')
-        .join('\n')
+      const places = [...r.pilots].sort((a, b) => b.score - a.score)
+      leaders = places.filter((s) => s.score === high).map((s) => s.i)
+      if (places.length > 1) {
+        titleText = leaders.length > 1 ? 'Tie for first' : 'P' + (leaders[0] + 1) + ' wins!'
+        msg = 'Finish &nbsp; / &nbsp; ' + msg
+      }
+      result = places
+        .map((s) => {
+          const rank = s.score === high ? ' class="first"' : ''
+          return `<div${rank} style="--pilot:${view.colors[s.i]}"><b>P${s.i + 1}</b> · <span>${s.score} points</span></div>`
+        })
+        .join('')
     } else {
       save()
       msg =
@@ -1183,22 +1253,24 @@
     if (race) actions += action('crew', 'Starting grid', () => lobby(roster))
     if (tour) actions += action('shop', 'Hangar', () => hangar())
     actions += action('exit', tour ? 'Course map' : 'Title screen', exit)
+    const summary = '<div id="results">' + result + '</div>'
+    const caption = race ? '<strong>' + r.pilots[leaders[0]].score + ' points</strong>' : summary
     page(
       'finish',
-      '<section class="dialog results"><div class="eyebrow">' +
+      '<section class="results">' +
+        podium(titleText, leaders, r.paint, caption) +
+        '<section class="dialog"><div class="eyebrow">' +
         msg +
-        '</div><h2>' +
-        titleText +
-        '</h2><div id="results">' +
-        result +
         '</div>' +
+        (race ? summary : '') +
         details +
         '<div id="hold"><i></i></div><div class="stack">' +
         actions +
-        '</div></section>',
+        '</div></section></section>',
       first,
       exit
     )
+    showPortraits()
     sound.cue((tour && !award.won) || !p.hp ? 'lost' : 'win')
   }
 

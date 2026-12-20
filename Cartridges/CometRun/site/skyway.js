@@ -1,7 +1,7 @@
 'use strict'
 // Each silhouette has its own sequence of straights, cutbacks, climbs and
 // banked switchbacks. Depth 1 is the hit plane in every camera pose.
-const Skyway = (() => {
+const Skyway = ((rules) => {
   const routes = [
     [0, 0.82, 1, -0.24, -0.21, -0.89, -0.54, 0.52],
     [0.78, 0.94, -0.78, -0.81, 0.24, 0.95, 0, -0.73],
@@ -40,464 +40,446 @@ const Skyway = (() => {
       0.335 + 0.46 * z * (0.39 + 0.61 * z) + c.lift * reach * (1 + z * 0.75) + c.bank * lane * k * reach
     return { x: w * (0.5 + offset + lane * 0.417 * k), y: h * (y + 0.08 * c.power * reach * z), k }
   }
-  return { camera, point }
-})()
+
+  // Distance, not wall time, pins the deck, scenery and sun to the same
+  // surface as the objects. Older checkpoints acquire distance on first tick.
+  function distance(r) {
+    if (r.distance != null) return r.distance
+    return r.t * (r.classic ? 0.44 + 0.0045 * r.t : 0.47 + 0.31 * rules.difficulty(r))
+  }
+
+  // Ceramic, glacier, brushed alloy, nacre, copper, obsidian and mirror ice.
+  // The first four stops run from the ridge to the near edge of the picture.
+  const materials = {
+    canyon: {
+      floor: ['#c55878', '#6b305e', '#331940', '#672b52'],
+      sky: '#ffd49a', bounce: '#ff7e47', reflection: '#fff2bb',
+      rim: '#fc6f50', edge: '#feb87d', slope: 0.18, period: 1.49, width: 0.21
+    },
+    polar: {
+      floor: ['#96e4f5', '#428dbb', '#174582', '#519ee3'],
+      sky: '#a5fff0', bounce: '#62a4ff', reflection: '#dbfffd',
+      rim: '#72ceff', edge: '#98fff1', slope: -0.13, period: 1.76, width: 0.23
+    },
+    neon: {
+      floor: ['#995ab6', '#483a7c', '#1e1c45', '#7355a4'],
+      sky: '#ff90e7', bounce: '#7a78ff', reflection: '#8bf5ff',
+      rim: '#ba69ff', edge: '#80eaff', slope: 0.14, period: 1.16, width: 0.14
+    },
+    bloom: {
+      floor: ['#4dc2a7', '#1d6270', '#0e3045', '#197169'],
+      sky: '#daff99', bounce: '#2ef6ca', reflection: '#a7ffdc',
+      rim: '#47edd4', edge: '#deff90', slope: -0.19, period: 1.36, width: 0.19
+    },
+    eclipse: {
+      floor: ['#913454', '#4a1f41', '#140f29', '#40172f'],
+      sky: '#ffaf56', bounce: '#ff592c', reflection: '#ffe69e',
+      rim: '#ff7141', edge: '#ffbf70', slope: 0.09, period: 1.95, width: 0.13
+    },
+    ember: {
+      floor: ['#612440', '#251533', '#110e24', '#32192c'],
+      sky: '#ffab63', bounce: '#ff4522', reflection: '#fff0ba',
+      rim: '#ff5424', edge: '#ffaa44', slope: -0.13, period: 1.58, width: 0.16
+    },
+    midnight: {
+      floor: ['#455aa3', '#233b78', '#0b1539', '#1c3665'],
+      sky: '#c9efff', bounce: '#669aff', reflection: '#e4feff',
+      rim: '#7792ff', edge: '#6bffff', slope: 0.16, period: 1.56, width: 0.17
+    }
+  }
+
+  // The light crosses lane L at z = center - L*slope. The same function
+  // samples the band on the ship, including a resumed checkpoint mid-pass.
+  function sunlight(id, level, flow, still) {
+    const m = materials[id]
+    const reverse = level === 1 || level === 4 || level === 7 || level === 9 || level === 11
+    const slope = reverse ? -m.slope : m.slope
+    const period = m.period * (reverse ? 0.81 : 1)
+    const center = still ? 0.93 : (flow + (reverse ? 0.29 : 0)) % period
+    function at(lane, z) {
+      const dz = center - slope * lane - z
+      const t = Math.abs(dz - Math.round(dz / period) * period) / m.width
+      const energy = still ? 0.54 : 0.12 + 0.88 * Math.max(0, 1 - t * t) ** 2
+      return { energy, sky: m.sky, bounce: m.bounce, reflection: m.reflection, reduced: still }
+    }
+    return { m, center, slope, period, at }
+  }
+  // Past the contact plane a steep, boosted bank can still expose the
+  // deck at a bottom corner. Extend only the paint, never the route.
+  const depth = 1.748
+  return { camera, point, distance, sunlight, depth }
+})(typeof module === 'undefined' ? Circuit : require('./circuit.js'))
 if (typeof module !== 'undefined') module.exports = Skyway
 
 function flightRoad(ctx, { glow, ellipse, shape, path }, fleet, reduced) {
-  let w = 1,
-    h = 1,
-    u = 1,
-    world,
-    sky,
-    clock = 0,
-    flow = 0,
-    camera = null
-  const stars = Array.from({ length: 148 }, (_, i) => [(i * 0.6180339) % 1, (i * 0.35271) % 1, i % 5])
-  const sparks = Array.from({ length: 92 }, (_, i) => [
-    (i * 0.2467) % 1,
-    (i * 0.71617) % 1,
-    (i * 0.29327) % 1
-  ])
+  let w, h, u, clock, flow, camera, sun, m, id, quality
   const point = (lane, z) => Skyway.point(camera, w, h, lane, z)
-  function update(r, width, height, scale, time, power) {
+  const scenery = flightLandmarks(ctx, { point, glow, ellipse, shape, path }, reduced)
+  const light = (lane, z) => sun.at(lane, z)
+  let skyLayer, grade, night, skyWidth
+  function update(r, width, height, scale, time, power, resolution = 1) {
     w = width
     h = height
     u = scale
+    quality = resolution
     clock = time
-    sky = r.world
-    world = Circuit.worlds[sky]
-    flow = r.distance ?? r.t * 0.54
-    camera = Skyway.camera(r, !reduced.matches, power)
-  }
-  function skyLights() {
-    if (!world.night) return
-    const icy = sky === 6
-    const night = ctx.createLinearGradient(0, 0, 0, h)
-    night.addColorStop(0, '#030421e3')
-    night.addColorStop(0.22, icy ? '#021535af' : '#070632ee')
-    night.addColorStop(0.35, icy ? '#02153571' : '#0e0737de')
-    night.addColorStop(0.5, icy ? '#03072274' : '#0307228a')
-    night.addColorStop(1, '#02051bb4')
-    ctx.fillStyle = night
-    ctx.fillRect(0, 0, w, h)
-    for (const [x, y, k] of stars) {
-      const f = 0.12 + 0.078 * k + 0.11 * Math.cos(clock * 0.78 + x * 80)
-      ctx.globalAlpha = f
-      ctx.fillStyle = k === 4 ? world.light : '#cedfff'
-      const d = (0.98 + 0.46 * k) * u
-      ctx.fillRect(w * x, h * y * 0.348, d, d)
+    const still = reduced.matches
+    flow = still ? 0 : Skyway.distance(r)
+    camera = Skyway.camera(r, !still, power)
+    const next = Circuit.worlds[r.world]
+    sun = Skyway.sunlight(next.id, r.kind === 'tour' ? r.level : 0, flow, still)
+    if (id !== next.id || skyWidth !== w || grade?.height !== h) {
+      id = next.id
+      m = sun.m
+      night = next.night
+      skyWidth = w
+      grade = palette()
+      skyLayer = night ? nightSky() : null
     }
-    ctx.globalAlpha = 1
-    if (icy) {
-      const x = w * 0.67,
-        y = h * 0.13
-      for (let j = 0; j < 3; j++) {
-        const band = ctx.createLinearGradient(0, 0, 0, h * 0.34)
-        band.addColorStop(0, '#11b7d200')
-        band.addColorStop(0.54, ['#6dffe91d', '#55feff23', '#6d9bfe24'][j])
-        band.addColorStop(1, '#4afcdd00')
-        ctx.fillStyle = band
-        ctx.beginPath()
-        ctx.moveTo(0, 0)
-        for (let i = 0; i <= 40; i++)
-          ctx.lineTo(
-            (w * i) / 40,
-            h *
-              (0.151 +
-                0.041 * j +
-                0.041 * Math.sin(clock * 0.23 + i * 0.294 + j * 0.28) +
-                0.018 * Math.cos(i * 0.54))
-          )
-        ctx.lineTo(w, 0)
-        ctx.fill()
-      }
-      glow(x, y, h * 0.194, '#45d6ff56')
+  }
+  function stops(gradient, colors) {
+    for (const [at, color] of colors) gradient.addColorStop(at, color)
+    return gradient
+  }
+  function palette() {
+    const vertical = (colors) => stops(ctx.createLinearGradient(0, 0, 0, h), colors)
+    const high = m.floor[1]
+    return {
+      height: h,
+      core: vertical([[0.25, m.sky + '00'], [0.52, m.sky + '83'], [1, m.sky + 'bb']]),
+      rim: vertical([[0.27, high], [0.58, m.rim], [1, m.edge]]),
+      skirt: vertical([[0.23, high], [0.5, '#191637'], [1, '#0e0924']])
+    }
+  }
+
+  // Render the far sky once for the current route and window. Keep the
+  // original painting visible between the moon, its haze and the basin.
+  function nightSky() {
+    const layer = document.createElement('canvas')
+    const scale = Math.min(2, 2240 / w, 1440 / h)
+    layer.width = Math.ceil(scale * w)
+    layer.height = Math.ceil(scale * h * 0.54)
+    const g = layer.getContext('2d')
+    g.scale(layer.width / w, layer.height / (h * 0.54))
+    const ice = id === 'midnight'
+    const tint = g.createLinearGradient(0, 0, 0, h * 0.54)
+    g.fillStyle = stops(tint, [
+      [0, ice ? '#070d36ed' : '#0a072af7'], [0.35, ice ? '#08194b71' : '#120833e8'],
+      [0.64, ice ? '#1323672e' : '#1a082fc3'], [1, '#06093500']
+    ])
+    g.fillRect(0, 0, w, h * 0.54)
+    for (let i = 0; i < 150; i++) {
+      const size = (0.9 + (i % 6) * 0.37) * u
+      g.fillStyle = i % 6 === 5 ? m.sky + 'a6' : '#ebfaff57'
+      g.fillRect(w * ((i * 0.618034) % 1), h * 0.32 * ((i * 0.35271) % 1), size, size)
+    }
+    const r = (ice ? 0.076 : 0.1) * h
+    g.translate((ice ? 0.618 : 0.5) * w, (ice ? 0.199 : 0.212) * h)
+    g.scale(r, r)
+    function orb(x, y, rx, ry, paint) {
+      g.fillStyle = paint
+      g.beginPath()
+      g.ellipse(x, y, rx, ry, 0, 0, Math.PI * 2)
+      g.fill()
+    }
+    orb(0, 0, 3.65, 3.65, stops(g.createRadialGradient(0, 0, 0, 0, 0, 3.65), [
+      [0, m.sky], [0.28, m.bounce + 'af'], [0.51, m.bounce + '45'], [1, m.bounce + '00']
+    ]))
+    orb(0, 0, 1, 1, ice ? '#fbffff' : '#ffd299')
+    if (ice) {
+      orb(-0.02, -0.007, 0.962, 0.962, stops(g.createLinearGradient(0, -1, 0, 1), [
+        [0, '#ffffff'], [0.36, '#dbfaff'], [1, '#7cb9ff']
+      ]))
+      // A few large maria and a low horizontal veil, visible at TV scale.
+      g.fillStyle = '#5a8fc539'
+      g.beginPath()
+      g.moveTo(-0.93, -0.16)
+      g.bezierCurveTo(-0.73, -0.8, -0.16, -1.1, -0.36, -0.57)
+      g.bezierCurveTo(0.21, -0.2, -0.51, -0.38, -0.28, 0.03)
+      g.bezierCurveTo(-0.04, 0.39, -0.53, 0.57, -0.53, 0.09)
+      g.bezierCurveTo(-0.71, -0.34, -0.91, 0.21, -0.93, -0.16)
+      g.fill()
+      for (const [x, y, d] of [[0.36, -0.22, 0.15], [0.63, -0.05, 0.12], [0.27, 0.54, 0.17],
+        [0.46, 0.43, 0.1], [-0.03, 0.76, 0.05], [-0.73, 0.35, 0.09]])
+        orb(x, y, d, d * 0.86, '#6ca2de4c')
+      orb(-0.14, 0.74, 3.8, 0.033, '#b7fbff7a')
+      orb(0.47, 0.93, 2.37, 0.017, '#e0fcffb1')
+      orb(0.33, 0.81, 2.4, 0.074, '#5678cb3f')
     } else {
-      // A cold occultation replaces the setting sun on this route.
-      const x = w * 0.5,
-        y = h * 0.214,
-        r = h * 0.103
-      glow(x, y, r * 2.54, '#ff803b6b')
-      ellipse(x, y, r, r, '#ffbd7d')
-      const moon = ctx.createRadialGradient(x - r * 0.3, y - r * 0.41, 0, x, y, r)
-      moon.addColorStop(0, '#201339')
-      moon.addColorStop(0.91, '#170f31')
-      moon.addColorStop(1, '#391332')
-      ellipse(x - r * 0.063, y - r * 0.037, r * 0.991, r * 0.991, moon)
-      glow(x + r * 0.61, y + r * 0.75, r * 0.45, '#ffce81b5')
-      glow(x + r * 0.61, y + r * 0.75, r * 0.098, '#fff7e6')
+      orb(-0.078, -0.04, 0.99, 0.99, stops(g.createRadialGradient(0, -0.48, 0, 0, 0, 1), [
+        [0, '#170f30'], [0.85, '#25143a'], [1, '#511e38']
+      ]))
+      orb(0.6, 0.76, 0.4, 0.4, stops(g.createRadialGradient(0.6, 0.76, 0, 0.6, 0.76, 0.4), [
+        [0, '#fffceb'], [0.23, '#ffdf87b9'], [1, '#ff9a3c00']
+      ]))
+    }
+    return layer
+  }
+
+  // Both sides of the chassis follow the same projected curve. Constant
+  // screen-space outlines would get thicker toward the horizon.
+  function edges() {
+    const slices = []
+    for (let i = 0; i <= 38; i++) {
+      const z = (Skyway.depth * i) / 38
+      const a = point(0, z)
+      const b = point(1, z)
+      slices.push({
+        x: a.x, y: a.y, dx: b.x - a.x, dy: b.y - a.y, unit: u * a.k,
+        fade: Math.min(1, Math.max(0, (z - 0.105) * 5))
+      })
+      if (z > 1.26 && a.y - 1.15 * Math.abs(b.y - a.y) > h * 1.035) break
+    }
+    return function band(left, right, color, height = 0, drop = height, deck = false) {
+      ctx.fillStyle = color
+      ctx.beginPath()
+      const start = deck ? 0 : 2
+      for (let i = start; i < slices.length; i++) {
+        const p = slices[i]
+        ctx.lineTo(p.x + left * p.dx, p.y + left * p.dy + p.unit * height)
+      }
+      for (let i = slices.length - 1; i >= start; i--) {
+        const p = slices[i]
+        const q = deck ? right : left + (right - left) * p.fade
+        const lift = height + (drop - height) * p.fade
+        ctx.lineTo(p.x + q * p.dx, p.y + q * p.dy + p.unit * lift)
+      }
+      ctx.closePath()
+      ctx.fill()
     }
   }
-  function buttress(p, dir, n, z) {
-    const size = u * p.k
-    const style = world.sky || world.id
-    const height = (146 + (n % 4) * 44) * (style === 'neon' ? 1.63 : 1)
-    const tint = world.light
-    ctx.save()
-    ctx.translate(p.x, p.y)
-    ctx.scale(size * dir, size)
-    // Fade side formations into the painted ravine, even on tight curves
-    // where the road surface no longer hides their lower silhouette.
-    function foot(color, depth = 216) {
-      const g = ctx.createLinearGradient(0, -80, 0, depth)
-      g.addColorStop(0, color)
-      g.addColorStop(0.38, color + 'ed')
-      g.addColorStop(0.71, color + '86')
-      g.addColorStop(1, color + '00')
-      return g
-    }
-    if (style === 'polar') {
-      const tip = n % 2 ? 25 : 98
-      const shoulder = height * 0.58
-      shape(foot('#152354'), [-19, 230, 8, -69, tip, -height, 142, -54, 204, -94, 281, 232])
-      shape(foot('#154786'), [8, -69, tip, -height, 79, -shoulder, 65, 110])
-      shape(foot('#496ec0'), [tip, -height, 142, -54, 79, -shoulder])
-      shape('#77e5ed', [tip, -height, 8, -69, 20, -53])
-      shape(foot('#243672'), [20, -53, 65, 110, 42, -shoulder])
-      shape(tint, [66, -shoulder + 4, tip, -height, 80, -shoulder])
-      shape(foot('#3076a1'), [103, -7, 204, -94, 162, -9, 109, 92])
-      shape(foot('#183470'), [109, 92, 204, -94, 188, 182])
-      shape(tint + 'c1', [204, -94, 162, -9, 141, 3])
-      glow(tip, -height, 65, tint + '70')
-    } else if (style === 'canyon') {
-      const q = -height
-      const bright = world.night ? '#f25834' : '#ff9266'
-      shape(foot('#241437'), [
-        -34,
-        241,
-        1,
-        -35,
-        24,
-        -118,
-        49,
-        q + 38,
-        78,
-        q + 12,
-        155,
-        q,
-        173,
-        q + 11,
-        190,
-        q + 62,
-        232,
-        q + 76,
-        257,
-        q + 102,
-        308,
-        q + 97,
-        348,
-        238
-      ])
-      shape(foot('#863051'), [24, -118, 49, q + 38, 78, q + 12, 45, -49, -12, 84])
-      shape(foot('#571941'), [78, q + 12, 155, q, 148, q + 87, 45, -49])
-      shape('#a33254', [148, q + 87, 155, q, 173, q + 11, 190, q + 62])
-      shape(bright, [49, q + 38, 78, q + 12, 155, q, 88, q + 24])
-      shape(foot('#c43d57'), [24, -118, 51, q + 46, 31, -73])
-      shape(foot('#76214d'), [-4, 40, 26, -44, 73, -70, 102, -69, 109, 36, 63, 188])
-      shape(foot('#491842'), [19, 140, 73, -70, 102, -69, 109, 36, 57, 188])
-      shape(foot('#9e3459'), [102, -69, 153, 7, 109, 36])
-      shape(bright, [26, -44, 73, -70, 102, -69, 70, -61])
-      shape(foot('#45143f'), [153, 7, 190, q + 62, 232, q + 76, 236, 108])
-      shape(foot('#853350'), [190, q + 62, 232, q + 76, 201, q + 125])
-      shape(foot('#4a1438'), [174, 218, 240, -75, 308, q + 97, 348, 238])
-      if (world.night) {
-        path(
-          [
-            { x: 68, y: q + 37 },
-            { x: 49, y: -81 },
-            { x: 36, y: -67 }
-          ],
-          tint,
-          3
-        )
-        path(
-          [
-            { x: 29, y: -33 },
-            { x: 19, y: 2 },
-            { x: 21, y: 13 }
-          ],
-          tint,
-          2
-        )
-        glow(50, q + 54, 112, '#ef4c2279')
-        glow(37, -19, 63, '#ff673753')
-      }
-    } else if (style === 'neon') {
-      ctx.fillStyle = foot('#241549')
-      ctx.fillRect(139, -height * 0.68, 138, height * 0.68 + 220)
-      ctx.fillStyle = foot('#a742b1')
-      for (let j = 0; j < 5; j++) ctx.fillRect(215 + j * 11, -height * 0.58, 3, height * 0.51 + 116)
-      ctx.fillStyle = foot('#190f3c')
-      ctx.fillRect(53, -height - 25, 140, height + 245)
-      shape(foot('#322864'), [14, -height, 53, -height - 25, 53, 219, 14, 234])
-      shape('#764291', [14, -height, 53, -height - 25, 193, -height - 25, 147, -height])
-      ctx.fillStyle = '#160f3d'
-      ctx.fillRect(90, -height - 63, 59, 48)
-      ctx.fillStyle = tint
-      ctx.fillRect(90, -height - 63, 56, 4)
-      ctx.fillRect(14, -height, 4, height)
-      ctx.fillStyle = '#51faff'
-      ctx.fillRect(52, -height - 22, 5, height * 0.56)
-      for (let j = 0; j < 9; j++) {
-        ctx.fillStyle = j % 3 === 0 ? '#e782ef' : '#9e66fd64'
-        ctx.fillRect(81, -height + 21 + j * 22, 70 - 14 * (j % 4), 6)
-      }
-      glow(25, -height + 16, 89, tint + 'b3')
-    } else if (style === 'bloom') {
-      const size = height * 0.76
-      shape(foot('#092448'), [-24, 113, 4, -4, 91, -31, 178, -7, 270, -44, 344, 220])
-      shape(foot('#0d5265'), [-10, 63, 4, -4, 91, -31, 178, -7, 101, -4])
-      shape(foot('#0b373e'), [144, 8, 183, -47, 267, -94, 223, -42])
-      shape(foot('#188566'), [144, 8, 267, -94, 260, -69])
-      path(
-        [
-          { x: 26, y: 3 },
-          { x: 74, y: -size * 0.54 },
-          { x: 47, y: -size }
-        ],
-        '#124062',
-        16
-      )
-      for (const side of [-1, 1]) {
-        shape('#146261', [58, 2, 42 + side * 89, -94, 57 + side * 82, -49])
-        shape('#319976', [58, 2, 65 + side * 33, -78, 42 + side * 89, -94])
-        shape('#4dd8ab', [48, -size + 13, 41 + side * 60, -size - 20, 49, -size - 10])
-      }
-      glow(47, -size - 16, 98, '#21ffdc87')
-      ellipse(47, -size - 14, 19, 24, '#98ffd0')
-      ellipse(43, -size - 22, 12, 12, '#fff9a3')
-    } else {
-      ctx.rotate((n % 2 ? 1 : -1) * 0.23)
-      shape(foot('#241332'), [1, 244, 0, -height, 35, -height - 27, 72, -height, 68, 238])
-      shape(foot('#983141'), [0, -height, 35, -height - 27, 35, 218, 0, 237])
-      shape('#f36d37', [0, -height, 35, -height - 27, 8, -height + 70])
-      shape(foot('#39102e'), [39, 231, 110, -74, 138, -94, 191, 219])
-      shape(foot('#a2253b'), [39, 218, 78, -14, 138, -94])
-      for (let j = 0; j < 4; j++) {
-        ctx.fillStyle = j === 0 ? '#fffabe' : tint
-        ctx.fillRect(7, -height + 23 + j * 29, 48, 7)
-      }
-      glow(14, -height, 69, '#ff611dbe')
-    }
-    if ((n % 5 === 2 || n % 5 === 4 || world.night) && !reduced.matches)
-      fleet.vapor(
-        93,
-        36 + 17 * Math.sin(n + clock * 0.3),
-        sky,
-        n,
-        350,
-        world.night ? 0.34 : 0.26,
-        clock * 0.16 + n
-      )
-    ctx.restore()
-  }
-  function bridge(z, index) {
-    const a = point(-1.15, z),
-      b = point(1.15, z)
-    const rise = h * a.k * (sky === 2 ? 0.96 : 1.12)
-    const edge = (x, y) => ({ x: a.x + x * (b.x - a.x), y: a.y + x * (b.y - a.y) - y * rise })
-    const k = u * a.k
-    const curve = [
-      edge(0, -0.1),
-      edge(0, 0.56),
-      edge(0.18, 0.92),
-      edge(0.41, 1),
-      edge(0.59, 1),
-      edge(0.82, 0.92),
-      edge(1, 0.56),
-      edge(1, -0.1)
-    ]
-    path(curve, '#0e1030', k * 44)
-    path(curve, world.tint, k * 32)
-    path(curve, world.rim, k * 13)
-    path(curve, '#fff6f1', k * 3)
-    for (const p of [curve[2], curve[5]]) {
-      glow(p.x, p.y, 58 * k, world.light + 'cf')
-      ellipse(p.x, p.y, 6 * k, 6 * k, '#fff8cc')
-    }
-    if ((index % 2 === 0 || world.night) && z < 0.63) {
-      const c = edge(0.5, 0.99)
-      const grad = ctx.createLinearGradient(c.x, c.y, c.x, c.y + rise)
-      grad.addColorStop(0, world.light + '38')
-      grad.addColorStop(1, world.light + '00')
-      shape(grad, [
-        c.x - rise * 0.2,
-        c.y,
-        c.x + rise * 0.15,
-        c.y,
-        c.x + rise * 0.64,
-        c.y + rise,
-        c.x - rise * 0.58,
-        c.y + rise
-      ])
-    }
-  }
-  function terrain() {
-    const spacing = 0.323
-    const head = Math.floor(flow / spacing)
-    for (let i = 0; i < 5; i++) {
-      const z = (flow % spacing) + i * spacing
-      if (z > 1.23) continue
-      const index = head + 1000 - i
-      ctx.save()
-      ctx.globalAlpha = Math.min(1, z * 8) * (0.42 + 0.58 * Math.min(1, z * 2.35))
-      for (const side of [-1, 1]) {
-        buttress(point(side * (1.17 + ((index + side) % 3) * 0.08), z), side, index + (side === 1 ? 2 : 0), z)
-      }
-      if (index % (sky === 2 ? 3 : world.night ? 5 : 9) === 0) bridge(z, index)
-      ctx.restore()
-    }
-  }
-  function ribbon(r) {
-    const light = world.light,
-      rim = world.rim
-    const horizon = point(0, 0)
-    const floor = ctx.createLinearGradient(0, horizon.y, 0, h)
-    floor.addColorStop(0, world.tint + '00')
-    floor.addColorStop(0.11, world.night ? '#070925c9' : world.tint + '65')
-    floor.addColorStop(0.38, world.night ? '#070925eb' : world.tint + '94')
-    floor.addColorStop(0.8, world.night ? '#050720ed' : '#0c0d2ac4')
-    floor.addColorStop(1, world.tint + 'a8')
-    const line = (lane) => Array.from({ length: 29 }, (_, j) => point(lane, j * 0.045))
-    const left = line(-1.07),
-      right = line(1.07)
+
+  function plate(paint, ...corners) {
+    ctx.fillStyle = paint
     ctx.beginPath()
-    for (const v of [...left, ...right.slice().reverse()]) ctx.lineTo(v.x, v.y)
-    ctx.fillStyle = floor
-    ctx.fill()
-    const mist = (color) => {
-      const g = ctx.createLinearGradient(0, horizon.y - h * 0.007, 0, horizon.y + h * 0.128)
-      g.addColorStop(0, '#00000000')
-      g.addColorStop(0.22, '#00000000')
-      g.addColorStop(1, color)
-      return g
+    for (let i = 0; i < corners.length; i += 2) {
+      const p = point(corners[i], corners[i + 1])
+      ctx.lineTo(p.x, p.y)
     }
-    const grid = mist(world.night ? light + '26' : '#ffffff26')
-    for (const lane of [-0.72, -0.36, 0, 0.36, 0.72]) path(line(lane), grid, 1.35 * u)
-    for (let i = 0; i < 13; i++) {
-      const z = (flow % 0.102) + 0.102 * i
-      ctx.globalAlpha = Math.max(0, Math.min(1, (z - 0.075) * 4.2))
-      const n = Math.floor(flow / 0.102) + 32 - i
-      const a = point(-1.07, z),
-        b = point(1.07, z)
-      const k = a.k * u
-      path([a, b], light + (n % 3 ? '24' : '44'), Math.max(0.56, k * 2))
+    ctx.closePath()
+    ctx.fill()
+  }
+  function slab(color, l, z, r, end) {
+    plate(color, l, z, r, z, r, end, l, end)
+  }
+  function seams(z, lip, rim) {
+    // A keyed socket spans the two outside panels and a broad center tile.
+    const join = [
+      [-1.035, 0], [-0.83, 0], [-0.762, 0.023], [-0.39, 0.023], [-0.308, -0.004],
+      [0.308, -0.004], [0.39, 0.023], [0.762, 0.023], [0.83, 0], [1.035, 0]
+    ]
+    function stroke(delta, color) {
+      path(join.map(([lane, offset]) => point(lane, z + offset + delta)), color, lip)
+    }
+    stroke(0, '#080722aa')
+    lip *= 0.37
+    stroke(0.005, rim)
+  }
+
+  function ice(side, z, index) {
+    const p = ((index * 0.618034) % 1 + 1) % 1
+    const a = side * (0.3 + p * 0.43)
+    const b = side * (0.11 + p * 0.36)
+    const y = z + 0.06 + 0.1 * p
+    // Double edges give the fracture a bit of depth under the surface.
+    plate(m.edge + '26', side, z + 0.05, a, y, b, y - 0.04, a * 0.68, y + 0.063, side, z + 0.17)
+    plate('#10225466', side, z + 0.05, a, y, b, y - 0.04, b * 0.63, y + 0.024,
+      b, y - 0.034, a, y + 0.009, side, z + 0.065)
+    plate(m.sky + 'a4', side, z + 0.05, a, y, b, y - 0.04, a, y - 0.005, side, z + 0.04)
+    if (p > 0.37) plate(m.edge + '77', a, y, a * 0.8, y + 0.072, a - side * 0.044, y + 0.062)
+  }
+  function panels() {
+    const frost = id === 'midnight' || id === 'polar'
+    const pitch = frost ? 0.293 : id === 'neon' ? 0.185 : 0.24
+    const first = flow % pitch
+    for (let i = 0; i * pitch + first < Skyway.depth; i++) {
+      const z = first + i * pitch
+      if (z > 1.26 && Math.min(point(-1.15, z).y, point(1.15, z).y) > h * 1.05) break
+      const n = Math.floor(flow / pitch) - i
+      const fade = Math.min(1, Math.max(0, (z - 0.04) * 2.8))
+      const thick = Math.max(0.8, point(0, z).k * u * 5)
+      if (fade > 0) {
+        ctx.globalAlpha = fade
+        if (frost) {
+          plate('#1322527f', -1, z, -0.42, z + 0.016, 0.29, z - 0.008, 1, z + 0.023,
+            1, z + 0.029, 0.29, z - 0.005, -0.42, z + 0.024, -1, z + 0.009)
+          plate(m.sky + '69', -1, z, -0.42, z + 0.016, 0.29, z - 0.008, -0.42, z + 0.011)
+          ice(n % 2 ? 1 : -1, z, n)
+        } else seams(z, thick, m.sky + '81')
+      }
       for (const side of [-1, 1]) {
-        const p = side === 1 ? b : a
-        const bar = point(side * 0.95, z - 0.025)
-        const tip = point(side * 1.055, z - 0.034)
-        shape(n % 2 ? rim + '8d' : light + 'bd', [p.x, p.y, bar.x, bar.y, tip.x, tip.y])
-        if (n % 2) continue
-        const y = p.y - (40 + (n % 4) * 6) * k
-        shape('#100d29', [p.x - 7 * k, p.y, p.x + 7 * k, p.y, p.x + 6 * k, y, p.x - 6 * k, y])
-        ctx.fillStyle = light
-        ctx.fillRect(p.x - 3 * k, y, 6 * k, k * 26)
-        glow(p.x, y, k * (world.night ? 65 : 37), light + 'c0')
-        ellipse(p.x, y, 2.8 * k, 3 * k, '#ffffff')
-        if (world.night) {
-          const target = point(side * 1.045, z + 0.123)
-          path([p, target], light + '44', k * 9)
-          path([p, target], light + 'ad', k * 1.8)
+        ctx.globalAlpha = fade
+        const cap = z + pitch * 0.92
+        if (!frost) {
+          const a = side * 0.83
+          plate(m.bounce + '34', a, z + 0.02, side, z + 0.02, side, cap, a, cap, side * 0.766,
+            cap - 0.028, side * 0.766, z + 0.048)
+          slab(m.sky + 'c1', a, z + 0.019, side * 0.971, z + 0.026)
+          if (quality > 0.7) {
+            for (let j = 0; j < 3; j++) {
+              const t = z + 0.05 + j * 0.013
+              slab('#0809248f', side * 0.85, t, side * 0.94, t + 0.005)
+            }
+          }
+        }
+        if (id === 'neon') {
+          for (let j = 0; j < 4; j++) {
+            const t = z + 0.04 + j * 0.028
+            slab((j === 3 ? m.sky : m.edge) + '40', side * 0.4, t, side * 0.715, t + 0.018)
+          }
+        } else if (id === 'bloom') {
+          // Broken leaf shadows in the pearlescent glaze.
+          const a = side * (n % 2 ? 0.21 : 0.46)
+          plate('#61f9ce28', side, z + 0.08, side * 0.48, z + 0.075, a, z + 0.115,
+            side * 0.66, z + 0.138, side, z + 0.118)
+          plate('#07183359', side, z + 0.124, side * 0.65, z + 0.14, a, z + 0.186,
+            side * 0.71, z + 0.18, side, z + 0.155)
+        } else if (id === 'ember' || id === 'eclipse') {
+          slab(m.rim + '80', side * 0.76, z + 0.024, side * 0.45, z + 0.029)
+          slab(m.rim + '75', side * 0.761, z + 0.024, side * 0.767, z + 0.11)
+        }
+        // Caps and recessed lamps are outside the playable width.
+        slab(grade.skirt, side * 1.01, z + 0.01, side * 1.14, z + 0.036)
+        slab(m.edge, side * 1.03, z + 0.012, side * 1.126, z + 0.02)
+        slab('#fffbea', side * 1.063, z + 0.042, side * 1.084, cap)
+        ctx.globalAlpha = 1
+      }
+    }
+  }
+
+  function shafts() {
+    const { center, slope, period } = sun
+    const frost = id === 'midnight' || id === 'polar'
+    const broad = id === 'canyon' || id === 'bloom'
+    const span = m.width
+    const depth = (z) => Circuit.clamp(z, 0, Skyway.depth)
+    for (let i = -1; i <= 2; i++) {
+      const z = center + period * i
+      if (z < -span - Math.abs(slope) || z > Skyway.depth + span + Math.abs(slope)) continue
+      const p = point(0, z)
+      const a = point(-1, z + slope)
+      const b = point(1, z - slope)
+      const tilt = (b.y - a.y) / (b.x - a.x)
+      const d = (point(0, z + span).y - point(0, z - span).y) * 0.5 / (1 + tilt * tilt)
+      const sunlight = ctx.createLinearGradient(p.x + d * tilt, p.y - d, p.x - d * tilt, p.y + d)
+      const strength = Math.min(1, Math.max(0, (z + 0.18) * 1.96))
+      if (!strength) continue
+      ctx.globalAlpha = strength
+      // A brush of warm light or fractured silver. Project both edges
+      // separately through the curved section at the crest.
+      ctx.fillStyle = stops(sunlight, [
+        [0, m.bounce + '00'], [0.28, m.bounce + '3d'], [0.47, m.sky + (broad ? '81' : '50')],
+        [0.56, m.sky + (frost ? 'ac' : '86')], [0.6, m.sky + '4c'], [1, m.sky + '00']
+      ])
+      ctx.beginPath()
+      for (const sign of [-1, 1]) {
+        for (let j = -5; j <= 5; j++) {
+          const lane = j * 0.222 * sign
+          const v = point(lane, depth(z - slope * lane + sign * span * 1.33))
+          ctx.lineTo(v.x, v.y)
         }
       }
+      ctx.closePath()
+      ctx.fill()
+      for (let j = -8; j < 8; j++) {
+        const lane = j / 8
+        const part = (j % 3) * 0.009
+        const t = z - slope * lane + part + 0.013
+        if (t < 0.11 || t > Skyway.depth) continue
+        const length = frost ? 0.17 + part * 4 : 0.084
+        const end = lane + length
+        const y = t - length * slope
+        if (frost || Math.abs(j) > 4)
+          plate(m.reflection + (frost ? '77' : '64'), lane, t, end, y, end - 0.02, y + 0.01)
+        if (frost && quality > 0.7)
+          plate(m.reflection + '69', lane, t + 0.045, end, y + 0.05, lane, t + 0.059)
+      }
+      for (const side of [-1, 1]) {
+        const v = point(side * 1.08, z - side * slope)
+        if (z - side * slope > 0)
+          glow(v.x, v.y, u * v.k * 138, m.reflection + '80')
+      }
     }
     ctx.globalAlpha = 1
+  }
+  function road(r) {
+    const band = edges()
+    const frost = id === 'polar' || id === 'midnight'
+    const horizon = point(0, 0)
+    const [far, high, low, near] = m.floor
+    // Only the last few metres fade. Nothing on the playing surface
+    // above the transition can expose the distant sky under a hazard.
+    const floor = stops(ctx.createLinearGradient(0, horizon.y - 0.015 * h, 0, h), [
+      [0, far + '00'], [0.04, far + '18'], [0.09, high], [0.32, high], [0.72, low], [1, near]
+    ])
+    band(-1.09, 1.09, floor, 0, 0, true)
     for (const side of [-1, 1]) {
-      const edge = side === 1 ? right : left
-      const skirt = edge.map((p) => ({ x: p.x, y: p.y + u * 34 * p.k }))
-      shape(
-        mist('#100d2ae6'),
-        [...edge, ...skirt.reverse()].flatMap((p) => [p.x, p.y])
-      )
-      path(skirt, mist(rim + '89'), u * 3)
-      path(edge, mist('#100e318d'), u * 22)
-      path(edge, mist(rim + '51'), u * 19)
-      path(edge, mist(rim), u * 6)
-      path(edge, mist('#fff6ecdc'), u * 2)
-      path(line(side * 1.14), mist(light + 'b1'), 1.8 * u)
-      path(line(side * 1.026), mist(light + '7e'), 1.2 * u)
+      const stripe = (a, b, color, top, bottom) => band(a * side, b * side, color, top, bottom)
+      if (frost) {
+        // A wash of colored light appears to come from underneath the ice.
+        stripe(0.36, 0.67, m.edge + '0d')
+        stripe(0.55, 0.784, m.edge + '0b')
+        stripe(0.58, 0.637, m.sky + '10')
+        stripe(0.84, 0.93, m.edge + '27')
+      } else {
+        stripe(0.38, 0.762, m.bounce + '12')
+        stripe(0.373, 0.381, '#0e0a275f')
+        stripe(0.381, 0.384, grade.core)
+        stripe(0.75, 0.759, '#140a276b')
+      }
+      stripe(0.94, 1.03, m.rim + '38')
+      stripe(0.97, 0.993, m.sky + '52')
+      stripe(1.02, 1.14, grade.skirt, 0, 19)
+      stripe(1.14, 1.14, grade.rim, 15, 20)
+      stripe(1.035, 1.115, grade.rim, 0, -3)
+      stripe(1.056, 1.089, grade.core, -1, -2)
+      stripe(1.093, 1.123, grade.skirt, -2, 4)
     }
+    panels()
+    shafts()
     ctx.save()
-    ctx.translate(horizon.x, horizon.y + h * 0.012)
-    ctx.scale(1, 0.38)
-    glow(0, 0, h * 0.235, (world.night ? rim : light) + '64')
+    ctx.translate(horizon.x, horizon.y)
+    ctx.scale(w / 1440, h / 810)
+    ctx.scale(1, 0.33)
+    glow(0, 73, 270, far + 'c9')
+    glow(0, 64, 163, m.sky + '53')
     ctx.restore()
     if (r.seconds && r.seconds - r.t < 2.3) {
       const z = 1 - (r.seconds - r.t) * 0.52
-      if (z > 0) {
-        for (let i = 0; i < 30; i++) {
-          const l = i / 15 - 1
-          const a = point(l, z),
-            b = point(l + 1 / 15, z)
-          const c = point(l + 1 / 15, z + 0.04),
-            d = point(l, z + 0.04)
-          shape(i % 2 ? '#191536aa' : '#fff9ced9', [a.x, a.y, b.x, b.y, c.x, c.y, d.x, d.y])
-        }
-      }
+      if (z > 0)
+        for (let i = 0; i < 30; i++)
+          slab(i % 2 ? '#191536aa' : '#fff9ced9', i / 15 - 1, z, (i + 1) / 15 - 1, z + 0.04)
     }
   }
   function velocity() {
-    if (reduced.matches) return
-    const high = camera.power
-    ctx.save()
+    const power = camera.power
+    if (power < 0.01 || reduced.matches) return
     const origin = point(0, 0)
-    for (const [lane, offset, k] of sparks) {
-      const z = (offset + flow * (1 + k * 0.28)) % 1.23
-      const a = point((lane - 0.5) * 4.1, z)
-      const y = a.y + (k - 0.54) * h * 0.75 * z
-      const stretch = 0.029 + high * (0.12 + 0.19 * k)
-      ctx.globalAlpha = 0.13 + k * 0.24 + 0.34 * high
-      path(
-        [
-          { x: a.x, y },
-          { x: a.x + (a.x - origin.x) * stretch, y: y + (y - origin.y) * stretch }
-        ],
-        k > 0.49 ? '#fff' : world.light,
-        Math.max(1, a.k * u * (1.9 + high))
-      )
-    }
-    if (high > 0.02) {
-      const rush = ctx.createRadialGradient(
-        w * 0.5,
-        h * 0.52,
-        h * 0.28,
-        w * 0.5,
-        h * 0.52,
-        Math.max(w * 0.53, h * 0.69)
-      )
-      rush.addColorStop(0, '#18cfff00')
-      rush.addColorStop(0.71, world.light + '24')
-      rush.addColorStop(1, '#52dfffaa')
-      ctx.globalAlpha = high
-      ctx.fillStyle = rush
-      ctx.fillRect(0, 0, w, h)
-      for (let j = 0; j < 36; j++) {
-        const a = j * 2.39996,
-          extent = (clock * 2.2 + j * 0.38196) % 1,
-          length = 0.075 + (j % 5) * 0.055
-        const dx = Math.cos(a) * w * 0.62,
-          dy = Math.sin(a) * h * 0.71
-        const r = 0.46 + extent * 0.65
-        ctx.globalAlpha = high * (0.46 - 0.36 * extent)
-        path(
-          [
-            { x: origin.x + dx * r, y: origin.y + dy * r },
-            { x: origin.x + dx * (r + length), y: origin.y + dy * (r + length) }
-          ],
-          j % 2 ? '#7ffdff' : '#fff',
-          u * (1 + (j % 3))
-        )
+    for (let j = 0; j < 2; j++) {
+      ctx.beginPath()
+      for (let i = j; i < 44; i += 2) {
+        const dir = i * 2.39996
+        const k = (clock * 1.7 + i * 0.38196) % 1
+        const x = Math.cos(dir) * w * 0.63
+        const y = Math.sin(dir) * h * 0.71
+        const radius = 0.55 + k * 0.57
+        const end = radius + (0.082 + (i % 5) * 0.04) * power
+        ctx.moveTo(origin.x + x * radius, origin.y + y * radius)
+        ctx.lineTo(origin.x + x * end, origin.y + y * end)
       }
+      ctx.globalAlpha = power * (j ? 0.45 : 0.31)
+      ctx.strokeStyle = j ? m.reflection : '#7ee7ff'
+      ctx.lineWidth = u * (j ? 1.6 : 3.5)
+      ctx.stroke()
     }
-    ctx.restore()
+    ctx.globalAlpha = 1
   }
   function draw(r) {
-    skyLights()
-    terrain()
-    ribbon(r)
+    if (skyLayer) ctx.drawImage(skyLayer, 0, 0, w, h * 0.54)
+    scenery(r, w, h, u, clock, flow, camera, light)
+    road(r)
     velocity()
     fleet.lights(r, point, u, camera.power)
   }
-  return { update, point, draw }
+  return { update, point, draw, light }
 }

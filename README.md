@@ -228,7 +228,7 @@ In full screen, **Add Game**, **Import Controller**, **Show in Finder**, pairing
 
 ## Games and logs
 
-**[Comet Run](docs/COMET-RUN.md)** opens with the Starfall Circuit. Give one of six pilot files a name, collect up to 42 stars across 14 courses and fly against your best ghost. Endless and Daily Run use the same pilot files. For a quick race, choose **Fly now** or **Start together** with up to four players. Try a one-minute canyon sprint or take the headlights out on Midnight Fjord. The [game entry](Cartridges/CometRun/site/index.html) also runs directly in a browser.
+**[Comet Run](docs/COMET-RUN.md)** opens with the Starfall Circuit. Bank through a gold ring in First Light or take the headlights out on Moonwake’s fractured ice. Version 4 gives all seven worlds new scenery and keeps your checkpoints, upgrades and best ghosts. Name one of six pilots and collect up to 42 stars across 14 courses. Endless and Daily Run use the same pilot files. For a quick race, choose **Fly now** or **Start together** with up to four players. The [game entry](Cartridges/CometRun/site/index.html) also runs directly in a browser.
 
 ### Local game repositories
 

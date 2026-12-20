@@ -65,7 +65,7 @@ extension ConsoleChecks {
         guard let result, let record, result.contains("P1"), !result.contains("P2"),
             result.contains(record + " points")
         else { throw CartridgeError("The solo result and saved record did not match") }
-        try await snapshot(web, "comet-solo-result")
+        try await checkPodium(web, image: "comet-solo-result")
         try await tap(0, c)
         try await webWait(web, "document.querySelector('canvas').dataset.state === 'title'")
         c.closeGame()
@@ -90,12 +90,15 @@ extension ConsoleChecks {
         guard let sample = c.games.first(where: { $0.id == "teleos.comet-run" }) else {
             throw CartridgeError("Missing sample")
         }
-        let solo=try sampleGame(c)
+        let solo = try sampleGame(c)
         c.add(solo.manifest)
         c.play(solo)
         let live = try await playing(c, id: solo.id)
         let v = live.view
-        try await webWait(v,"TeleOS.maxPlayers === 1 && !TeleOS.setPlayerCount(2) && !!document.querySelector('[data-action=play]')")
+        try await webWait(
+            v,
+            "TeleOS.maxPlayers === 1 && !TeleOS.setPlayerCount(2) && !!document.querySelector('[data-action=play]')"
+        )
         try await webWait(
             v,
             """

@@ -16,6 +16,16 @@ The smoke sheet comes from 20 small Cycles volumes with turbulent density and co
 
 To rebuild the shipped sheets, use Blender 5.3, FFmpeg and libwebp’s `cwebp` on your path. Run `blender -b --factory-startup --python-exit-code 2 -P scripts/comet-models.py`. Append `-- --proof` for small previews or `-- --only magma` to rebuild just the night meteors. `-- --project` saves an editable contact sheet in `.build/comet-studio/`.
 
+### Light on the Starfall Circuit
+
+Comet Run 4 reuses the original painted skies, cover, Cycles sheets, audio and nozzle projections. The title lettering is drawn in the game. To export just the glass, wing and engine trim geometry, run `blender -b --factory-startup --disable-autoexec --python-exit-code 2 -P scripts/comet-models.py -- --only trim`. The small [trim file](../Cartridges/CometRun/site/fleet/trim.js) contains aircraft coordinates and projections for the 25 banks and display pose. [Fleet](../Cartridges/CometRun/site/fleet.js) projects the paths once per pose and shares them between paints. Keep the sheet camera, nozzle coordinates and trim matrices together when changing the model.
+
+The [landmarks](../Cartridges/CometRun/site/landmarks.js) are original Canvas paths. The game paints and reuses the current world’s cut rock, ice, towers, leaves and orbit debris. It drops those plates at a sector change. Skyway samples the same saved travel distance for panels, light, rail joints and wing highlights. Its two night skies add a crescent over the basalt and a silver moon over the ice. The camera and the depth-one plane still come from the same projection for players and targets.
+
+The first draw of a large WebP sheet can stop a running frame while WebKit decodes it. The game starts preparing the pickup, debris, magma and vapor sheets as soon as the title loads. On browsers that support decoding to a bitmap, each bitmap replaces its image in the cache. A failed decode keeps the original image path and the drawn fallbacks. Launch and input never wait on that work.
+
+Only the runtime geometry and game files travel in the cartridge. Keep proof renders, replay data and comparison recordings outside it. The [flight guide](COMET-RUN.md) uses captures from disposable flights.
+
 The [flight radio](../Cartridges/CometRun/site/sound.js) mixes seven instrumental tracks and four sampled effects with live synthesis. The [local MP3s](../Cartridges/CometRun/site/audio/) were made with voice-agent and ElevenLabs Music and Sound Effects. The ignition burst, stone impact, flypast and finish beacon have no narration. A stereo panner follows ship position. The mixer keeps at most two decoded music tracks in its cache, fades between sectors and limits overlapping effects. The original sequencer follows the flight clock and doubles as a fallback. Crystal sounds climb with a streak. Choose **Music + FX**, **FX only** or **Off** from the title, radio or pause screen.
 
 | World | Instrumental track |

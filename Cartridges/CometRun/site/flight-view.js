@@ -8,6 +8,8 @@ function flightView(canvas) {
   const powerColors = fleet.powers
   const point = road.point
   const vapor = [],
+    passes = [],
+    thrust = [0, 0, 0, 0],
     turn = [0, 0, 0, 0]
   const sparks = [],
     labels = [],
@@ -68,7 +70,8 @@ function flightView(canvas) {
       road.update(r, w, h, u, r.t, 0)
     }
     for (const t of trails) t.length = 0
-    sparks.length = labels.length = vapor.length = 0
+    sparks.length = labels.length = vapor.length = passes.length = 0
+    thrust.fill(0)
     turn.fill(0)
     shake = flash = shock = high = 0
   }
@@ -143,7 +146,72 @@ function flightView(canvas) {
       ctx.restore()
     }
   }
-  function event(action, p, points) {
+  // The callback runs inside the existing collision step. Read the touched
+  // hoop while it is still there, without retaining a row or moving a hit.
+  function afterglow(r, p) {
+    for (const row of r.rows) {
+      if (Math.abs(row.z - 1) > 0.05) continue
+      const item = row.objects.find((o) =>
+        o.type === 'ring' && (o.touched & (1 << p.i)) && Math.abs(o.lane - p.lane) < 0.058
+      )
+      if (!item) continue
+      const origin = r.distance - row.z
+      if (!passes.some((s) => s.lane === item.lane && Math.abs(s.origin - origin) < 0.001))
+        passes.push({ origin, lane: item.lane, time: r.t })
+      if (passes.length > 8) passes.shift()
+      break
+    }
+  }
+  function hoops(r) {
+    for (let i = passes.length - 1; i >= 0; i--) {
+      const s = passes[i]
+      const age = (r.t - s.time) / 0.31
+      const z = r.distance - s.origin
+      if (age > 1 || z > 1.24) {
+        passes.splice(i, 1)
+        continue
+      }
+      const q = point(s.lane, z)
+      const size = q.k * u
+      ctx.save()
+      ctx.translate(q.x, q.y)
+      ctx.scale(size, size)
+      ctx.globalAlpha = 1 - age
+      ctx.save()
+      ctx.translate(0, 48)
+      ctx.scale(1, 0.22)
+      glow(0, 0, 160, '#ffbf379e')
+      ctx.restore()
+      const a = (age * 2.24 + 0.17) * Math.PI
+      ctx.beginPath()
+      ctx.ellipse(0, 0, 89, 77, 0, a, a + 2 * Math.PI)
+      ctx.lineWidth = 7
+      ctx.strokeStyle = '#ffb946ab'
+      ctx.stroke()
+      ctx.beginPath()
+      ctx.ellipse(0, 0, 89, 77, 0, a - 1.74, a)
+      ctx.lineWidth = 4
+      ctx.strokeStyle = '#ffffdf'
+      ctx.stroke()
+      ctx.translate(89 * Math.cos(a), 77 * Math.sin(a))
+      glow(0, 0, 38, '#ffed85cf')
+      shape('#fffef2', [0, -21, 4, -4, 16, 0, 4, 4, 0, 21, -4, 4, -16, 0, -4, -4])
+      ctx.restore()
+    }
+  }
+  function marker(text, x, y, tint, width) {
+    ctx.save()
+    ctx.translate(x, y)
+    ctx.scale(u, u)
+    shape('#100f30eb', [-width, -11, 4 - width, -15, width, -15, width, 11, width - 4, 15, -width, 15])
+    ctx.textAlign = 'center'
+    ctx.fillStyle = tint
+    ctx.font = 'italic 900 21px system-ui'
+    ctx.fillText(text, 0, 8)
+    ctx.restore()
+  }
+  function event(action, p, points, r) {
+    if (action === 'perfect' && r && !reduced.matches) afterglow(r, p)
     if (action === 'sector' || action === 'gate') return
     const pos = point(p.lane, 1)
     const drive = action === 'boost' || action === 'star'
@@ -195,60 +263,195 @@ function flightView(canvas) {
           burst.tint = tint
         }
       } else {
-        labels.push({ pilot: p.i, x: pos.x, y: pos.y - 88 * u, tint, life: 0.71, tag, points })
+        if (labels.length >= 16) labels.shift()
+        const joinHint = r?.kind === 'race' && r.pilots.length < 4 && r.t <= 7
+        const y = pos.y + (joinHint ? 88 : 135) * u
+        labels.push({ pilot: p.i, x: pos.x, y, joinHint, tint, life: 0.71, tag, points })
       }
     }
     const n = reduced.matches ? 3 : action === 'crash' ? 24 : 14
+    if (sparks.length + n > 100) sparks.splice(0, sparks.length + n - 100)
     for (let i = 0; i < n; i++) {
       const a = Math.random() * Math.PI * 2,
         v = 50 + Math.random() * 350
-      sparks.push({ x: pos.x, y: pos.y, vx: v * Math.cos(a), vy: v * Math.sin(a), life: 0.44, tint })
+      if (!reduced.matches) sparks.push({ x: pos.x, y: pos.y, vx: v * Math.cos(a), vy: v * Math.sin(a), life: 0.44, tint })
     }
+  }
+  function poster() {
+    const x = w * 0.73
+    const y = h * 0.413 + Math.sin(clock * 1.6) * 8 * u
+    const size = u * 541
+    const roll = -0.344 + 0.03 * Math.sin(clock)
+    // The projected exhaust axis passes through the centre of the hoop.
+    // Keep the poster together in a tall window or a wide television crop.
+    const dx = size * (0.512 * Math.cos(roll) + 0.17 * Math.sin(roll))
+    const dy = size * (0.17 * Math.cos(roll) - 0.512 * Math.sin(roll))
+    const hx = x - dx
+    const hy = y + dy
+    const radius = 1.56 * u
+    ctx.save()
+    ctx.translate(x, y)
+    ctx.scale(u, u)
+    glow(15, -47, 358, '#ff8a4739')
+    // Sunset slivers echo the rising line of the wing and the logotype.
+    for (let i = 0; i < 4; i++) {
+      const left = -238 - i * 53
+      const low = 86 + i * 37
+      shape(i % 2 ? '#ffca6d7b' : '#ff9f5571', [
+        left, low, 387, low - 294 - i * 29, left + 144, low - 58
+      ])
+    }
+    ctx.restore()
+    fleet.object('ring', hx, hy, radius, clock)
+    fleet.ship(x, y, 0, size, 0, colors[0], false, clock, roll, false, {
+      sky: '#ffe6a7', reflection: '#ffffff', bounce: '#f66767', energy: 0.9, reduced: reduced.matches
+    })
+    fleet.ringFront(hx, hy, radius, clock)
+    for (let i = 0; i < 3; i++) {
+      fleet.object(
+        'crystal',
+        x + (219 + 51 * i) * u,
+        y - (118 + i * 46 - 5 * Math.sin(clock * 1.9 + i)) * u,
+        (0.635 - 0.099 * i) * u,
+        clock + i
+      )
+    }
+  }
+  function hangar(paint) {
+    const x = w * 0.5 - 328 * u
+    const y = h * 0.346
+    ctx.save()
+    ctx.translate(x, y)
+    ctx.scale(u, u)
+    // Neutral overhead diffusion and an inscribed turntable. Keep coloured
+    // strip lights below the projected wing so finishes can be judged here.
+    glow(0, -10, 264, '#d5f4ff7a')
+    ellipse(0, 118, 241, 36, '#080d26e0')
+    const deck = ctx.createLinearGradient(0, 55, 0, 148)
+    deck.addColorStop(0, '#d7e2ef')
+    deck.addColorStop(0.59, '#546286')
+    deck.addColorStop(1, '#24254a')
+    ellipse(0, 106, 241, 36, deck)
+    for (const [width, height, line] of [[237, 35, '#a4dfff'], [193, 28, '#bcd4ef']]) {
+      ellipse(0, 106, width, height, '#12153168')
+      ctx.strokeStyle = line
+      ctx.lineWidth = 2
+      ctx.stroke()
+    }
+    for (let i = 0; i < 36; i++) {
+      const a = i * Math.PI / 18
+      const c = Math.cos(a)
+      const s = Math.sin(a)
+      path([{ x: 211 * c, y: 106 + 31 * s }, { x: 226 * c, y: 106 + 33 * s }], '#d2faff', i % 3 ? 2 : 6)
+    }
+    ellipse(0, 102, 150, 21, '#1617338c')
+    for (const edge of [-1, 1]) {
+      const dx = edge * 217
+      glow(dx, 119, 42, '#55cfff9e')
+      shape('#efffff', [dx, 129, dx - 88 * edge, 140, dx - 61 * edge, 139, dx, 132])
+    }
+    ctx.restore()
+    fleet.ship(
+      x, y - (10 - Math.sin(clock * 1.6) * 7) * u, 0, 398 * u, paint, colors[0], false, clock,
+      -0.21 + 0.097 * Math.sin(clock * 0.75), false,
+      { hangar: true, sky: '#ffffff', bounce: '#c4d6fa', reflection: '#f5ffff', energy: 0.63,
+        reduced: reduced.matches }
+    )
+  }
+  // Project labels to non-overlapping intervals. Pool neighbours whose
+  // ideal positions overlap and centre the group on their ships. This
+  // stays continuous when a close pack crosses the middle of the screen.
+  function spread(items) {
+    const clusters = []
+    let span = 0
+    for (const item of items.sort((a, b) => a.x - b.x)) {
+      item.offset = span + item.radius
+      span += item.radius * 2
+      let origin = item.x - item.offset
+      const group = [item]
+      while (clusters.length && clusters[clusters.length - 1].origin > origin) {
+        const left = clusters.pop()
+        const count = group.length + left.group.length
+        origin += (left.origin - origin) * (left.group.length / count)
+        group.push(...left.group)
+      }
+      clusters.push({ origin, group })
+    }
+    for (const { origin, group } of clusters)
+      for (const item of group) item.x = item.offset + Circuit.clamp(origin, 0, w - span)
+    return items
+  }
+  function pilot(r, p, dt, world) {
+    const { x, y } = point(p.lane, 1)
+    const i = p.i
+    const flare = p.star > 0 ? '#ff81f1' : colors[i]
+    const powered = p.shield > 0 || p.star > 0
+    const livery = i === 0 ? r.paint : fleet.paints[i]
+    const size = u * (r.pilots.length > 1 ? 155 : 168)
+    const still = reduced.matches
+    const lean = Circuit.clamp(p.speed * 0.53, -1, 1)
+    turn[i] = still ? 0 : turn[i] + (lean - turn[i]) * (1 - Math.exp(-dt * 17))
+    thrust[i] = still ? +powered : thrust[i] + (+powered - thrust[i]) * (1 - Math.exp(-dt * (powered ? 26 : 9)))
+    const light = road.light(p.lane, 1)
+    light.boost = thrust[i]
+    const hover = y + (still ? 0 : Math.sin(clock * 3 + i) * u * 3)
+    const ground = y + u * 45
+    ellipse(x, ground, size * 0.43, u * 12, '#10092356')
+    ellipse(x, ground, size * 0.28, u * 6, '#10092371')
+    if (sky === 6 || sky === 1 || sky === 5) {
+      ctx.save()
+      ctx.globalAlpha = (sky === 6 ? 0.23 : 0.125) * (0.78 + 0.36 * light.energy)
+      // Two fractures interrupt the reflected silhouette, keeping it
+      // distinct from the ship and at the same height above the surface.
+      ctx.beginPath()
+      for (const [dy, length] of [[53, 23], [78, 13], [95, 29]])
+        ctx.rect(x - size / 2, y + u * dy, size, u * length)
+      ctx.clip()
+      fleet.ship(x, y + u * 86, turn[i], size, livery, flare, false, clock, null, true, light)
+      ctx.restore()
+    }
+    const tail = trails[i]
+    if (still) tail.length = 0
+    else {
+      for (const pt of tail) pt.life -= dt
+      while (tail.length && (tail[0].life <= 0 || tail.length >= 46)) tail.shift()
+      if (dt > 0) {
+        const ports = CometPorts[fleet.bank(turn[i])]
+        tail.push({ x, y: hover, ports, life: 0.27 })
+      }
+      // A single shared pose anchors both the core and the lingering trail.
+      for (const port of [0, 2]) {
+        const trail = tail.map((pt) => ({
+          x: pt.x + size * pt.ports[port] + (0.27 - pt.life) * 910 * u * pt.ports[4],
+          y: pt.y + size * pt.ports[port + 1] + (0.27 - pt.life) * 746 * u
+        }))
+        path(trail, flare + '39', u * (12 + thrust[i] * 15))
+        path(trail, flare + '61', u * (4 + thrust[i] * 6))
+      }
+    }
+    if (p.magnet > 0) {
+      ellipse(x, ground, 122 * u, 16 * u, '#a152fb45')
+      ctx.lineWidth = 2 * u
+      ctx.strokeStyle = '#d8adff'
+      ctx.stroke()
+    }
+    if (p.invulnerable > 0) {
+      // Continuous outline in place of the previous rapid opacity flash.
+      ctx.beginPath()
+      ctx.ellipse(x, hover, size * 0.5, size * 0.43, 0, Math.PI * 0.99, Math.PI * 2.01)
+      ctx.lineWidth = 4 * u
+      ctx.strokeStyle = '#ff9878'
+      ctx.stroke()
+    }
+    if (world.night) glow(x, y, 96 * u, flare + '3d')
+    fleet.ship(x, hover, turn[i], size, livery, flare, powered, clock, null, false, light)
   }
   function draw(r, page, t, dt, paint, ghost) {
     budget(page === 'flight')
     ctx.clearRect(0, 0, w, h)
     clock = reduced.matches ? 0 : t
-    if (page === 'title') {
-      fleet.object('ring', w * 0.592, h * 0.666, 1.34 * u, clock)
-      fleet.ship(
-        w * 0.718,
-        h * 0.455 + Math.sin(clock * 1.6) * 10 * u,
-        0,
-        422 * u,
-        0,
-        colors[0],
-        false,
-        clock,
-        -0.34 + 0.034 * Math.sin(clock)
-      )
-      for (let i = 0; i < 3; i++)
-        fleet.object(
-          'crystal',
-          w * (0.835 + i * 0.041),
-          h * (0.344 - i * 0.064) + Math.sin(clock * 2 + i) * 6 * u,
-          (0.61 - 0.074 * i) * u,
-          clock
-        )
-      return
-    }
-    if (page === 'hangar') {
-      const x = w * 0.5 - 328 * u,
-        y = h * 0.365
-      glow(x, y, 237 * u, '#189ae47b')
-      fleet.ship(
-        x,
-        y + Math.sin(clock * 1.6) * 9 * u,
-        0,
-        353 * u,
-        paint,
-        colors[0],
-        false,
-        clock,
-        -0.21 + 0.118 * Math.sin(clock * 0.75)
-      )
-      return
-    }
+    if (page === 'title') return poster()
+    if (page === 'hangar') return hangar(paint)
     if (!r || !['flight', 'paused', 'finish'].includes(page)) return
     const world = Circuit.worlds[r.world]
     const p1 = r.pilots[0]
@@ -258,12 +461,14 @@ function flightView(canvas) {
     const boost = r.pilots.some((p) => p.shield > 0 || p.star > 0)
     high += ((boost ? 1 : 0) - high) * (1 - Math.exp(-(boost ? 14 : 6) * dt))
     sky = r.world
-    road.update(r, w, h, u, clock, high)
+    road.update(r, w, h, u, clock, high, resolution)
+    if (reduced.matches) passes.length = sparks.length = vapor.length = 0
     ctx.save()
     if (!reduced.matches && shake)
       ctx.translate(Math.sin(clock * 187) * shake * u * 19, Math.sin(clock * 144) * shake * u * 10)
     road.draw(r)
-    if (shock > 0) {
+    if (passes.length) hoops(r)
+    if (shock > 0 && !reduced.matches) {
       const pos = point(shockLane, 1)
       ctx.globalAlpha = shock * 2
       ellipse(pos.x, pos.y, (0.45 - shock) * 1400 * u, (0.45 - shock) * 790 * u, '#21f2ff20')
@@ -283,16 +488,19 @@ function flightView(canvas) {
         ellipse(q.x, q.y + f * 25, 49 * f, 10 * f, '#19072991')
         ellipse(q.x, q.y + f * 22, 42 * f, 5 * f, tint + '5c')
         const y = q.y - f * (o.type === 'ring' ? 0 : 36)
-        const spin = clock + o.lane * 4 + row.index * 1.35
+        const phase = reduced.matches ? o.base ?? o.lane : o.lane
+        const spin = clock + phase * 4 + row.index * 1.35
         const lit = world.night
           ? 0.2 +
             0.8 * Math.max(...r.pilots.map((p) => Math.max(0, 1 - Math.abs(p.lane - o.lane) * 2.9) * row.z))
           : 0
-        if (world.night || sky === 1 || sky === 2) {
-          ctx.save()
-          ctx.globalAlpha *= world.night ? 0.27 : 0.145
-          fleet.object(o.type, q.x, q.y + f * 54, f, spin, row.index, lit, true)
-          ctx.restore()
+        if ((world.night || sky === 1 || sky === 2) && row.z > 0.23) {
+          // Two narrow coloured facets cannot be mistaken for pickups.
+          const size = (o.type === 'ring' ? 84 : o.type === 'rock' ? 46 : 19) * f
+          const base = q.y + f * 32
+          const color = tint + (world.night ? '50' : '32')
+          shape(color, [q.x - size, base, q.x + size, base, q.x + size * 0.52, base + 9 * f, q.x, base + 7 * f])
+          ellipse(q.x, base + 15 * f, size * 0.5, 2 * f, color)
         }
         fleet.object(o.type, q.x, y, f, spin, row.index, lit)
         ctx.globalAlpha = 1
@@ -313,12 +521,10 @@ function flightView(canvas) {
       const q = point(ghost.lane, 1)
       ctx.save()
       ctx.globalAlpha = 0.42
-      fleet.ship(q.x, q.y, ghost.speed * 0.48, 133 * u, 5, '#c1abff', false, clock)
-      ctx.globalAlpha = 0.8
-      ctx.fillStyle = '#ede9ff'
-      ctx.textAlign = 'center'
-      ctx.font = 'italic 800 ' + 18 * u + 'px system-ui'
-      ctx.fillText('BEST', q.x, q.y - 51 * u)
+      fleet.ship(q.x, q.y, reduced.matches ? 0 : ghost.speed * 0.48, 133 * u, 5, '#c1abff', false,
+        clock, null, false, { reduced: reduced.matches })
+      ctx.globalAlpha = 0.86
+      marker('BEST', q.x, q.y - 55 * u, '#efe2ff', 36)
       ctx.restore()
     }
     for (let i = vapor.length - 1; i >= 0; i--) {
@@ -340,58 +546,11 @@ function flightView(canvas) {
         s.angle + s.age
       )
     }
-    for (const p of r.pilots) {
-      const at = point(p.lane, 1)
-      const flare = p.star > 0 ? '#ff81f1' : colors[p.i]
-      const tail = trails[p.i]
-      const powered = p.shield > 0 || p.star > 0
-      const livery = p.i === 0 ? r.paint : fleet.paints[p.i]
-      const size = u * (r.pilots.length > 1 ? 155 : 168)
-      const lean = reduced.matches ? 0 : Circuit.clamp(p.speed * 0.53, -1, 1)
-      turn[p.i] += (lean - turn[p.i]) * (1 - Math.exp(-dt * 17))
-      const ports = CometPorts[fleet.bank(turn[p.i])]
-      if (world.night || sky === 1) {
-        ctx.save()
-        ctx.globalAlpha = world.night ? 0.24 : 0.14
-        fleet.ship(at.x, at.y + u * 86, turn[p.i], size, livery, flare, false, clock, null, true)
-        ctx.restore()
-      }
-      for (const pt of tail) pt.life -= dt
-      while (tail.length && tail[0].life <= 0) tail.shift()
-      if (dt > 0) tail.push({ x: at.x, y: at.y, ports, life: 0.29 })
-      for (const i of [0, 2]) {
-        const trail = tail.map((a) => ({
-          x: a.x + size * a.ports[i],
-          y: a.y + size * a.ports[i + 1] + (0.29 - a.life) * 723 * u
-        }))
-        path(trail, flare + '39', u * (powered ? 31 : 15))
-        path(trail, flare + '64', u * (powered ? 12 : 4))
-      }
-      if (p.magnet > 0) {
-        ellipse(at.x, at.y + 43 * u, 123 * u, 16 * u, '#a152fb44')
-        ctx.lineWidth = 2 * u
-        ctx.strokeStyle = '#cd87ff'
-        ctx.stroke()
-      }
-      if (p.invulnerable > 0 && !reduced.matches && Math.floor(clock * 11) % 2) ctx.globalAlpha = 0.56
-      if (world.night) glow(at.x, at.y, 124 * u, flare + '58')
-      fleet.ship(
-        at.x,
-        at.y + Math.sin(clock * 3 + p.i) * u * 3,
-        turn[p.i],
-        size,
-        livery,
-        flare,
-        powered,
-        clock
-      )
-      ctx.globalAlpha = 1
-      if (r.pilots.length > 1) {
-        ctx.textAlign = 'center'
-        ctx.fillStyle = flare
-        ctx.font = 'bold ' + 21 * u + 'px system-ui'
-        ctx.fillText('P' + (p.i + 1), at.x, at.y - u * 69)
-      }
+    for (const p of r.pilots) pilot(r, p, dt, world)
+    if (r.pilots.length > 1) {
+      const badges = r.pilots.map((p) => ({ ...point(p.lane, 1), i: p.i, radius: 24 * u }))
+      for (const { x, y, i } of spread(badges))
+        marker('P' + (i + 1), x, y - 71 * u, colors[i], 22)
     }
     if (flash) {
       const g = ctx.createRadialGradient(w * 0.5, h * 0.55, h * 0.2, w * 0.5, h * 0.55, h * 0.77)
@@ -415,6 +574,7 @@ function flightView(canvas) {
     }
     ctx.textAlign = 'center'
     ctx.font = 'italic 900 ' + 25 * u + 'px system-ui'
+    const captions = []
     for (let i = labels.length - 1; i >= 0; i--) {
       const s = labels[i]
       s.life -= dt
@@ -422,14 +582,18 @@ function flightView(canvas) {
         labels.splice(i, 1)
         continue
       }
-      if (!reduced.matches) s.y -= dt * 83 * u
-      ctx.globalAlpha = Math.min(1, 3.4 * s.life)
+      if (!reduced.matches) s.y -= dt * (s.joinHint ? 15 : 49) * u
+      if (captions.some((c) => c.pilot === s.pilot)) continue
       const text = s.tag + (s.tag ? '  ' : '') + (s.points > 0 ? '+' : '') + s.points
+      captions.push({ ...s, text, radius: ctx.measureText(text).width / 2 + 9 * u })
+    }
+    for (const s of spread(captions)) {
+      ctx.globalAlpha = Math.min(1, 3.4 * s.life)
       ctx.strokeStyle = '#1e1138'
       ctx.lineWidth = 6 * u
-      ctx.strokeText(text, s.x, s.y)
+      ctx.strokeText(s.text, s.x, s.y)
       ctx.fillStyle = s.tint
-      ctx.fillText(text, s.x, s.y)
+      ctx.fillText(s.text, s.x, s.y)
     }
     ctx.restore()
   }
@@ -439,6 +603,7 @@ function flightView(canvas) {
     draw,
     reset,
     colors,
+    portrait: (paint) => fleet.load('bank-' + paint),
     warmRace: () => fleet.paints.forEach((i) => fleet.load('bank-' + i))
   }
 }

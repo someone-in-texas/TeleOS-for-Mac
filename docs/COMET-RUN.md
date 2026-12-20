@@ -4,6 +4,10 @@
 
 Choose **Campaign → New pilot** and give your pilot a name. In the first course, First Light, catch four rings and stay in the air for 90 seconds. A red rock in the way? Tap boost just before it reaches your ship. The shield lasts a little under a second.
 
+![First Light on the ceramic course with a gold ring ahead and a magnet to the right](images/comet-canyon.jpg)
+
+In version 4, a glint circles the hoop on a perfect pass. The light moving across the road also catches your ship. Watch for the red fences with arrows pointing into the opening. The lit rails, overhead structures and reflections are scenery.
+
 ## Six pilot files
 
 Each file keeps a name, stars, credits, upgrades, paint, course records, personal ghosts, an Endless best, a daily score and one campaign flight in progress. The six slots are independent. Choose **Manage files** on the pilot screen to rename a pilot or erase a file. Erasing requires confirmation and starts on **Cancel**.
@@ -34,7 +38,7 @@ Player 1 flies the solo modes. To hand the ship to another controller, press Hom
 
 A clean pass through all 14 courses takes **32 minutes and 55 seconds** of flight time. Complete the first goal and reach the finish with hull remaining to unlock the next course. The other two stars reward a course challenge and a high score. Collect them on different successful flights if you like. Previously earned stars stay lit.
 
-Returning from version 2? Your old courses, records, ghosts and active checkpoint move to their new positions automatically. You can keep flying any course you had open. Firefly Pass and Moonwake have six new stars to earn.
+Returning from version 3? Continue your flight or take your favorite paint back out under the new Hangar lights. A version 2 pilot’s courses, records, ghosts and checkpoint move to their new positions automatically. Firefly Pass and Moonwake add six stars to that earlier campaign.
 
 | World | Courses | What to watch |
 | --- | --- | --- |
@@ -49,7 +53,7 @@ Returning from version 2? Your old courses, records, ghosts and active checkpoin
 
 | Aurora Fjord | Voltage City |
 | --- | --- |
-| ![Crystal run under the aurora](images/comet-fjord.jpg) | ![Magnet and gates over city lights](images/comet-city.jpg) |
+| ![A gold hoop and drifting rocks on blue ice](images/comet-fjord.jpg) | ![An elevated train beside the city track and a red gate ahead](images/comet-city.jpg) |
 | **Glow Gardens** | **Black Sun** |
 | ![Gathering a crystal trail with a magnet](images/comet-gardens.jpg) | ![Dodging rocks under an eclipse](images/comet-eclipse.jpg) |
 | **Ember Gorge** | **Midnight Fjord** |
@@ -92,10 +96,16 @@ The original 60-second Sunset Canyon race keeps its existing high score and clas
 2. Pick **Start together** to gather two to four pilots before the clock starts. On another controller press A to join or B to leave. A second keyboard player can join with H, steer with J and L, boost with H and leave the grid with Y.
 3. Player 1 selects **Start race**. Wait for GO before boosting. The last three seconds have a separate finish countdown. Give everyone a moment to read the results, then make a fresh selection. **Fly again** keeps the crew together. **Starting grid** lets players change seats between races.
 
+Look for the number above your ship and the matching score at the top. The results show the winning ship, or all the leaders in a tie.
+
+| Boost over the ice | Check the finishing order |
+| --- | --- |
+| ![Four numbered ships racing side by side at night](images/comet-crew.jpg) | ![The winning ship and all four scores at the finish](images/comet-podium.jpg) |
+
 ### Flight radio
 
 Choose **Radio** from the title screen. **By world** follows the course, or pick a favorite track and keep it through sector changes. **Original synth** plays the classic score. Use **Audio** on the title, radio or pause screen to switch between music and effects, effects alone and silence. All tracks play from disk.
 
-The ship banks into a turn while the road twists, rises and dips ahead. With the system’s Reduce Motion setting on, the camera stays level and the game skips banking, speed streaks, screen shake and drifting smoke. The turn controls, collision points and countdown stay the same.
+The ship banks into a turn while the road twists, rises and dips ahead. With **System Settings → Accessibility → Display → Reduce motion** enabled, title and Hangar poses hold still, the camera stays level and lighting and scenery stay steady. The ghost flies level too. The game skips speed streaks, screen shake, glint sweeps and drifting smoke. Targets, controls, collision points and countdowns stay the same.
 
 [TeleOS Home](../README.md) · [Cartridge manifest](../Cartridges/CometRun/cartridge.xml) · [Flight log](../Cartridges/CometRun/site/flight-log.html) · [Artwork and sound](ART.md)

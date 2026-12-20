@@ -2,7 +2,8 @@
 
 Run from the checkout with blender -b --factory-startup -P scripts/comet-models.py
 An optional -- --proof renders a small contact sheet, -- --project also saves an
-editable .blend under .build. Blender is an authoring tool only.
+editable .blend under .build. Use -- --only trim to export just the material
+landmarks and projection matrices. Blender is an authoring tool only.
 """
 
 import argparse
@@ -20,7 +21,7 @@ from mathutils import Matrix, Vector
 parser = argparse.ArgumentParser()
 parser.add_argument("--proof", action="store_true")
 parser.add_argument("--project", action="store_true")
-parser.add_argument("--only", nargs="*", help="paint numbers 0..9, debris, magma, items or smoke")
+parser.add_argument("--only", nargs="*", help="paint numbers 0..9, trim, debris, magma, items or smoke")
 args = parser.parse_args(sys.argv[sys.argv.index("--") + 1 :] if "--" in sys.argv else [])
 root = Path(__file__).resolve().parents[1]
 work = root / ".build" / "comet-studio"
@@ -609,6 +610,52 @@ def engines(matrix):
     return anchors
 
 
+def export_trim(matrices):
+    """Use the same vertices, camera and roll as the Cycles sheets.
+
+    Keep the paths in aircraft space. Canvas mirrors the starboard parts
+    and projects them once per pose, for all liveries and light conditions.
+    """
+    clear()
+    model = ship(paints[0])
+
+    def vertices(name):
+        part = next(obj for obj in model if obj.name == name)
+        return [v.co for v in part.data.vertices]
+
+    def coords(points):
+        return [round(value, 5) for point in points for value in point]
+
+    wing = vertices("Delta")
+    turbine = vertices("Vector turbine")
+    cabin = vertices("Cabin")
+    # Stay clear of the fuselage and tips of the chamfers. The front edge
+    # sees the sky, the narrow trailing face sees light from the road.
+    front = wing[0].lerp(wing[1], 0.19)
+    tip = wing[0].lerp(wing[1], 0.978)
+    heel = wing[2].lerp(wing[1], 0.165)
+    outer = wing[2].lerp(wing[1], 0.97)
+    faces = {
+        "lacquer": vertices("Outer flash")[:3],
+        "edge": [front, tip, tip.lerp(wing[2], 0.037), front.lerp(wing[2], 0.084)],
+        "under": [heel, outer, outer + Vector((0, 0, -0.068)), heel + Vector((0, 0, -0.068))],
+        # Walk the upper half of the alloy band between turbine rings 5 and 6.
+        "alloy": turbine[81:88] + turbine[97:104][::-1],
+        # Crown of the windshield, leaving the original blue strip visible.
+        "visor": [cabin[i] for i in (3, 9, 16, 23, 25, 18, 11)],
+    }
+    projections = [
+        [round(m[row][i] * sign / 2.68, 6) for row, sign in ((0, 1), (1, -1)) for i in range(3)]
+        for m in matrices
+    ]
+    (output / "trim.js").write_text(
+        "// Aircraft-space material paths and orthographic poses from scripts/comet-models.py.\n"
+        "const CometTrim = {\n"
+        + "".join(f"  {k}: {json.dumps(coords(points))},\n" for k, points in faces.items())
+        + "  poses: [\n    " + ",\n    ".join(map(json.dumps, projections)) + "\n  ]\n}\n"
+    )
+
+
 def selected(name):
     return not args.only or str(name) in args.only
 
@@ -617,6 +664,10 @@ def flight_sheets():
     output.mkdir(parents=True, exist_ok=True)
     banks = [pose(i / 12 - 1) for i in range(25)]
     hero = pose(0, True)
+    if selected("trim"):
+        export_trim(banks + [hero])
+        if args.only == ["trim"]:
+            return
     anchors = [engines(m) for m in banks + [hero]]
     (output / "ports.js").write_text(
         "// Projected nozzle positions and exhaust vector, generated in Blender.\n"
