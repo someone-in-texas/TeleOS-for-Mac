@@ -36,28 +36,38 @@ cp -R Cartridges "$resources/"
 cp -R Controllers "$resources/"
 # Bundle only reviewed catalogs and their named assets. Never copy a shop
 # workspace, subscription, nested Git folder or cache into a signed bundle.
-shop="Shops/Orbit Arcade"
 gallery="Shops/Game Gallery"
-relay="$shop/packages/Orbit Relay"
-pad="$shop/packages/Orbit Pad"
-for folder in Shops "$shop" "$shop/assets" "$shop/packages" "$relay" "$relay/site" "$pad" "$gallery" "$gallery/assets"; do
+folders=(Shops "$gallery" "$gallery/assets")
+files=("$gallery"/{TeleOS-Shop.xml,NOTICE}
+       "$gallery/assets"/{rings.webp,starlane.mp3,teleos.png}
+       "$gallery/assets"/{lantern-isles,comet-run,splitstone,sustain}.webp
+       "$gallery/assets"/sustain-{piano,station,motel,lake}.webp)
+# Keep the offline fixture available to QA without adding an extra shop
+# or example packages to installations, including ordinary debug builds.
+if [[ "${CHECKS:-0}" == 1 ]]; then
+    shop="Shops/Orbit Arcade"
+    relay="$shop/packages/Orbit Relay"
+    pad="$shop/packages/Orbit Pad"
+    folders+=("$shop" "$shop/assets" "$shop/packages" "$relay" "$relay/site" "$pad")
+    files+=("$shop/TeleOS-Shop.xml" "$shop/assets"/{sky.webp,orbit.png,moonglow.mp3}
+            "$relay"/{cartridge.xml,cover.webp,orbit.jpg,relay.jpg}
+            "$relay/site"/{index.html,orbit.js,orbit.css,sky.webp} "$pad"/{Controller.xml,pad.webp})
+fi
+for folder in "${folders[@]}"; do
     if [[ ! -d "$folder" || -L "$folder" ]]; then
         printf 'Check bundled shop folder %s\n' "$folder" >&2
         exit 1
     fi
     mkdir "$resources/$folder"
 done
-for file in "$shop/TeleOS-Shop.xml" "$shop/assets"/{sky.webp,orbit.png,moonglow.mp3} \
-    "$relay"/{cartridge.xml,cover.webp,orbit.jpg,relay.jpg} "$relay/site"/{index.html,orbit.js,orbit.css,sky.webp} \
-    "$pad"/{Controller.xml,pad.webp} "$gallery"/{TeleOS-Shop.xml,NOTICE} \
-    "$gallery/assets"/{station.webp,starlane.mp3,teleos.png}; do
+for file in "${files[@]}"; do
     if [[ ! -f "$file" || -L "$file" || "$(stat -f '%l' "$file")" != 1 ]]; then
         printf 'Check bundled shop file %s\n' "$file" >&2
         exit 1
     fi
     install -m 644 "$file" "$resources/$file"
 done
-"$binary" --validate-shop "$resources/$shop"
+if [[ "${CHECKS:-0}" == 1 ]]; then "$binary" --validate-shop "$resources/$shop"; fi
 "$binary" --validate-shop "$resources/$gallery"
 find "$contents" -name .DS_Store -delete
 # Point at the local library, keeping its repositories out of the signed app.

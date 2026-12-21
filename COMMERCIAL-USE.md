@@ -6,7 +6,9 @@ TeleOS is free to download. You’re welcome to build a business around it, whet
 
 You choose the price, storefront, and license for your original game. You can keep your source repository private. You don’t need to register with TeleOS or get approval to publish. We charge no fees and take no share of your sales.
 
-A simple way to sell a game is to offer a ZIP containing `cartridge.xml` and the ready-to-play files. Buyers unzip it and choose **Add Game → Choose Local** in TeleOS. See the [cartridge specification](CARTRIDGE-SPEC.md) for the folder layout.
+A simple way to sell a game is to offer a ZIP containing `cartridge.xml` and the ready-to-play files. Buyers unzip it and choose **Add Game → Add Manually… → Choose Local** using the keyboard or mouse in a normal TeleOS window. See the [cartridge specification](CARTRIDGE-SPEC.md) for the folder layout.
+
+You can also [create a shop](SHOP-SPEC.md#independent-developer-access) with a link to your own checkout. Encourage players to add the shop in **Discover**. Your service handles payment and delivery. All official TeleOS games remain free.
 
 If you want purchase verification, you can build it into the game. For example, a game can use `network="https"` to check a purchase with your server once, then let the player continue offline. Explain any account or internet requirements before purchase. We encourage offline play, minimal data collection, and a way to restore access on a new Mac.
 

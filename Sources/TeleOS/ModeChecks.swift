@@ -73,14 +73,25 @@ extension ConsoleChecks {
         try await pause(0.3)
         try capture(host.homeView, "fullscreen")
         c.focusCard(c.games.count)
-        try require(c.selected != nil, "Focus reached Add Game")
-        c.chooseCartridge()
-        try require(win.attachedSheet == nil, "Full-screen Add Game opened a file panel")
+        try require(c.selected == nil, "Fullscreen blocked the Add Game card")
+        try await tap(1, c)
+        try require(
+            c.browsingShops && c.shops.page == .selector && win.attachedSheet == nil,
+            "Fullscreen controller Add Game didn't open the shop selector")
+        c.dismissPanel()
         c.present(.library)
-        try require(c.choices.first { $0.title == "Add Game" }?.enabled == false, "Library Add Game enabled")
         c.row = c.games.count - 1
         c.handle(.down)
-        try require(c.choices[c.row].title == "Refresh Library", "Could not skip disabled row")
+        try require(c.choices[c.row].title == "Add Game", "Library skipped Add Game")
+        c.handle(.select)
+        guard case .addGame = c.panel else { throw CartridgeError("Missing Add Game choices") }
+        try require(!c.choices[1].enabled, "Fullscreen allowed manual import")
+        c.addGameManually()
+        try require(win.attachedSheet == nil && !c.software.reviewing, "Fullscreen opened a file panel")
+        c.dismissPanel()
+        guard case .library = c.panel, c.choices[c.row].title == "Add Game" else {
+            throw CartridgeError("Back lost the Add Game row")
+        }
         c.dismissPanel()
         c.focusCard(0)
         c.present(.details)
@@ -94,7 +105,7 @@ extension ConsoleChecks {
         try require(c.choices.first(where: { $0.lights == 0 })?.enabled == true, "Connected player disabled")
         c.dismissPanel()
         do {
-            let single=try sampleGame(c)
+            let single = try sampleGame(c)
             c.play(single)
             let live = try await playing(c, id: single.id)
             let v = live.view
@@ -133,7 +144,12 @@ extension ConsoleChecks {
             try await wait("close temporary full-screen session") { c.session == nil }
         }
         c.present(.library)
-        try require(c.choices.first { $0.title == "Add Game" }?.enabled == true, "Add Game wasn't restored")
+        c.row = c.games.count
+        c.handle(.select)
+        guard case .addGame = c.panel, c.choices[1].enabled else {
+            throw CartridgeError("Manual import wasn't restored")
+        }
+        c.dismissPanel()
         c.dismissPanel()
         c.present(.details)
         try require(c.choices.first { $0.title == "Show in Finder" }?.enabled == true, "Finder wasn't restored")
@@ -145,6 +161,7 @@ extension ConsoleChecks {
 
     static func checkPadTester(_ host: ConsoleWindow) async throws {
         let c = host.console
+        c.navigationPriority = NavigationPriority()
         c.perform(.controllers)
         try await tap(13, c)
         try await tap(1, c)

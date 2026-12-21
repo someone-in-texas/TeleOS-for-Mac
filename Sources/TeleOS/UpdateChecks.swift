@@ -422,6 +422,9 @@ extension ConsoleChecks {
             try await wait("returned from picker") { !software.reviewing }
         }
         c.chooseCartridge()
+        guard case .addGame = c.panel else { throw CartridgeError("Missing game source choices") }
+        c.handle(.down)
+        c.handle(.select)
         try await chooseGitHub("Install Game")
         c.present(.controllerTypes)
         let profile = try Data(

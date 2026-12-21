@@ -142,6 +142,8 @@ public struct ShopCatalog: Identifiable, Sendable {
             shelves.append(Collection(name: label, members: members))
         }
         for index in items.indices {
+            let key = items[index].label ?? items[index].id
+            try checking(key) { try items[index].presentation.read(in: files) }
             guard case .folder(let path) = items[index].source else { continue }
             try checking(path) {
                 let location = try files.file(path, directory: true)
@@ -219,10 +221,14 @@ public struct ShopCatalog: Identifiable, Sendable {
             if known.requiresReview(of: item.commit) {
                 throw CartridgeError("Validate the newly pinned package before refreshing this shop.")
             }
-            guard let previous = old[key], previous.previews == item.previews,
+            guard let previous = old[key], previous.previewFields == item.previewFields,
                 let approved = previous.release, let package = previous.package
             else { continue }
-            try result.budget.charge(package.cost)
+            // Updated shop artwork takes priority over optional previews.
+            // Keep identity history even when the old images no longer fit.
+            var remaining = result.budget
+            do { try remaining.charge(package.cost) } catch { continue }
+            result.budget = remaining
             result.entries[index].package = package
             result.entries[index].release = approved
         }

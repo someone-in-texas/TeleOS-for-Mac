@@ -24,8 +24,8 @@ To repeat just one isolated run, use `scripts/smoke.sh --offscreen --players`, f
 | `--developer` | Open Comet Run as an ordinary local file with no bridge. Try Add Game and a cartridge without a log, add a log and refresh, mark unread, reload edited HTML, follow a play link, check TV scaling, windowed-only controls, cooperative suspension, TeleOS release notes, update a suspended game, check close hooks and removal |
 | `--stats` | Empty history, a calendar populated with sample data, days with one game and no games, month, lifetime, filters, Today and back |
 | `--modes` | Focus All Games with repeated Down presses, open with A or Return, restore the previous shortcut, simulate display transitions, try controller activation of a previously focused display button, verify Command-O, library and Finder availability, suspended file controls and live button testing |
-| `--shops` | Open two disposable shops with a simulated pad, suspend and resume the same WebKit document, inspect a listing, reject pad and fullscreen operations, cancel then accept a local installation, launch it, recover from a broken refresh and remove the subscription. |
-| `--shortcuts` | Suspend and resume the same WebKit document, count events, check repeats, text fields, sheets, menu commands, remapping, collisions, persistence, clearing, reset and loss of focus. Add `--fullscreen` in a foreground run to exercise native Spaces. |
+| `--shops` | Enter Discover from Add Game, navigate shops and top controls, check the offline Gallery, wishlist and controller approvals, resume the same WebKit document, cancel then accept a local installation, launch it, recover from a broken refresh and remove the subscription. |
+| `--shortcuts` | Suspend and resume the same WebKit document, count events, check Discover in the Game menu and Keyboard & Mouse, repeats, text fields, sheets, remapping, collisions, persistence, clearing, reset and loss of focus. Add `--fullscreen` in a foreground run to exercise native Spaces. |
 | `--power` | Individual sleep and wake after a player swap, windowed power confirmation, gamepad lockout, cancel, four simulated shutdown requests, timeout, minimum shutdown display time, game close events and orderly quit |
 | `--players` | Four simulated controllers, unused-pad hint and timeout, Home shortcut, X promotion, deliberate swaps, empty seats, reconnect, held buttons, resume and dynamic player limits |
 | `--rumble` | Two identical simulated Pro Controllers, a HORIPAD and a macOS haptic profile. WebKit capability queries, effect requests, native validation, independent output, cancellation, replacement, player limits, focus loss, Home, Change Order, disconnect and close |
@@ -77,7 +77,7 @@ Test a fresh checkout in a macOS temporary directory too. Verify the very first 
 
 ### Shop catalogs
 
-The [shop validator](../SHOP-SPEC.md) runs without a window, network connection, account or personal library. From a trusted checkout, run the following in a shell. `make check` exercises the same cases using the packaged app.
+The [shop validator](../SHOP-SPEC.md) runs without a window, network connection, account or personal library. Run the following from a trusted checkout. `make check` exercises the same cases using the TeleOS Checks app. Both include the Orbit Arcade fixture for `--example`. A regular or portable app bundles only the official Game Gallery. To validate Orbit Arcade with that app, pass the example folder or XML path explicitly.
 
 ```sh
 swift build
@@ -93,7 +93,7 @@ for example in BadFormat BadRepository ConflictingIDs EscapingAsset; do
 done
 ```
 
-* The bundled Game Gallery should verify its theme and list three collections with four unchecked sources. Its public source check is separate. In the offscreen Shops check, the matching local copy must lack the official seal, and Comet Run must offer Play.
+* The bundled Game Gallery should verify its theme, four fallback covers and four Sustain screenshots, then list three collections with four unchecked sources. Its public source check is separate. In the offscreen Discover check, confirm all four covers, descriptions and genres appear offline. Open a Sustain screenshot full size. The matching local copy must lack the official seal, and Comet Run must offer Play.
 * Expect three collections, one game with two screenshots, one controller and no unchecked sources in Orbit Arcade. The synthetic pin should print one unchecked GitHub source.
 * Look for the supported format, the required GitHub URL shape, the conflicting package ID and a relative path error for the four negative examples, in order.
 * `PORTABLE=1 scripts/smoke.sh --offscreen --library` verifies the resource paths and launches only the trusted bundled Orbit Relay example in an isolated game session. It pauses, suspends, resumes, checks a six-turn finish and replays without adding a game to the library. Inspect `.build/previews/orbit-relay.png` for three right-pointing arrows and a beam reaching the moon.
@@ -101,9 +101,12 @@ done
 
 ### Check the storefront
 
+* Check **Discover** and the compass on Home. Select **Add Game** on Home and in All Games. With a controller, expect Discover immediately, including in full screen. With a mouse or keyboard, expect **Discover** and **Add Manually…**. Confirm that a controller cannot activate a manual choice left selected by the keyboard. In a normal window, cancel the manual import and verify no game was added.
+* Try an empty list, just the Gallery, a shop without music and several shops. Press Up from each card or Right beyond the last. Up or Right should step through the speaker when available, **Wishlist** and **Manage Shops**. Left or Down should retrace those controls to the same card. Press **X** or **I** on the selector to open Wishlist directly.
 * Use **⌘B** while playing, change shop, open a listing and return to the same running document. Check a tall or bright background, a long title, contrast, motion reduction, muted Home, a muted shop and a catalog with no music. Return to Home and to the game. Check for silence after quitting. The audio test uses a simulated player for the fades and a real decoder without speaker output.
 * Save a wish, quit and reopen offline. Verify duplicate listings share a wish, removal shows **Unavailable** and restoring the source brings it back. Change the shelf order or cover without an arrival. Add a source and confirm only the new item is marked. Check that an evicted catalog recovers at the exact accepted commit.
-* Keep installation disabled by default. In an isolated library, test a keyboard review, mismatched source, removed pin, changed permissions, changing display mode, disconnect, a held A, a second controller, Cancel, withdrawal during transfer and final approval. Confirm the suspended game and pending capture restrictions. A stale local catalog may still be read but must never authorize a withdrawn download.
+* Keep controller installation disabled by default. In an isolated library, test a keyboard review, mismatched source, removed pin, changed permissions, changing display mode, disconnect, a held A, a second controller, Cancel, withdrawal during transfer and final approval. Confirm the suspended game and pending capture restrictions. A stale local catalog may still be read but must never authorize a withdrawn download.
+* Compare `shops-home-focus.png`, `shops-controller-add-game.png`, `shops-controller-selector.png`, `shops-header-focus.png` and `shops-add-game.png`. Check the compass, the controller’s Discover hint, the single Gallery card, the highlighted Wishlist button and the two desktop choices.
 * Inspect `shops-example.png`, `shops-upgrade-installed.png`, `shops-wishes.png`, `small-release-notes.png` and `tv-release-notes.png`. Check the image edges, version columns, last line, buttons, keyboard labels and enlarged preview. The app’s screenshot command is disabled while browsing or reviewing software. The test host captures its own disposable surfaces directly.
 
 ### Opt-in live Gallery check
@@ -116,7 +119,7 @@ After `make check`, use the isolated debug app below for an integration run. Thi
 
 Use **`--shop-edges`** for every detail and enlarged preview, and **`--shop-controller`** to include a desktop permission sheet, exact package approval, declined confirmation and confirmed installation from a simulated gamepad. Use disposable data only. The latter run requires installation, so omit `--shop-browse-only`.
 
-Confirm startup cover loading, 14 captioned stills reopened offline, removal and re-addition by URL, a canceled install, a personal Comet Run in a library without the built-in copy and all four game launches. Open Shops during play and resume the same document. Review the captures in `.build/previews/` privately.
+Confirm startup cover loading and four captioned stills per game reopened offline. The Gallery supplies four Sustain images and the pinned repositories supply twelve more. Check removal and re-addition by URL, a canceled install, a personal Comet Run in a library without the built-in copy and all four game launches. Open Discover during play and resume the same document. Review the captures in `.build/previews/` privately.
 
 ### Controller profiles and screenshots
 
@@ -157,7 +160,7 @@ The native tests below supplement the simulated player and display checks.
 2. **Numbering** — Connect two original Nintendo Switch Pro Controllers and a wireless HORIPAD over Bluetooth. Check that three seats are occupied. Swap the two Nintendo pads. Each pad should show as many steady lights as its current player number. Wait through macOS setup and at least one ten-second refresh. Check again after switching away from TeleOS and back. With Restore lights on connect enabled, a late change to one light on Player 2 should correct itself.
 3. **Sleep** — Select Disconnect Controller for one player. The other pads should stay connected. Press a button on the sleeping pad. Confirm that its pairing survives and the player number and lights return when the seat is still free and Restore lights on connect is on.
 4. **Handoff** — In a single-player game, move Player 2’s right stick. The four-second hint should appear without moving the camera. Press Home on that pad, then X in Change Order. Return Home and resume. Check that the former Player 1 now gets the hint and the new one controls the game.
-5. **Window modes** — Leave the keyboard selection on Windowed and press A on a controller. The game should remain in full screen. Test Add Game, Show in Finder, Bluetooth Settings and file import. Return to a normal window with ⌃⌘F and verify that all actions return. Saving within the game should work throughout.
+5. **Window modes** — Leave the keyboard selection on Windowed and press A on a controller. The game should remain in full screen. Verify Add Game can open Discover while Add Manually, Show in Finder, Bluetooth Settings and file import remain unavailable. Return to a normal window with ⌃⌘F and verify the desktop actions return. Saving within the game should work throughout.
 6. **TV** — Mirror the Mac to an AirPlay display. Check corners, controls, titles, game text and sound from the couch, then compare TV scaling on and off. Check latency and audio routing on the actual receiver. A 4K backing-surface capture alone cannot measure this.
 7. **Saves** — With a disposable cartridge or an unused slot, save, quit, reopen and verify progress. Use a separate browser profile to test export and import. Keep personal saves out of the repository and test fixtures.
 

@@ -17,7 +17,9 @@ struct ShopPreviewTests {
         return dir
     }
 
-    private func game(id: String = "example.sun", version: String = "1", screenshots: Bool = true) -> Data {
+    private func game(
+        id: String = "example.sun", version: String = "1", screenshots: Bool = true, icon: Bool = true
+    ) -> Data {
         let listing =
             screenshots
             ? """
@@ -29,21 +31,36 @@ struct ShopPreviewTests {
             <cartridge schema="1" id="\(id)">
               <title>Sun</title><version>\(version)</version>
               <runtime type="web" root="site" entry="play @2.html"/>
-              <developerLog src="log.html"/><icon src="cover.png"/>
+              <developerLog src="log.html"/>\(icon ? #"<icon src="cover.png"/>"# : "")
               \(listing)
             </cartridge>
             """.utf8)
     }
 
+    private func listing(_ presentation: String, id: String = "example.sun", revision: String? = nil) -> String {
+        """
+        <cartridge id="\(id)"><repository>https://github.com/example/sun</repository>
+          <commit>\(revision ?? pin)</commit><subdirectory>Games/Sun</subdirectory>
+          <identity owner="31" repository="72"/>
+          \(presentation)
+        </cartridge>
+        """
+    }
+
     private func entry(id: String = "example.sun", revision: String? = nil) throws -> ShopEntry {
-        let item = """
-            <cartridge id="\(id)"><repository>https://github.com/example/sun</repository>
-              <commit>\(revision ?? pin)</commit><subdirectory>Games/Sun</subdirectory>
-              <identity owner="31" repository="72"/>
-              <preview src="gallery/showcase.png" caption="Gallery"/>
-            </cartridge>
+        let fallback = #"<preview src="gallery/showcase.png" caption="Gallery"/>"#
+        return try ShopEntry(XMLElement(xmlString: listing(fallback, id: id, revision: revision)))
+    }
+
+    private func catalog(_ presentation: String, in root: URL) throws -> ShopCatalog {
+        let xml = """
+            <shop format="1">
+              <id>example.gallery</id><name>Gallery</name><publisher>Studio</publisher>
+              <version>1</version><description>Games</description>
+              <collection name="Featured">\(listing(presentation))</collection>
+            </shop>
             """
-        return try ShopEntry(XMLElement(xmlString: item))
+        return try ShopCatalog(at: root, savedManifest: Data(xml.utf8))
     }
 
     private func image(_ value: CGFloat) throws -> Data {
@@ -231,6 +248,145 @@ struct ShopPreviewTests {
             client: client(pinned: pinned, head: pinned, branch: tip), details: false)
         #expect(throws: CartridgeError.self) { try merged.refreshingCover(candidate) }
         #expect(try ShopPreview.cached(item, in: root, details: true)?.cover == update)
+    }
+
+    @Test func curatedRepositoryFramesUseTheReviewedRootAndKeepThePackageFacts() async throws {
+        let root = try cache()
+        defer { try? FileManager.default.removeItem(at: root) }
+        let frames = """
+            <screenshot src="gallery/dusk.png" caption="Dusk"/>
+            <screenshot src="gallery/showcase.png" caption="Morning"/>
+            """
+        let display = """
+            <description>Watch the horizon.</description><genre>Exploration</genre>
+            <screenshots source="repository">\(frames)</screenshots>
+            """
+        var shop = try catalog(display, in: root)
+        let item = try #require(shop.entries.first)
+        let manifest = Data(
+            """
+            <cartridge schema="1" id="example.sun">
+              <title>Sun</title><developer>Sky</developer><version>1</version>
+              <description>Find the stars.</description><genre>Puzzle</genre>
+              <players min="1" max="3"/><minimumTeleOSVersion>2.1</minimumTeleOSVersion>
+              <runtime type="web" root="site" entry="play @2.html" network="https"/>
+              <icon src="cover.png"/>
+              <shopListing>
+                <minimumAge>7</minimumAge><screenshot src="sun.png" caption="Sunrise"/>
+                <screenshot src="moon.png" caption="Moonlight"/>
+              </shopListing>
+            </cartridge>
+            """.utf8)
+        var pinned = try files()
+        pinned["Games/Sun/cartridge.xml"] = manifest
+        let dusk = try image(0.45)
+        pinned["gallery/dusk.png"] = dusk
+        let morning = try #require(pinned["gallery/showcase.png"])
+        let head = [
+            "Games/Sun/cartridge.xml": game(version: "2"), "Games/Sun/cover.png": try image(1),
+            "gallery/dusk.png": morning, "gallery/showcase.png": dusk,
+        ]
+        let downloads = Downloads()
+        let api = try client(pinned: pinned, head: head, branch: tip, downloads: downloads)
+        let card = try await ShopPreview.load(item, in: root, client: api, details: false)
+        #expect(card.screenshots.isEmpty && card.detailsDate == nil)
+        #expect(await !downloads.paths.contains { $0.contains("gallery/") })
+        let details = try await ShopPreview.load(item, in: root, client: api, details: true)
+        let paths = await downloads.paths
+        #expect(
+            paths.filter { $0.contains("gallery/") } == [
+                "/contents/gallery/dusk.png?ref=\(pin)", "/contents/gallery/showcase.png?ref=\(pin)",
+            ])
+        #expect(!paths.contains { $0.contains("/sun.png") || $0.contains("/moon.png") })
+        #expect(details.screenshots == [dusk, morning] && details.captions == ["Dusk", "Morning"])
+        #expect(details.release.revision.commit == pin && details.cover == head["Games/Sun/cover.png"])
+        #expect(try details.package.info == ReleaseInfo(kind: .game, data: manifest))
+        #expect(details.package.developer == "Sky" && details.package.players == (1...3))
+        #expect(details.package.info.allowsHTTPS && details.package.info.minimumTeleOSVersion == "2.1")
+        #expect(details.package.info.shopListing?.minimumAge == 7)
+        #expect(details.package.summary == "Find the stars." && details.package.genre == "Puzzle")
+        let offline = try #require(try ShopPreview.cached(item, in: root, details: true))
+        try shop.attach(offline.package, release: offline.release, to: item.id)
+        let accepted = try #require(shop.entries.first)
+        #expect(accepted.pictures == [dusk, morning] && accepted.captions == ["Dusk", "Morning"])
+        #expect(accepted.summary == "Watch the horizon." && accepted.genre == "Exploration")
+
+        // Identical paths have different meanings as legacy fallback previews.
+        let legacy = frames.replacingOccurrences(of: "screenshot ", with: "preview ")
+        let fallback = try #require(try catalog(legacy, in: root).entries.first)
+        #expect(try ShopPreview.cached(fallback, in: root, details: true) == nil)
+        let inherited = try await ShopPreview.load(fallback, in: root, client: api, details: true)
+        #expect(inherited.captions == ["Sunrise", "Moonlight"] && inherited.release == details.release)
+        #expect(throws: CartridgeError.self) { try details.refreshingCover(inherited) }
+        #expect(try ShopPreview.cached(item, in: root, details: true)?.screenshots == [dusk, morning])
+    }
+
+    @Test func shopArtworkSurvivesWarmupAndOfflineDetailsWithoutRequestingHiddenMedia() async throws {
+        let root = try cache()
+        defer { try? FileManager.default.removeItem(at: root) }
+        let poster = try image(0.5)
+        let still = try image(0.6)
+        try poster.write(to: root.appendingPathComponent("poster.png"))
+        try still.write(to: root.appendingPathComponent("still.png"))
+        let cover = #"<cover src="poster.png" mode="override"/>"#
+        let screens = #"<screenshots><screenshot src="still.png" caption="On the hill"/></screenshots>"#
+        var shop = try catalog(cover + screens, in: root)
+        let item = try #require(shop.entries.first)
+        #expect(item.package == nil && item.presentation.resolvedCover(nil) == poster)
+        #expect(item.pictures == [still] && item.captions == ["On the hill"])
+        let downloads = Downloads()
+        let pinned = try files()
+        let head = ["Games/Sun/cartridge.xml": game(version: "2"), "Games/Sun/cover.png": try image(1)]
+        let api = try client(pinned: pinned, head: head, branch: tip, downloads: downloads)
+        let card = try await ShopPreview.load(item, in: root, client: api, details: false)
+        try shop.attach(card.package, release: card.release, to: item.id)
+        #expect(shop.entries.first?.pictures == [still])
+        let details = try await ShopPreview.load(item, in: root, client: api, details: true)
+        #expect(details.screenshots.isEmpty && details.captions.isEmpty)
+        #expect(details.log == "Launch Better & brighter.")
+        #expect(details.package.icon == pinned["Games/Sun/cover.png"] && details.package.cost.pixels == 4)
+        // The package icon is validated at the pin. No newer branch media or game screenshots are needed.
+        let paths = await downloads.paths
+        #expect(paths.allSatisfy { $0.hasSuffix("?ref=\(pin)") })
+        #expect(paths.filter { $0.contains(".png") } == ["/contents/Games/Sun/cover.png?ref=\(pin)"])
+        let fallback = try #require(try catalog(#"<cover src="poster.png"/>"# + screens, in: root).entries.first)
+        let inherited = try #require(try catalog(cover, in: root).entries.first)
+        for other in [fallback, inherited] {
+            #expect(try ShopPreview.cached(other, in: root, details: false) == nil)
+        }
+
+        // Shop bytes live in the catalog. Reusing the package cache must not restore old artwork.
+        let updated = try image(0.8)
+        try updated.write(to: root.appendingPathComponent("still.png"))
+        var reopened = try catalog(cover + screens.replacingOccurrences(of: "hill", with: "beach"), in: root)
+        let next = try #require(reopened.entries.first)
+        let offline = try #require(try ShopPreview.cached(next, in: root, details: true))
+        try reopened.attach(offline.package, release: offline.release, to: next.id)
+        let accepted = try #require(reopened.entries.first)
+        #expect(accepted.presentation.resolvedCover(offline.cover) == poster)
+        #expect(accepted.pictures == [updated] && accepted.captions == ["On the beach"])
+        #expect(item.pictures == [still] && offline.log == details.log)
+    }
+
+    @Test func fallbackCoverYieldsToVerifiedDeveloperArtAndKeepsItOffline() async throws {
+        let root = try cache()
+        defer { try? FileManager.default.removeItem(at: root) }
+        let poster = try image(0.6)
+        try poster.write(to: root.appendingPathComponent("poster.png"))
+        let item = try #require(try catalog(#"<cover src="poster.png"/>"#, in: root).entries.first)
+        var pinned = try files()
+        pinned["Games/Sun/cartridge.xml"] = game(icon: false)
+        pinned["Games/Sun/cover.png"] = nil
+        let first = try await ShopPreview.load(item, in: root, client: client(pinned: pinned), details: false)
+        #expect(first.cover == nil && item.presentation.resolvedCover(first.cover) == poster)
+        let fresh = try image(1)
+        let head = ["Games/Sun/cartridge.xml": game(version: "2"), "Games/Sun/cover.png": fresh]
+        let api = try client(pinned: pinned, head: head, branch: tip)
+        let next = try await ShopPreview.load(item, in: root, client: api, details: false)
+        #expect(item.presentation.resolvedCover(next.cover) == fresh)
+        #expect(next.release == first.release && next.package.icon == nil)
+        let offline = try #require(try ShopPreview.cached(item, in: root, details: false))
+        #expect(offline.release == first.release && item.presentation.resolvedCover(offline.cover) == fresh)
     }
 
     @Test func invalidNewCoverOrFailedRefreshRetainsPreviousArtworkAndPin() async throws {

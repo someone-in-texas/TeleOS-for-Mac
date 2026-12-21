@@ -8,7 +8,7 @@ public enum ShortcutAction: String, CaseIterable, Sendable {
         case .home: return "Home / Resume"
         case .hide: return "Hide TeleOS"
         case .controllers: return "Controllers"
-        case .shops: return "Shops"
+        case .shops: return "Discover"
         case .settings: return "Settings"
         case .fullScreen: return "Toggle Full Screen"
         }

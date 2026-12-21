@@ -86,11 +86,12 @@ struct PanelScreen: View {
     private var title: String {
         switch console.panel {
         case .library: return "All Games"
+        case .addGame: return "Add Game"
         case .libraryGame(let id): return console.libraryGame(id)?.title ?? "Game"
         case .gameStats: return "Play Stats"
         case .stats: return "Play Stats"
         case .gallery: return "Gallery"
-        case .shops: return "Shops"
+        case .shops: return HomeTool.shops.name
         case .controllers: return "Controllers"
         case .controllerTypes: return "Controller Types"
         case .profile(let id): return hub.catalog.profiles.first { $0.id == id }?.name ?? "Controller"
@@ -235,14 +236,14 @@ struct PanelScreen: View {
             VStack(alignment: .leading, spacing: 5 * l.s) {
                 release(
                     Resources.version, Resources.build,
-                    "Save a wishlist, hear shop music and approve installs for your controller.")
+                    "Use Discover to save a wishlist, hear shop music and approve controller installs.")
                 release(
                     "1.11.0", "18",
                     "Preview free games in the TeleOS Game Gallery or play your installed copy."
                 )
                 release(
                     "1.10.0", "17",
-                    "Open Shops to browse while a game is suspended. Review new games in a window.")
+                    "Browse shops while a game is suspended. Review new games in a window.")
                 release(
                     "1.9.1", "16",
                     "Comet Run racers lean into the course. Rings and fences pass smoothly out of view.")
@@ -293,13 +294,13 @@ struct PanelScreen: View {
                     "Suspend or resume with \(console.shortcuts[.home].map { $0.display + ", " } ?? "")⌘ Return or Home. On a pad without Home, press Menu and View together. Escape stays available to the game."
                 )
                 note(
-                    "Take a screenshot with Capture or ⇧⌘S. Press V on Home to view it in Gallery. Capture is off in Shops and during reviews."
+                    "Take a screenshot with Capture or ⇧⌘S. Press V on Home to view it in Gallery. Capture is off in Discover and during reviews."
                 )
                 note(
                     "For AirPlay, choose Screen Mirroring in Control Center. Switch display modes with the mouse\(console.shortcuts[.fullScreen].map { " or " + $0.display } ?? ""). Import games or controllers in windowed mode."
                 )
                 note(
-                    "In Shops, press X or I to save a game. Use the shoulders for previews. Press Y or M on the shop selector for music."
+                    "In Discover, press X or I to save a game. Use the shoulders for previews. Press Y or M for music when choosing a shop."
                 )
             }
         case .closeGame(let target, _):

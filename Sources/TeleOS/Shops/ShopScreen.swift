@@ -10,6 +10,7 @@ struct ShopScreen: View {
     let l: Layout
     @Environment(\.accessibilityReduceMotion) var systemReduced
     @Environment(\.colorSchemeContrast) var contrast
+    @Environment(\.controlActiveState) var activeState
     var theme: ShopCatalog.Theme? {
         store.page == .wishlist || store.page == .manage ? nil : store.catalog?.theme
     }
@@ -71,7 +72,8 @@ struct ShopScreen: View {
             if let art = theme?.background {
                 bitmap(art, width: l.w, height: l.h, fit: false)
                 if source?.official == true, source?.reviewed == GameGallery.seed, backdrop, !reduced,
-                    !console.software.reviewing, contrast != .increased
+                    !console.software.reviewing, contrast != .increased,
+                    !console.interactive || activeState != .inactive
                 {
                     GalleryLights().frame(width: l.w, height: l.h)
                 }
@@ -151,10 +153,10 @@ struct ShopScreen: View {
                 store.selector()
             } label: {
                 HStack(spacing: 12) {
-                    Image(systemName: "storefront.fill").foregroundStyle(accent).font(type(28, .semibold))
-                    Text("Shops").font(type(29, .bold))
+                    Image(systemName: HomeTool.shops.icon).foregroundStyle(accent).font(type(28, .semibold))
+                    Text(HomeTool.shops.name).font(type(29, .bold))
                 }
-            }.buttonStyle(.plain).accessibilityLabel("All shops")
+            }.buttonStyle(.plain).accessibilityLabel(HomeTool.shops.name).accessibilityHint("View all shops")
             if store.page != .selector {
                 Rectangle().fill(.white.opacity(0.27)).frame(width: 1.5, height: 26).padding(.horizontal, 4)
                 if store.page == .manage {
@@ -176,6 +178,13 @@ struct ShopScreen: View {
                 ) {
                     store.toggleMusic()
                 }
+                .overlay {
+                    if store.focusedSelectorAction == .music { focusBorder(true, radius: 23) }
+                }
+                .accessibilityAddTraits(store.focusedSelectorAction == .music ? .isSelected : [])
+                .onHover { over in
+                    if over && console.pointerNavigation && store.page == .selector { store.selectorFocus = .music }
+                }
             }
             if store.page == .browse || store.page == .detail, let selected = store.selected {
                 let saved = store.saved(selected)
@@ -193,10 +202,17 @@ struct ShopScreen: View {
                 }
             }
             if store.page == .selector {
-                pill("Wishlist", symbol: "heart") { store.showWishlist() }
-                pill("Manage Shops", symbol: "slider.horizontal.3", filled: store.cursor == store.shops.count) {
+                pill("Wishlist", symbol: "heart", filled: store.focusedSelectorAction == .wishlist) {
+                    store.showWishlist()
+                }
+                .accessibilityAddTraits(store.focusedSelectorAction == .wishlist ? .isSelected : [])
+                .onHover { over in if over && console.pointerNavigation { store.selectorFocus = .wishlist } }
+                pill("Manage Shops", symbol: "slider.horizontal.3", filled: store.focusedSelectorAction == .manage)
+                {
                     store.perform(.manage, pad: false)
                 }
+                .accessibilityAddTraits(store.focusedSelectorAction == .manage ? .isSelected : [])
+                .onHover { over in if over && console.pointerNavigation { store.selectorFocus = .manage } }
             } else {
                 pill(store.page == .browse ? "Switch shop" : "Back", symbol: "chevron.left") { store.back() }
             }
@@ -298,7 +314,13 @@ struct ShopScreen: View {
     }
     var selectLabel: String {
         switch store.page {
-        case .selector: return store.cursor == store.shops.count ? "Manage" : "Open"
+        case .selector:
+            switch store.focusedSelectorAction {
+            case .music: return "Toggle music"
+            case .wishlist: return "Open"
+            case .manage: return "Manage"
+            case nil: return store.shops.isEmpty ? "Manage" : "Open"
+            }
         case .wishlist: return "Details"
         case .browse: return store.selected == nil ? "Refresh" : "Details"
         case .picture: return "Close preview"

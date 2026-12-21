@@ -9,6 +9,7 @@ public struct LocalShopInstall: Sendable {
     private let shop: URL
     private let catalogDigest: String
     private let folder: String
+    private let presentation: ShopPresentation
     private let info: ReleaseInfo
     private static let activation = NSLock()
     private static let changed = CartridgeError("The local shop or package changed. Refresh it and review again.")
@@ -18,24 +19,31 @@ public struct LocalShopInstall: Sendable {
     public init(catalog: ShopCatalog, entry: ShopEntry, teleOSVersion: String? = nil) throws {
         try Task.checkCancellation()
         guard case .folder(let path) = entry.source, let package = entry.package,
-            let listed = catalog.entries.first(where: { $0.id == entry.id })?.package,
+            let accepted = catalog.entries.first(where: { $0.id == entry.id }),
+            accepted.presentation == entry.presentation, let listed = accepted.package,
             package.info == listed.info, package.icon == listed.icon, package.screenshots == listed.screenshots
         else { throw CartridgeError("Review a local package from this shop.") }
         shop = catalog.root
         catalogDigest = catalog.manifestDigest
         folder = path
+        presentation = accepted.presentation
         info = listed.info
         try info.checkCompatibility(with: teleOSVersion)
-        let source = try Self.source(in: catalog.root, manifest: catalog.manifestDigest, path: path)
+        let source = try Self.source(
+            in: catalog.root, manifest: catalog.manifestDigest, path: path, presentation: presentation)
         let current = try ShopPackage(kind: entry.kind, in: source)
         guard current.info == listed.info, current.icon == listed.icon, current.screenshots == listed.screenshots
         else { throw Self.changed }
         digest = try PackageTree(reading: source).digest
     }
 
-    private static func source(in shop: URL, manifest: String, path: String) throws -> ShopResources {
+    private static func source(in shop: URL, manifest: String, path: String, presentation: ShopPresentation) throws
+        -> ShopResources
+    {
         let files = try ShopResources(root: shop)
-        guard try ReleaseInfo.hash(files.read(ShopCatalog.manifest, limit: 262_144)) == manifest else {
+        guard try ReleaseInfo.hash(files.read(ShopCatalog.manifest, limit: 262_144)) == manifest,
+            try presentation.matches(files)
+        else {
             throw changed
         }
         return try ShopResources(root: files.file(path, directory: true))
@@ -53,7 +61,7 @@ public struct LocalShopInstall: Sendable {
         guard !games.contains(where: { $0.id == info.id }),
             !controllers.profiles.contains(where: { $0.id == info.id })
         else { throw Self.duplicate }
-        let source = try Self.source(in: shop, manifest: catalogDigest, path: folder)
+        let source = try Self.source(in: shop, manifest: catalogDigest, path: folder, presentation: presentation)
         let mapping = info.kind == .controller
         let library = personal.appendingPathComponent(mapping ? "MyControllers" : "MyCartridges", isDirectory: true)
         guard !mapping || library.standardizedFileURL.path == controllers.personal.standardizedFileURL.path else {
@@ -91,7 +99,7 @@ public struct LocalShopInstall: Sendable {
         try Task.checkCancellation()
         return try Self.withCheckedID(info.id, in: target.deletingLastPathComponent()) {
             let current = try ShopResources(root: target)
-            let fresh = try Self.source(in: shop, manifest: catalogDigest, path: folder)
+            let fresh = try Self.source(in: shop, manifest: catalogDigest, path: folder, presentation: presentation)
             let bytes = try fresh.read(info.kind.manifest, limit: mapping ? 65_536 : 8 * 1_048_576)
             guard ReleaseInfo.hash(bytes) == info.digest else { throw Self.changed }
             try copied.recheck()

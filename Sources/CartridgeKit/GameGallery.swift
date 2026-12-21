@@ -7,7 +7,7 @@ public enum GameGallery {
     public static let folder = "Game Gallery"
     public static let seed: ShopRevision = {
         let source = try! GitHubSource(address)
-        let commit = "8fc13f4f562d5efe2e1ae9e27205c29733e0fff3"
+        let commit = "68b0440d763733f66d3e31f004d6ea4168243fb9"
         let revision = try! GitRevision(source: source, branch: "main", commit: commit)
         return try! ShopRevision(ownerID: 225_304_264, repositoryID: 1_504_715_970, revision: revision)
     }()
@@ -35,16 +35,37 @@ public enum GameGallery {
         else { throw CartridgeError("Check the Game Gallery source and its free, pinned listings.") }
     }
 
+    /// The first review build saved a registration for its bundled Gallery
+    /// without a disk snapshot. Carry forward only that exact release. Other
+    /// subscriptions, including newer versions, keep their own source.
+    public static func restore(_ record: ShopSubscription.Record, in shops: URL) throws -> ShopSubscription? {
+        if record.reviewed == seed {
+            return try record.restoring(bundled(in: shops).catalog)
+        }
+        guard recognizes(record.reviewed),
+            record.reviewed?.revision.commit == "8fc13f4f562d5efe2e1ae9e27205c29733e0fff3",
+            record.digest == "d2bf3b8644411cae91eb0fe1abe5a0ab747e095c093adb5e01844bfbe0d026f8",
+            record.version == "1.0.0"
+        else { return nil }
+        return try record.recovering(bundled(in: shops).catalog, reviewed: seed)
+    }
+
     /// Only the reviewed subset of the public commit ships in the app. Check
     /// the actual bytes before associating this directory with a Git revision.
     public static func bundled(in shops: URL) throws -> ShopSubscription {
         let catalog = try ShopCatalog(at: shops.appendingPathComponent(folder))
-        guard catalog.manifestDigest == "d2bf3b8644411cae91eb0fe1abe5a0ab747e095c093adb5e01844bfbe0d026f8",
+        // Bind all local listing images, in manifest order, to the seed.
+        let artwork = catalog.entries.flatMap { entry in
+            [entry.presentation.artwork].compactMap { $0 } + entry.presentation.images
+        }
+        let media = ReleaseInfo.hash(Data(artwork.map(ReleaseInfo.hash).joined().utf8))
+        guard catalog.manifestDigest == "85b35475c021d7ad96bdcddb387c5af02f51aa1ac8dff93d5c31a6c077f58ef1",
+            media == "6a9ab5ecf23afb8d58f54850e51cd5bf07cc24bfa81d5661c261d082fdce403b",
             let theme = catalog.theme, let logo = theme.logo, let backdrop = theme.background,
             let music = theme.music,
             ReleaseInfo.hash(logo) == "d2c0677fd6867a87bf7128c8b41b92875c9a6c649b0b4f62bf869419729fa6c5",
-            ReleaseInfo.hash(backdrop) == "dcd789203d2241444bcd5ae2147f428bb020155f98367332ba2b5b781fcfc6cf",
-            ReleaseInfo.hash(music) == "097aa735069be2329ee4b08e084085adedfea3e035ece4bac2f063d3d7af3c76"
+            ReleaseInfo.hash(backdrop) == "e30872f9070e03ce8d026ecdc11527fb50e6e41143ea67d19c3451432498433c",
+            ReleaseInfo.hash(music) == "cc1c4df18745b9854dedf000b1c0d5fa68e4f4ad36813eba0bd1deb1941ea94d"
         else { throw CartridgeError("Check the included Game Gallery catalog and theme.") }
         return try ShopSubscription(catalog, reviewed: seed)
     }

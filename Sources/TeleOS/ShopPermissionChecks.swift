@@ -95,7 +95,8 @@ extension ConsoleChecks {
         c.pad(.select, player: 0)
         press(9)
         try canceled()
-        c.gallery.capture(origin: PhotoOrigin(screen: "Shops", version: Resources.version), at: Date()) {
+        let origin = PhotoOrigin(screen: Panel.shops.captureLabel, version: Resources.version)
+        c.gallery.capture(origin: origin, at: Date()) {
             throw CancellationError()
         }
         store.perform(.install, pad: true)

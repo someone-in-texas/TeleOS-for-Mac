@@ -50,6 +50,7 @@ extension ConsoleChecks {
             try await pause(0.25)
             try capture(host.homeView, "shops-" + name)
         }
+        try await checkShopEntry(host)
         c.openShops()
         try await checkIncludedShop(host)
         try await checkShopPermissions(host)
@@ -101,7 +102,9 @@ extension ConsoleChecks {
         c.play(game)
         let session = try await playing(c, id: game.id)
         _ = try await js(session.view, "window.shopMarker = 49")
-        c.openShops()
+        c.home()
+        c.focusCard(c.games.count)
+        try await tap(1, c)
         try require(c.suspended && store.active && store.page == .selector, "Opening shops lost the game")
         await store.add(second)
         store.message = nil
@@ -135,12 +138,12 @@ extension ConsoleChecks {
         try await tap(0, c)
         try await tap(0, c)
         try require(store.page == .selector, "Back didn't unwind the stack")
-        try await tap(13, c)
+        try await tap(15, c)
         try await tap(1, c)
         try require(store.source == sample.id && store.selected?.packageID == id, "Wrong second shop")
         try await picture("browse")
         try await tap(0, c)
-        try await tap(12, c)
+        try await tap(14, c)
         try await tap(1, c)
         try require(store.row?.title == "Take a break", "Lost shelf on switch")
         try await tap(0, c)
@@ -173,7 +176,7 @@ extension ConsoleChecks {
         c.displayMode(fullscreen: false)
         store.perform(.install, pad: true)
         try require(!c.software.reviewing, "Pad inherited desktop authority")
-        c.gallery.capture(origin: PhotoOrigin(screen: "Shops", version: Resources.version), at: Date()) {
+        c.gallery.capture(origin: PhotoOrigin(screen: "Discover", version: Resources.version), at: Date()) {
             throw CancellationError()
         }
         store.perform(.install, pad: false)

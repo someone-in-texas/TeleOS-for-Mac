@@ -1,13 +1,17 @@
 TeleOS Game Gallery
 
-The Gallery includes a new space station illustration created with OpenAI
+The Gallery includes a ringed planet illustration created with OpenAI
 image generation for TeleOS, the original Starlane score synthesized by
 tools/score.py, and the TeleOS controller mark from Resources/Mark.png.
 The mark is reproduced with its TeleOS notice below.
 
-The catalog links to software, artwork and previews in the original
-repositories. The Gallery does not relicense any of the games or their
-media. See the pinned sources and their credits.
+The four small fallback covers come from the games at the revisions
+listed below. The four Sustain stills show gameplay from its TeleOS
+cartridge at the listed revision. These images are included by permission
+of the developer for the TeleOS Game Gallery and its bundled preview.
+Other game artwork and previews load from the original repositories.
+The Gallery does not relicense the games or their media. See the pinned
+sources and their credits.
 
 Lantern Isles
 https://github.com/someone-in-texas/Lantern-Isles-For-TeleOS/blob/978d8ee5e78913ce8372900269e7615b41671436/site/credits.txt

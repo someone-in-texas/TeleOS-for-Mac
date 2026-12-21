@@ -24,7 +24,8 @@ extension ConsoleChecks {
         }
         func glowing(_ layer: CALayer?) -> Bool {
             guard let layer else { return false }
-            return layer.animation(forKey: "glow") != nil || layer.sublayers?.contains(where: glowing) == true
+            return layer.animation(forKey: "glow") != nil && layer.animation(forKey: "drift") != nil
+                || layer.sublayers?.contains(where: glowing) == true
         }
         func shot(_ name: String) async throws {
             store.message = nil
@@ -33,7 +34,7 @@ extension ConsoleChecks {
         }
         c.reducedMotion = false
         if !NSWorkspace.shared.accessibilityDisplayShouldReduceMotion {
-            try await wait("shop station lights") { glowing(host.homeView.layer) }
+            try await wait("Gallery aurora") { glowing(host.homeView.layer) }
         }
         c.reducedMotion = true
         try await wait("shop reduced motion") { !glowing(host.homeView.layer) }

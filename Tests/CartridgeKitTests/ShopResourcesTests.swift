@@ -150,6 +150,52 @@ private func shopWave(rate: Int = 8000, seconds: Int = 1, channels: Int = 1) -> 
     }
 }
 
+@Test func newCatalogArtCanDisplaceOldPreviewsWithoutLosingReviewHistory() throws {
+    try withShopMedia { _, root in
+        let source = try GitHubSource("https://github.com/example/game")
+        func catalog(_ version: Int, theme: String = "") throws -> ShopCatalog {
+            let xml = """
+                <shop format="1"><id>example.test</id><name>Games</name><publisher>Example</publisher>
+                <description>Games</description><version>\(version)</version><updatePolicy>version</updatePolicy>
+                \(theme)<collection name="New"><cartridge><repository>\(source.url)</repository>
+                </cartridge></collection></shop>
+                """
+            try Data(xml.utf8).write(to: root.appendingPathComponent(ShopCatalog.manifest))
+            return try ShopCatalog(at: root)
+        }
+
+        var shop = try ShopSubscription(catalog(1))
+        let id = shop.catalog.entries[0].id
+        let xml = """
+            <cartridge schema="1" id="example.game"><title>Example</title><runtime type="web"/></cartridge>
+            """
+        let image = try shopImage("public.jpeg", width: 3840, height: 2160)
+        let input = ShopResources.Preview(
+            blobs: ["cartridge.xml": Data(xml.utf8)], html: ["index.html"],
+            extraScreenshots: (1...8).map { ("frame\($0).jpg", image) })
+        let package = try ShopPackage(kind: .game, in: ShopResources(preview: input))
+        let revision = try GitRevision(source: source, branch: "main", commit: String(repeating: "b", count: 40))
+        let release = GitHubRelease(repositoryID: 4, ownerID: 7, revision: revision, info: package.info)
+        try shop.attach(package, release: release, to: id)
+        try shop.refresh(catalog(2))
+        #expect(shop.catalog.entries[0].pictures.count == 8)
+
+        // Two new 4K images leave insufficient room for the eight 4K previews.
+        for file in ["sky.jpg", "sun.jpg"] { try image.write(to: root.appendingPathComponent(file)) }
+        let theme = "<theme><background>sky.jpg</background><logo>sun.jpg</logo></theme>"
+        #expect(try shop.refresh(catalog(3, theme: theme)))
+        #expect(shop.catalog.entries[0].package == nil)
+        #expect(shop.catalog.entries[0].expectedID == package.info.id && shop.arrivals.isEmpty)
+        #expect(throws: CartridgeError.self) { try shop.attach(package, release: release, to: id) }
+
+        try shop.refresh(catalog(4))
+        let moved = GitHubRelease(repositoryID: 4, ownerID: 8, revision: revision, info: package.info)
+        #expect(throws: CartridgeError.self) { try shop.attach(package, release: moved, to: id) }
+        try shop.attach(package, release: release, to: id)
+        #expect(shop.catalog.entries[0].pictures.count == 8)
+    }
+}
+
 @Test func shopMediaBudgetCountsEachPathOnce() throws {
     try withShopMedia { resources, root in
         let wave = shopWave(rate: 48000, seconds: 60, channels: 2)

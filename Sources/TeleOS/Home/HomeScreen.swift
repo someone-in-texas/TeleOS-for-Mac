@@ -257,8 +257,7 @@ struct HomeScreen: View {
         return HStack(spacing: l.gap) {
             ForEach(0..<total, id: \.self) { index in
                 let item = index < console.games.count ? console.games[index] : nil
-                let available = item != nil || console.allowsDesktop
-                let focus = available && index == console.card && console.tool == nil
+                let focus = index == console.card && console.tool == nil
                 let sleeping = item != nil && item?.id == console.session?.game.id && console.suspended
                 let unread = item.map { console.unread.contains($0.id) } ?? false
                 let unplayed = item.map { console.lastPlayed[$0.id] == nil } ?? false
@@ -271,7 +270,6 @@ struct HomeScreen: View {
                 .contentShape(RoundedRectangle(cornerRadius: 28 * l.s))
                 .onHover { console.hoverCard(index, over: $0) }
                 .onTapGesture {
-                    guard available else { return }
                     console.focusCard(index)
                     console.startSelected()
                 }
@@ -286,14 +284,10 @@ struct HomeScreen: View {
                     .compactMap { $0 }.joined(separator: ", ")
                 )
                 .accessibilityAction {
-                    guard available else { return }
                     console.focusCard(index)
                     console.startSelected()
                 }
-                .disabled(!available)
-                .saturation(available ? 1 : 0)
-                .opacity(available ? 1 : 0.40)
-                .help(available ? (item?.title ?? "Add Game") : "Add games in windowed mode")
+                .help(item?.title ?? "Add Game")
                 .contextMenu {
                     if let item {
                         Button("Game Details") {
@@ -416,6 +410,7 @@ struct HomeScreen: View {
         let pad = console.usingPad
         let libraryFocus = console.tool == .allGames
         let resume = console.suspended && console.selected?.id == console.session?.game.id
+        let addLabel = pad ? HomeTool.shops.name : "Add"
         return VStack(spacing: 18 * l.s) {
             Rectangle().fill(.white.opacity(0.28)).frame(height: max(1, l.s))
             HStack(spacing: l.s * 33) {
@@ -458,7 +453,7 @@ struct HomeScreen: View {
                 Legend(
                     l: l, pad: pad, key: pad ? "A" : "↵",
                     label: console.tool != nil
-                        ? "Select" : console.selected == nil ? "Add" : resume ? "Resume" : "Play"
+                        ? "Select" : console.selected == nil ? addLabel : resume ? "Resume" : "Play"
                 ) {
                     console.handle(.select)
                 }

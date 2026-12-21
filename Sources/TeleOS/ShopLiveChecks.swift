@@ -17,6 +17,22 @@ extension ConsoleChecks {
         store.browse(gallery.id)
         await store.artJob?.value
         try require(store.previews.isEmpty && store.working.isEmpty, "Unexpected network on offline boot")
+        for item in catalog.entries {
+            try require(
+                item.package == nil && item.genre != nil && item.summary == store.caption(item)
+                    && !store.facts(item).isEmpty && !store.facts(item).contains("/")
+                    && store.art(item) != nil, "Missing offline cover, description or genre")
+        }
+        guard let music = catalog.entries.first(where: { $0.expectedID == "games.sustain" }) else {
+            throw CartridgeError("Missing Sustain")
+        }
+        store.showItem(music.id)
+        try require(store.pictures.count == 4 && store.captions.count == 4, "Missing offline screenshots")
+        store.cyclePhoto(1)
+        store.perform(.picture, pad: false)
+        try require(store.page == .picture && store.photo == 1, "Offline full preview unavailable")
+        store.back()
+        store.back()
         guard let builtIn = catalog.entries.first(where: { $0.expectedID == "teleos.comet-run" })
         else { throw CartridgeError("Missing built-in game") }
         store.showItem(builtIn.id)
@@ -77,6 +93,9 @@ extension ConsoleChecks {
             store.previews.values.allSatisfy { $0.cover != nil && $0.detailsDate == nil },
             "Startup should fetch just covers")
         print("PASS Home stayed interactive during a verified Gallery refresh and four cover loads")
+        // The regular app ships only the Gallery. Match that selector even
+        // when using the QA app that also contains the Orbit Arcade fixture.
+        store.shops.removeAll(where: \.sample)
         c.usingPad = false
         c.openShops()
         try await pause(0.3)
@@ -89,6 +108,8 @@ extension ConsoleChecks {
         }
         try await snapshot("featured")
         for (i, item) in catalog.entries.enumerated() {
+            store.focus.item = item.id
+            try await snapshot("hover-\(i)")
             store.showItem(item.id)
             await store.artJob?.value
             guard let card = store.preview, let selected = store.selected, selected.id == item.id,
@@ -96,7 +117,10 @@ extension ConsoleChecks {
                 release.revision.commit == item.commit, store.errors[store.key(item)] == nil
             else { throw CartridgeError("Missing reviewed listing \(i) \(store.errors.values)") }
             try require(
-                card.screenshots.count == [4, 4, 4, 2][i] && store.captions.count == card.screenshots.count,
+                store.pictures.count == 4 && store.captions == item.captions
+                    && card.screenshots.count == (item.presentation.screenshots?.source == .shop ? 0 : 4)
+                    && store.art(selected) == card.cover && store.caption(selected) == item.presentation.summary
+                    && store.facts(selected).hasPrefix(item.genre ?? "Missing genre"),
                 "Incomplete listing previews \(i)")
             try await snapshot("item-\(i)")
             if CommandLine.arguments.contains("--shop-edges") {
@@ -110,7 +134,7 @@ extension ConsoleChecks {
                 store.photo = 0
             }
             print(
-                "PASS listing", id, release.displayVersion, release.revision.short, card.screenshots.count,
+                "PASS listing", id, release.displayVersion, release.revision.short, store.pictures.count,
                 "previews")
             if i == 0 {
                 store.perform(.picture, pad: false)
@@ -129,7 +153,9 @@ extension ConsoleChecks {
         for entry in catalog.entries {
             let cache = try store.library.previews(for: gallery.id)
             let saved = try ShopPreview.cached(entry, in: cache, details: true)
-            try require(saved?.cover != nil && saved?.screenshots.isEmpty == false, "Offline details missing")
+            try require(
+                saved?.cover != nil && saved?.detailsDate != nil
+                    && (entry.pictures.count == 4 || saved?.screenshots.count == 4), "Offline details missing")
         }
         print("PASS all four details reopened from disk without network")
         store.selector()

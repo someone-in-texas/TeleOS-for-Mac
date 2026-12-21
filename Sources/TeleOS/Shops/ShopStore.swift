@@ -16,7 +16,7 @@ struct Storefront: Identifiable, Sendable {
     var gallerySource: Bool { GameGallery.recognizes(reviewed) }
     var official: Bool { gallerySource && subscription != nil && error == nil }
     var source: String {
-        if sample { return "Included with TeleOS" }
+        if sample { return "Test example" }
         return reviewed?.revision.source.slug ?? "Local folder"
     }
 
@@ -91,6 +91,7 @@ final class ShopStore: ObservableObject {
     @Published var page = ShopPage.selector
     @Published var source = ""
     @Published var cursor = 0
+    @Published var selectorFocus: ShopSelectorAction?
     @Published var focus = ShopFocus()
     @Published var photo = 0
     @Published var preferredAction: ShopAction?
@@ -272,13 +273,12 @@ final class ShopStore: ObservableObject {
     }
 
     func caption(_ entry: ShopEntry) -> String {
-        guard let package = entry.package else { return entry.note ?? "Open for package details." }
-        return package.summary ?? entry.note ?? package.developer ?? entry.kind.label
+        entry.summary ?? (entry.package == nil ? "Open for package details." : entry.kind.label)
     }
 
     func facts(_ entry: ShopEntry) -> String {
         var result = [String]()
-        if let genre = entry.package?.genre { result.append(genre) }
+        if let genre = entry.genre { result.append(genre) }
         if let count = entry.package?.players {
             let first = count.lowerBound
             let last = count.upperBound
@@ -289,8 +289,12 @@ final class ShopStore: ObservableObject {
         return result.joined(separator: "  ·  ")
     }
 
-    func art(_ item: ShopEntry) -> Data? {
-        if let cover = previews[key(item)]?.cover ?? item.package?.icon { return cover }
+    func art(_ item: ShopEntry, in shop: String? = nil) -> Data? {
+        item.presentation.resolvedCover(
+            previews[key(item, in: shop)]?.cover ?? item.package?.icon ?? installedCover(item))
+    }
+
+    private func installedCover(_ item: ShopEntry) -> Data? {
         if item.kind == .game, let game = console?.games.first(where: { $0.id == item.packageID }) {
             if case .repository(let repo) = item.source,
                 game.repository?.matches(repo) == true
@@ -302,10 +306,8 @@ final class ShopStore: ObservableObject {
         return nil
     }
 
-    var pictures: [Data] { preview?.screenshots ?? selected?.package?.screenshots ?? [] }
-    var captions: [String] {
-        preview?.captions ?? selected?.package?.info.shopListing?.screenshots.map(\.caption) ?? []
-    }
+    var pictures: [Data] { selected?.pictures ?? [] }
+    var captions: [String] { selected?.captions ?? [] }
 
     var rows: [ShopRow] {
         guard let catalog else { return [] }
@@ -333,9 +335,9 @@ final class ShopStore: ObservableObject {
         add("Installed", entries.filter(installed))
         add("Multiplayer", entries.filter { ($0.package?.players?.upperBound ?? 0) > 1 })
         add("Controllers", entries.filter { $0.kind == .controller })
-        let genres = Set(entries.compactMap { $0.package?.genre })
+        let genres = Set(entries.compactMap(\.genre))
         for genre in genres.sorted() {
-            add(genre, entries.filter { $0.package?.genre == genre }, "genre/" + genre)
+            add(genre, entries.filter { $0.genre == genre }, "genre/" + genre)
         }
         return result
     }

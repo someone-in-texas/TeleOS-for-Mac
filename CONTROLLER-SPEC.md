@@ -83,7 +83,7 @@ Add an optional `<minimumTeleOSVersion>2.0.0</minimumTeleOSVersion>` child direc
 
 Add one optional [`shopListing`](SHOP-SPEC.md#describe-an-item-in-its-package) child directly inside `controller`. A profile can include `developer` and `description` there along with an icon, captioned screenshots, recommended age, requirements and other details. The [Orbit Pad example](Shops/Orbit%20Arcade/packages/Orbit%20Pad/Controller.xml) uses a fictional vendor.
 
-Keep the referenced images alongside `Controller.xml` or below its folder. The shop checks the images. XML-only import still works without them. Listing text cannot change matching, the driver or access to hardware. Older readers that reject unfamiliar elements need an update before importing these profiles.
+Keep the referenced images alongside `Controller.xml` or below its folder. The shop checks the images. XML-only import still works without them. A shop can [supply its own description, cover and screenshots](SHOP-SPEC.md#choose-a-shop-description-cover-and-screenshots) without adding those files to the installed profile. Listing text cannot change matching, the driver or access to hardware. Older readers that reject unfamiliar elements need an update before importing these profiles.
 
 ### Matching and priority
 

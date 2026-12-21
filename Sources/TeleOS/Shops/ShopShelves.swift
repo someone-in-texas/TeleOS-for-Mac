@@ -24,9 +24,13 @@ extension ShopScreen {
                     .font(type(25)).lineSpacing(4).lineLimit(3).minimumScaleFactor(0.83)
                     .frame(width: 760, height: 99, alignment: .topLeading)
                 HStack(spacing: 18) {
-                    pill(shop.catalog == nil ? "Try again" : "Enter shop", symbol: "arrow.right", filled: true) {
+                    pill(
+                        shop.catalog == nil ? "Try again" : "Enter shop", symbol: "arrow.right",
+                        filled: store.focusedSelectorAction == nil
+                    ) {
                         store.browse(shop.id)
                     }
+                    .onHover { over in if over && console.pointerNavigation { store.selectorFocus = nil } }
                     if let count = shop.catalog?.entries.count {
                         Text(count == 1 ? "1 listing" : "\(count) listings").font(type(21)).foregroundStyle(muted)
                     }
@@ -42,8 +46,8 @@ extension ShopScreen {
                         Text("\(min(store.cursor + 1, store.shops.count)) / \(store.shops.count)").font(
                             type(20, .bold)
                         ).monospacedDigit()
-                        icon("chevron.left", "Previous shop") { store.handle(.left, fromController: false) }
-                        icon("chevron.right", "Next shop") { store.handle(.right, fromController: false) }
+                        icon("chevron.left", "Previous shop") { store.handle(.previous, fromController: false) }
+                        icon("chevron.right", "Next shop") { store.handle(.next, fromController: false) }
                     }
                 }.padding(.bottom, 23)
                 let start = max(0, min(store.cursor - 1, store.shops.count - 3))
@@ -57,7 +61,8 @@ extension ShopScreen {
                     Image(systemName: "storefront").font(type(60)).foregroundStyle(accent)
                     Text("No shops yet").font(type(41, .bold))
                     Text("Add a GitHub shop or a local folder in a normal window.").foregroundStyle(muted)
-                    pill("Manage Shops", symbol: "slider.horizontal.3", filled: true) {
+                    pill("Manage Shops", symbol: "slider.horizontal.3", filled: store.focusedSelectorAction == nil)
+                    {
                         store.perform(.manage, pad: false)
                     }
                 }.frame(maxWidth: .infinity, maxHeight: .infinity)
@@ -66,7 +71,7 @@ extension ShopScreen {
     }
 
     func shopCard(_ shop: Storefront, _ index: Int) -> some View {
-        let active = index == store.cursor
+        let active = store.focusedSelectorAction == nil && index == store.cursor
         let width = (panelWidth - 56) / 3
         let shape = RoundedRectangle(cornerRadius: 24, style: .continuous)
         return Button {
@@ -180,20 +185,7 @@ extension ShopScreen {
         VStack(alignment: .leading, spacing: 8) {
             HStack(spacing: 13) {
                 let facts = store.facts(item)
-                let repeated = !facts.isEmpty && item.package?.developer == store.title(item)
-                if repeated {
-                    Text(verbatim: facts).lineLimit(1)
-                } else if let developer = item.package?.developer {
-                    Text(verbatim: developer).lineLimit(1)
-                } else if case .repository(let source) = item.source {
-                    Text(verbatim: source.slug).lineLimit(1)
-                } else {
-                    Text(item.kind.label)
-                }
-                if !repeated && !facts.isEmpty {
-                    Circle().fill(muted).frame(width: 5, height: 5)
-                    Text(verbatim: facts).foregroundStyle(muted).lineLimit(1)
-                }
+                Text(verbatim: facts.isEmpty ? item.kind.label : facts).lineLimit(1)
                 if let state = store.status(item) {
                     Label(state, systemImage: statusSymbol(item))
                         .foregroundStyle(statusColor(item)).lineLimit(1).layoutPriority(1)

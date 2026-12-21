@@ -11,7 +11,7 @@ enum HomeTool: Int {
         case .controllers: return "Controllers"
         case .gallery: return "Gallery"
         case .stats: return "Play Stats"
-        case .shops: return "Shops"
+        case .shops: return ShortcutAction.shops.title
         case .settings: return "Settings"
         case .fullScreen: return "Full Screen"
         case .allGames: return "All Games"
@@ -22,7 +22,7 @@ enum HomeTool: Int {
         case .controllers: return "gamecontroller.fill"
         case .gallery: return "photo.on.rectangle.angled"
         case .stats: return "chart.bar.fill"
-        case .shops: return "storefront.fill"
+        case .shops: return "safari.fill"
         case .settings: return "gearshape.fill"
         case .fullScreen: return "arrow.up.left.and.arrow.down.right"
         case .allGames: return "square.grid.2x2.fill"
@@ -32,6 +32,7 @@ enum HomeTool: Int {
 
 enum Panel {
     case library, details, controllers, controllerTypes
+    case addGame(fromLibrary: Bool)
     case profile(String)
     case controllerProblem(String)
     case libraryGame(String)
@@ -269,7 +270,6 @@ final class Console: ObservableObject {
         resetPointer()
         if !allowsDesktop, case .power = panel { panel = nil }
         if !allowsDesktop && hub.scanning { hub.stopDiscovery() }
-        if !allowsDesktop && card >= games.count { card = max(0, games.count - 1) }
         if panel != nil {
             let rows = choices
             if !rows.indices.contains(row) || !rows[row].enabled {
@@ -323,7 +323,7 @@ final class Console: ObservableObject {
             if hoverCandidate == index { hoverCandidate = nil }
             return
         }
-        guard pointerNavigation, atHome, panel == nil, allowsDesktop || index < games.count else { return }
+        guard pointerNavigation, atHome, panel == nil else { return }
         hoverCandidate = index
         DispatchQueue.main.asyncAfter(deadline: .now() + 0.18) { [weak self] in
             guard let self, self.hoverCandidate == index, self.pointerNavigation,
@@ -395,7 +395,21 @@ final class Console: ObservableObject {
         notify("\(game.title) marked as unread")
     }
 
-    func chooseCartridge() {
+    func chooseCartridge(fromController: Bool = false) {
+        guard atHome, !changingMode, !software.reviewing, host?.window?.attachedSheet == nil else { return }
+        if fromController || shops.inputPlayer != nil {
+            openShops()
+            return
+        }
+        desktopInput()
+        let fromLibrary = if case .library = panel { true } else { false }
+        present(.addGame(fromLibrary: fromLibrary))
+    }
+
+    func addGameManually() {
+        guard case .addGame = panel, atHome, allowsDesktop, !usingPad, shops.inputPlayer == nil,
+            !software.reviewing, host?.window?.attachedSheet == nil
+        else { return }
         chooseSource(.game) { [weak self] in self?.chooseLocalCartridge() }
     }
 
@@ -457,9 +471,9 @@ final class Console: ObservableObject {
         external.contains(game.manifest.path) && session?.game.id != game.id
     }
 
-    func startSelected() {
+    func startSelected(fromController: Bool = false) {
         guard state == .home else { return }
-        if let selected { play(selected) } else { chooseCartridge() }
+        if let selected { play(selected) } else { chooseCartridge(fromController: fromController) }
     }
 
     func play(_ game: Cartridge, fragment: String? = nil) {

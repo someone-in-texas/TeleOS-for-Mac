@@ -10,6 +10,7 @@ extension Panel {
     var captureLabel: String {
         switch self {
         case .library: return "All Games"
+        case .addGame: return "Add Game"
         case .libraryGame: return "Game Actions"
         case .gameStats: return "Game Stats"
         case .details: return "Game Details"
@@ -27,7 +28,7 @@ extension Panel {
         case .teleOSLog: return "TeleOS Developer Log"
         case .stats: return "Play Stats"
         case .gallery: return "Gallery"
-        case .shops: return "Shops"
+        case .shops: return HomeTool.shops.name
         case .power: return "Power Off"
         case .closeGame: return "Close Game"
         case .problem: return "Message"

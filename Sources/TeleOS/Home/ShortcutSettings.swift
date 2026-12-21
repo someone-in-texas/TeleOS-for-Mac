@@ -8,7 +8,7 @@ extension ShortcutAction {
         case .home: return "house.fill"
         case .hide: return "eye.slash"
         case .controllers: return "gamecontroller.fill"
-        case .shops: return "storefront.fill"
+        case .shops: return HomeTool.shops.icon
         case .settings: return "gearshape.fill"
         case .fullScreen: return "arrow.up.left.and.arrow.down.right"
         }

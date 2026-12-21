@@ -28,7 +28,10 @@ public struct ShopPackage: Sendable {
         return result
     }
 
-    init(kind: PackageKind, in files: ShopResources, loadScreenshots: Bool = true) throws {
+    init(
+        kind: PackageKind, in files: ShopResources, loadScreenshots: Bool = true,
+        repositoryFrames: [PackageListing.Screenshot]? = nil
+    ) throws {
         let initial = files.budget
         let limit = kind == .controller ? 65_536 : 8 * 1_048_576
         let bytes = try files.read(kind.manifest, limit: min(limit, files.budget.manifests))
@@ -67,10 +70,16 @@ public struct ShopPackage: Sendable {
         }
         icon = try listing?.icon.map(files.image) ?? cover
         coverCost = try files.accountForBranchCover(beside: icon)
-        if loadScreenshots, listing?.screenshots.isEmpty != false {
+        if !loadScreenshots {
+            screenshots = []
+        } else if let repositoryFrames {
+            screenshots =
+                try files.isPreview
+                ? files.extraScreenshots() : repositoryFrames.map { try files.image($0.src) }
+        } else if listing?.screenshots.isEmpty != false {
             screenshots = try files.extraScreenshots()
         } else {
-            screenshots = loadScreenshots ? try (listing?.screenshots ?? []).map { try files.image($0.src) } : []
+            screenshots = try (listing?.screenshots ?? []).map { try files.image($0.src) }
         }
         cost = files.budget.usage(since: initial)
     }
@@ -93,6 +102,7 @@ public struct ShopEntry: Sendable, Identifiable {
     public let source: Source
     public let commit: String?
     public let subdirectory: String?
+    public internal(set) var presentation: ShopPresentation
     public internal(set) var previews: [PackageListing.Screenshot]
     public internal(set) var label: String?
     public internal(set) var note: String?
@@ -106,9 +116,32 @@ public struct ShopEntry: Sendable, Identifiable {
     var sourceKey: String { source.key + (subdirectory.map { "/" + $0 } ?? "") }
     public var id: String { kind.rawValue + "/" + sourceKey }
     public var packageID: String? { package?.info.id ?? expectedID }
+    public var summary: String? { presentation.summary ?? package?.summary ?? note }
+    public var genre: String? { presentation.genre ?? package?.genre }
+    public var pictures: [Data] {
+        presentation.screenshots?.source == .shop ? presentation.images : package?.screenshots ?? []
+    }
+    public var captions: [String] {
+        if let frames = presentation.screenshots?.frames { return frames.map(\.caption) }
+        let frames = package?.info.shopListing?.screenshots ?? []
+        return (frames.isEmpty ? previews : frames).map(\.caption)
+    }
+    var repositoryFrames: [PackageListing.Screenshot]? {
+        presentation.screenshots?.source == .repository ? presentation.screenshots?.frames : nil
+    }
+
+    /// Only the remote requests affect the preview cache. Copy and local
+    /// artwork are checked separately as part of the accepted catalog.
+    var previewFields: [String] {
+        var fields = [String]()
+        if presentation.cover?.mode == .override { fields.append("override") }
+        if let set = presentation.screenshots { fields.append("screenshots:" + set.source.rawValue) }
+        for image in repositoryFrames ?? previews { fields += [image.src, image.caption] }
+        return fields
+    }
+
     public var previewKey: String {
-        var fields = [id, expectedID ?? "", commit ?? "", identity?.key ?? ""]
-        for image in previews { fields += [image.src, image.caption] }
+        let fields = [id, expectedID ?? "", commit ?? "", identity?.key ?? ""] + previewFields
         return ReleaseInfo.hash(Data(fields.joined(separator: "\n").utf8))
     }
 
@@ -125,6 +158,7 @@ public struct ShopEntry: Sendable, Identifiable {
             ["id"],
             children: [
                 "folder", "repository", "commit", "subdirectory", "label", "note", "preview", "access", "identity",
+                "description", "genre", "cover", "screenshots",
             ])
         kind = node.name == "cartridge" ? .game : .controller
         if node.attribute(forName: "id") != nil {
@@ -153,24 +187,25 @@ public struct ShopEntry: Sendable, Identifiable {
         subdirectory = try node.shopText("subdirectory", limit: 1024, trim: false)
         label = try node.shopText("label", limit: 80)
         note = try node.shopText("note", limit: 240)
-        previews = try node.elements(forName: "preview").map { image in
-            try image.check(["src", "caption"])
-            let path = image.attribute(forName: "src")?.stringValue ?? ""
-            try ShopResources.validate(path)
-            _ = try ShopResources.imageType(path)
-            let caption = try ShopXML.display(image.field("caption", limit: 160), field: "caption", limit: 160)
-            return PackageListing.Screenshot(src: path, caption: caption)
-        }
+        presentation = try ShopPresentation(node)
+        previews = try ShopPresentation.frames(node, tag: "preview")
         if let subdirectory { try ShopResources.validate(subdirectory) }
-        if subdirectory != nil || !previews.isEmpty {
-            guard commit != nil, expectedID != nil, previews.count <= 8,
-                Set(previews.map { $0.src.lowercased() }).count == previews.count
-            else { throw CartridgeError("Use a pinned package ID and up to eight distinct preview paths.") }
+        if subdirectory != nil || !previews.isEmpty || repositoryFrames != nil {
+            guard commit != nil, expectedID != nil else {
+                throw CartridgeError("Use a pinned package ID for repository previews or a subdirectory.")
+            }
         }
+        try checkScreenshots()
         access = try node.single("access").map(ShopAccess.init)
         identity = try node.single("identity").map(ShopIdentity.init)
         guard remote != nil || (access == nil && identity == nil) else {
             throw CartridgeError("Use an independent GitHub package for identity and access options.")
+        }
+    }
+
+    private func checkScreenshots() throws {
+        guard previews.isEmpty || presentation.screenshots == nil else {
+            throw CartridgeError("Choose either curated screenshots or fallback previews for this entry.")
         }
     }
 
@@ -180,6 +215,8 @@ public struct ShopEntry: Sendable, Identifiable {
         else { throw CartridgeError("Conflicting kinds, IDs or pins for the same package source.") }
         expectedID = expectedID ?? other.expectedID
         if previews.isEmpty { previews = other.previews }
+        try presentation.merge(other.presentation)
+        try checkScreenshots()
         label = label ?? other.label
         note = note ?? other.note
         access = access ?? other.access
@@ -191,7 +228,7 @@ public struct ShopEntry: Sendable, Identifiable {
     }
 
     mutating func load(_ files: ShopResources, reviewed: GitHubRelease? = nil) throws {
-        let item = try ShopPackage(kind: kind, in: files)
+        let item = try ShopPackage(kind: kind, in: files, repositoryFrames: repositoryFrames)
         guard expectedID == nil || expectedID == item.info.id else {
             throw CartridgeError("The expected package ID differs from \(kind.manifest).")
         }

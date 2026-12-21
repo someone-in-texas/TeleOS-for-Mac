@@ -84,7 +84,7 @@ If the request is for a new controller, apply the same project boundaries to a n
 
 If the author wants to feature an existing game in a shop, keep changes inside its own folder. Follow the [listing format](../SHOP-SPEC.md#describe-an-item-in-its-package). Choose an icon and a few real screenshots showing different moments. Check the full image for empty edges. Add concise captions, an age recommendation if the author has one and any input or network requirements. Avoid claims about support you have not tested. Only set [a minimum console version](../SHOP-SPEC.md#require-a-teleos-version) if the game depends on it.
 
-The shop can refresh a cover from the game’s default branch. Reviewed builds keep their own screenshots and software. Check the media license and [submission requirements](../SHOP-SPEC.md#submit-a-free-listing-to-the-game-gallery) with the author. Publishing the game, submitting a listing and changing a shop are separate decisions.
+A shop can refresh a cover from the game’s default branch or [choose its own images and description](../SHOP-SPEC.md#choose-a-shop-description-cover-and-screenshots). Verify rights with the author. Encourage developers to [create their own shop](https://teleos.games/developers/shops/) or find an independent one that welcomes submissions. The official Game Gallery features only the TeleOS team’s free games. Publishing a game and changing a shop each require separate permission.
 
 ## Share only when the author wants to
 

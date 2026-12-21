@@ -83,6 +83,8 @@ Keep the title, developer, description, genre, player limits and controls in the
 
 Place listing images relative to `cartridge.xml`. You can keep them outside the runtime directory. Shop validation checks all of these files and the regular cover against the [shop media limits](SHOP-SPEC.md#paths-media-and-bounds), including 4 MiB per image. A preview never requires the game to start.
 
+By default a shop follows your listing. A curator can [supply their own description, genre, cover or screenshots](SHOP-SPEC.md#choose-a-shop-description-cover-and-screenshots) for that shop. A fallback cover lets your default-branch artwork refresh independently. The cover on Home still comes from your installed cartridge.
+
 ## Choose when players hear about an update
 
 For a new independent game, keep the existing version element and add one sibling inside `<cartridge>`.

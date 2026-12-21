@@ -66,7 +66,7 @@ struct KeyboardShortcutTests {
         #expect(keys.action(for: KeyChord("b")) == .shops)
         #expect(keys.action(for: KeyChord("j")) == .home)
         #expect(keys[.controllers] == nil)
-        #expect(keys.assign(KeyChord("B"), to: .hide)?.contains("Shops") == true)
+        #expect(keys.assign(KeyChord("B"), to: .hide)?.contains("Discover") == true)
         #expect(keys.assign(KeyChord("j"), to: .shops)?.contains("Home") == true)
         let custom = KeyChord("b", modifiers: [.command, .shift])
         #expect(keys.assign(custom, to: .shops) == nil)

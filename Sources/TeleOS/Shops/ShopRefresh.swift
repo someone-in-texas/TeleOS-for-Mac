@@ -16,6 +16,7 @@ extension Storefront {
             catalog.theme?.music == candidate.theme?.music, catalog.entries.count == candidate.entries.count
         else { return false }
         for (saved, live) in zip(catalog.entries, candidate.entries) {
+            guard saved.presentation == live.presentation else { return false }
             if case .folder = saved.source {
                 guard saved.package?.info == live.package?.info, saved.package?.icon == live.package?.icon,
                     saved.package?.screenshots == live.package?.screenshots
@@ -25,18 +26,23 @@ extension Storefront {
         return true
     }
 
-    static func saved(in library: ShopLibrary, bundle: URL, includeGallery: Bool = true) -> ([Storefront], Bool) {
+    static func saved(in library: ShopLibrary, bundle: URL, includeGallery: Bool = true) -> (
+        [Storefront], Bool, Bool
+    ) {
         var list = [Storefront]()
+        var migrated = false
         var failed = false
         var records = [ShopRegistration]()
         do { records = try library.registrations() } catch { failed = true }
         let cache = library.cache.appendingPathComponent("Catalogs", isDirectory: true)
         for saved in records {
-            if saved.record.reviewed == GameGallery.seed,
-                let included = try? GameGallery.bundled(in: bundle),
-                let restored = try? saved.record.restoring(included.catalog)
-            {
-                list.append(Storefront(restored, checked: saved.checked, etag: saved.etag))
+            if let restored = try? GameGallery.restore(saved.record, in: bundle) {
+                if saved.record.reviewed == restored.reviewed {
+                    list.append(Storefront(restored, checked: saved.checked, etag: saved.etag))
+                } else {
+                    migrated = true
+                    list.append(Storefront(restored))
+                }
             } else {
                 list.append(Storefront(saved: saved, cache: cache))
             }
@@ -51,10 +57,12 @@ extension Storefront {
         {
             list.insert(Storefront(gallery), at: 0)
         }
+        #if DEBUG
         if let example = try? ShopSubscription(ShopCatalog(at: bundle.appendingPathComponent("Orbit Arcade"))) {
             list.append(Storefront(example, sample: true))
         }
-        return (list, failed)
+        #endif
+        return (list, failed, migrated)
     }
 
     static func added(_ source: GitHubSource, library: ShopLibrary, login: Bool) async throws -> Storefront {
@@ -132,12 +140,19 @@ extension ShopStore {
         let bundle = Resources.shops
         let includeGallery = !defaults.bool(forKey: galleryRemovedKey)
         firstLoad = Task { [weak self] in
-            let (saved, failed) = await Task.detached(priority: .utility) {
+            let (saved, failed, migrated) = await Task.detached(priority: .utility) {
                 Storefront.saved(in: library, bundle: bundle, includeGallery: includeGallery)
             }.value
             guard let self, !Task.isCancelled else { return }
             shops = saved
             saveBlocked = failed
+            if migrated && !failed {
+                if controllerAccess.enabled(for: GameGallery.seed) {
+                    controllerAccess.forgetReviews(for: GameGallery.seed)
+                    savePermissions()
+                }
+                persist()
+            }
             if failed { tell("Couldn’t read the subscription list. Your saved files are unchanged.") }
             if current == nil { source = saved.first?.id ?? "" }
             cursor = saved.firstIndex { $0.id == self.source } ?? 0
@@ -488,7 +503,9 @@ extension ShopStore {
             shops[index].sync()
             errors[id] = nil
             previews[id] = fresh
-            reconcilePictures(fresh.screenshots.count, item: item, shop: shop)
+            if let accepted = sub.catalog.entries.first(where: { $0.id == item.id }) {
+                reconcilePictures(accepted.pictures.count, item: accepted, shop: shop)
+            }
             if !shops[index].sample { persist() }
             rememberAction()
         } catch {

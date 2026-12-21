@@ -126,7 +126,9 @@ public struct ShopPreview: Sendable {
             }
         }
         let package = try ShopPackage(
-            kind: entry.kind, in: ShopResources(preview: input), loadScreenshots: details != nil)
+            kind: entry.kind, in: ShopResources(preview: input),
+            loadScreenshots: details != nil && entry.presentation.screenshots?.source != .shop,
+            repositoryFrames: entry.repositoryFrames)
         guard package.info == release.info else { throw invalid }
         return ShopPreview(
             package: package, release: release, cover: card.cover ?? package.icon, screenshots: package.screenshots,
@@ -179,27 +181,31 @@ public struct ShopPreview: Sendable {
             manifest: data, icon: icon)
         // Only artwork can advance past a reviewed pin or a published release.
         // A different ID, broken image or offline branch retains the last cover.
-        do {
-            let head = try await client.shopHead(for: release)
-            guard head.source.matches(revision.source), head.branch == revision.branch else { throw invalid }
-            if head != revision {
-                if let prior, previous != nil, prior.head == head.commit, let image = prior.cover {
-                    card.cover = image
-                } else {
-                    let latest = try await client.shopFile(head, path: path, limit: limit)
-                    let current = try Manifest(entry, bytes: latest, forCover: true)
-                    guard current.info.id == release.info.id else { throw invalid }
-                    card.cover = try await current.cover(
-                        at: head, prefix: prefix, client: client, cached: previous?.cover ?? icon)
+        if entry.presentation.cover?.mode != .override {
+            do {
+                let head = try await client.shopHead(for: release)
+                guard head.source.matches(revision.source), head.branch == revision.branch else { throw invalid }
+                if head != revision {
+                    if let prior, previous != nil, prior.head == head.commit, let image = prior.cover {
+                        card.cover = image
+                    } else {
+                        let latest = try await client.shopFile(head, path: path, limit: limit)
+                        let current = try Manifest(entry, bytes: latest, forCover: true)
+                        guard current.info.id == release.info.id else { throw invalid }
+                        card.cover = try await current.cover(
+                            at: head, prefix: prefix, client: client, cached: previous?.cover ?? icon)
+                    }
                 }
+                card.head = head.commit
+                card.date = Date()
+            } catch is CancellationError {
+                throw CancellationError()
+            } catch {
+                card.cover = previous?.cover
+                card.date = previous?.date ?? .distantPast
             }
-            card.head = head.commit
+        } else {
             card.date = Date()
-        } catch is CancellationError {
-            throw CancellationError()
-        } catch {
-            card.cover = previous?.cover
-            card.date = previous?.date ?? .distantPast
         }
 
         var more: Details?
@@ -262,8 +268,13 @@ public struct ShopPreview: Sendable {
             try ShopXML.check(bytes)
             info = try ReleaseInfo(kind: entry.kind, data: bytes)
             let listing = info.shopListing
-            useRepositoryPaths = listing?.screenshots.isEmpty != false
-            images = useRepositoryPaths ? entry.previews : (listing?.screenshots ?? [])
+            if let curated = entry.presentation.screenshots {
+                useRepositoryPaths = curated.source == .repository
+                images = useRepositoryPaths ? curated.frames : []
+            } else {
+                useRepositoryPaths = listing?.screenshots.isEmpty != false
+                images = useRepositoryPaths ? entry.previews : (listing?.screenshots ?? [])
+            }
             guard images.count <= 8 else { throw invalid }
             var paths: [String] = []
             var web: [String] = []

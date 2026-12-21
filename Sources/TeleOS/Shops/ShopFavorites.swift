@@ -145,7 +145,7 @@ extension ShopScreen {
         let active = index == store.cursor
         let item = saved.listing
         let title = item.map { store.title($0) } ?? saved.item.title
-        let cover = item.flatMap { store.previews[store.key($0, in: saved.shop?.id)]?.cover ?? $0.package?.icon }
+        let cover = item.flatMap { store.art($0, in: saved.shop?.id) }
         return HStack(spacing: 20) {
             Button {
                 store.openWish(index)

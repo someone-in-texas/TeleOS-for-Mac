@@ -71,7 +71,15 @@ struct GameGalleryTests {
         let notice = try String(contentsOf: bundled.catalog.root.appendingPathComponent("NOTICE"), encoding: .utf8)
         for entry in bundled.catalog.entries {
             #expect(entry.access == nil && entry.release == nil && entry.package == nil)
-            #expect(entry.identity != nil && entry.previews.count >= 2)
+            #expect(entry.identity != nil && entry.previews.isEmpty)
+            #expect(entry.genre != nil && entry.summary != nil)
+            #expect(entry.presentation.cover?.mode == .fallback && entry.presentation.artwork != nil)
+            #expect(entry.captions.count == 4)
+            if entry.packageID == "games.sustain" {
+                #expect(entry.pictures.count == 4 && entry.presentation.screenshots?.source == .shop)
+            } else {
+                #expect(entry.pictures.isEmpty && entry.presentation.screenshots?.source == .repository)
+            }
             let channel = try #require(try bundled.pin(for: entry))
             #expect(channel.shopKey == seed.sourceKey && channel.commit == entry.commit)
             #expect(channel.subdirectory == entry.subdirectory)
@@ -86,6 +94,35 @@ struct GameGalleryTests {
         }
     }
 
+    @Test func onlyTheExactFormerSeedMigratesOfflineAndKeepsUnseenGames() throws {
+        let current = try GameGallery.bundled(in: shops)
+        let encoded = try JSONEncoder().encode(current.record)
+        var object = try #require(try JSONSerialization.jsonObject(with: encoded) as? [String: Any])
+        let first = current.catalog.entries[0].id
+        object["visited"] = current.catalog.entries.dropFirst().map(\.id)
+        object["version"] = "1.0.0"
+        object["digest"] = "d2bf3b8644411cae91eb0fe1abe5a0ab747e095c093adb5e01844bfbe0d026f8"
+        func restore(_ commit: String) throws -> ShopSubscription? {
+            let reviewed = try JSONEncoder().encode(revision(commit))
+            object["reviewed"] = try JSONSerialization.jsonObject(with: reviewed)
+            let record = try JSONDecoder().decode(
+                ShopSubscription.Record.self, from: JSONSerialization.data(withJSONObject: object))
+            return try GameGallery.restore(record, in: shops)
+        }
+        let original = "8fc13f4f562d5efe2e1ae9e27205c29733e0fff3"
+        let upgraded = try #require(try restore(original))
+        #expect(upgraded.reviewed == seed)
+        #expect(upgraded.arrivals.map(\.id) == [first])
+        #expect(upgraded.catalog.version == "1.1.0")
+        #expect(try GameGallery.restore(upgraded.record, in: shops)?.arrivals.map(\.id) == [first])
+        #expect(try restore(later) == nil)
+        object["version"] = "1.2.0"
+        #expect(try restore(original) == nil)
+        object["version"] = "1.0.0"
+        object["digest"] = String(repeating: "c", count: 64)
+        #expect(try restore(original) == nil)
+    }
+
     @Test func missingOrSubstitutedBundleFilesCannotInheritTheReviewedRevision() throws {
         let folder = try GalleryFolder()
         let copy = folder.root.appendingPathComponent(GameGallery.folder)
@@ -93,7 +130,8 @@ struct GameGalleryTests {
         try fm.copyItem(at: shops.appendingPathComponent(GameGallery.folder), to: copy)
         let alternate = shops.appendingPathComponent("Orbit Arcade/assets")
         for (file, replacement) in [
-            ("assets/teleos.png", "orbit.png"), ("assets/station.webp", "sky.webp"),
+            ("assets/teleos.png", "orbit.png"), ("assets/rings.webp", "sky.webp"),
+            ("assets/sustain.webp", "sky.webp"), ("assets/sustain-motel.webp", "sky.webp"),
             ("assets/starlane.mp3", "moonglow.mp3"), (ShopCatalog.manifest, ""),
         ] {
             let target = copy.appendingPathComponent(file)

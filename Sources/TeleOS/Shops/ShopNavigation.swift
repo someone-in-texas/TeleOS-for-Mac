@@ -1,6 +1,10 @@
 import AppKit
 import CartridgeKit
 
+enum ShopSelectorAction {
+    case music, wishlist, manage
+}
+
 @MainActor
 extension Console {
     var browsingShops: Bool {
@@ -73,6 +77,7 @@ extension ShopStore {
             markVisited()
         }
         page = .selector
+        selectorFocus = nil
         cursor = shops.firstIndex { $0.id == source } ?? 0
         photo = 0
         preferredAction = nil
@@ -89,6 +94,7 @@ extension ShopStore {
 
     func choose(_ index: Int) {
         guard shops.indices.contains(index) else { return }
+        selectorFocus = nil
         if source != shops[index].id {
             source = shops[index].id
             preferredAction = nil
@@ -96,6 +102,36 @@ extension ShopStore {
             console?.updateAudio()
         }
         cursor = index
+    }
+
+    var selectorActions: [ShopSelectorAction] {
+        catalog?.theme?.music == nil ? [.wishlist, .manage] : [.music, .wishlist, .manage]
+    }
+
+    var focusedSelectorAction: ShopSelectorAction? {
+        guard page == .selector, let selectorFocus, selectorActions.contains(selectorFocus) else { return nil }
+        return selectorFocus
+    }
+
+    /// Keep the card cursor in place while walking the buttons above it.
+    /// Shoulders and the on-screen arrows always move between shops.
+    private func moveSelector(_ input: ConsoleAction) {
+        let controls = selectorActions
+        let forward = input == .right || input == .up
+        if input == .next || input == .previous {
+            choose(max(0, min(shops.count - 1, cursor + (input == .next ? 1 : -1))))
+        } else if let action = focusedSelectorAction, let index = controls.firstIndex(of: action) {
+            let next = index + (forward ? 1 : -1)
+            if next < 0 {
+                selectorFocus = nil
+            } else if controls.indices.contains(next) {
+                selectorFocus = controls[next]
+            }
+        } else if input == .up || (input == .right && cursor + 1 >= shops.count) {
+            selectorFocus = controls.first
+        } else if input == .left || input == .right {
+            choose(cursor + (forward ? 1 : -1))
+        }
     }
 
     func browse(_ id: String) {
@@ -311,9 +347,11 @@ extension ShopStore {
 
     func about(_ item: ShopEntry) {
         var lines = [String]()
+        if let name = item.package?.developer { lines.append("By " + name) }
+        if let summary = item.summary { lines.append(summary) }
+        let details = facts(item)
+        if !details.isEmpty { lines.append(details) }
         if let value = item.package {
-            if let name = value.developer { lines.append("By " + name) }
-            if let summary = value.summary { lines.append(summary) }
             if let version = value.info.version { lines.append("Version " + version) }
             if let minimum = value.info.minimumTeleOSVersion {
                 lines.append(
@@ -322,8 +360,6 @@ extension ShopStore {
             if let needed = requiredUpgrade(item) {
                 lines.append("Open Settings → Updates and update TeleOS to \(needed) or later first.")
             }
-            let facts = facts(item)
-            if !facts.isEmpty { lines.append(facts) }
             if let controls = value.controls { lines.append(controls) }
             if let listing = value.info.shopListing {
                 for line in listing.requirements { lines.append("Requires  ·  " + line) }
@@ -405,14 +441,20 @@ extension ShopStore {
         console.audio.play(input == .select ? .select : .move)
         switch page {
         case .selector:
+            guard !loading else { return }
             if vertical || horizontal || shoulder {
-                let next = max(0, min(shops.count, cursor + delta))
-                if shops.indices.contains(next) { choose(next) } else { cursor = next }
+                moveSelector(input)
             } else if input == .select {
-                if shops.indices.contains(cursor) {
-                    browse(shops[cursor].id)
-                } else {
-                    perform(.manage, pad: fromController)
+                switch focusedSelectorAction {
+                case .music: toggleMusic()
+                case .wishlist: showWishlist()
+                case .manage: perform(.manage, pad: fromController)
+                case nil:
+                    if shops.indices.contains(cursor) {
+                        browse(shops[cursor].id)
+                    } else {
+                        perform(.manage, pad: fromController)
+                    }
                 }
             } else if input == .details {
                 showWishlist()

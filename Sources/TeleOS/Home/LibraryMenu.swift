@@ -23,6 +23,7 @@ extension Console {
 
     var logGame: Cartridge? {
         switch panel {
+        case .addGame: return nil
         case .shops: return shops.page == .detail ? shops.game : nil
         case .libraryGame(let id), .gameStats(let id, _): return libraryGame(id)
         case .library:
@@ -55,7 +56,9 @@ extension Console {
             }
         }
         items.append(
-            Choice("plus", "Add Game", enabled: allowsDesktop, desktopOnly: true) { self.chooseCartridge() })
+            Choice("plus", "Add Game", controllerAction: { self.chooseCartridge(fromController: true) }) {
+                self.chooseCartridge()
+            })
         items.append(
             Choice("arrow.clockwise", "Refresh Library") {
                 self.reloadLibrary()

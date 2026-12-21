@@ -1,8 +1,8 @@
 # TeleOS shop format 1
 
-A shop is an ordered set of links to games and controller profiles. Each package author owns their title, version, listing and software. A shop author chooses the shelves and sources.
+A shop is an ordered set of links to games and controller profiles. Each package author owns their title, version, listing and software. A shop author chooses the shelves, sources and presentation. Start with [a game and one XML file](https://teleos.games/developers/shops/). Your players can add the shop by pasting its GitHub address.
 
-Choose **Shops** on Home to browse catalogs. In a normal window, use **Manage Shops → Add Shop** to review a GitHub address or **Local folder** to open a developer checkout. The offline validator uses the same `CartridgeKit` parser. Validating a catalog never runs its games, plays its music, loads a web page, contacts GitHub or changes a library.
+Choose **Discover** on Home to browse shops. With a controller, **Add Game** also opens Discover. Keyboard and mouse users can choose Discover or **Add Manually…**. In a normal window, use **Manage Shops → Add Shop** to review a GitHub address or **Local folder** to open a developer checkout. The offline validator uses the same `CartridgeKit` parser. Validating a catalog never runs its games, plays its music, loads a web page, contacts GitHub or changes a library.
 
 ## Try it on a Mac
 
@@ -10,10 +10,10 @@ Run this from Terminal with TeleOS installed. The app can stay closed.
 
 ```sh
 teleos="$HOME/Applications/TeleOS.app/Contents/MacOS/TeleOS"
-"$teleos" --validate-shop --example
+"$teleos" --validate-shop --gallery
 ```
 
-[Orbit Arcade](Shops/Orbit%20Arcade/TeleOS-Shop.xml) has three collections, two distinct packages and zero unchecked sources. Orbit Relay appears on two shelves. Its author chose two captioned pictures, a minimum recommended age of six and a short description of the controls. Orbit Pad matches a fictional vendor.
+The command checks the included [TeleOS Game Gallery](Shops/Game%20Gallery/TeleOS-Shop.xml). To check your own shop, replace `--gallery` with the path to its folder. The source tree and test builds also include [Orbit Arcade](Shops/Orbit%20Arcade/TeleOS-Shop.xml). Use `--example` in TeleOS Checks to validate that fixture. It has three collections, two distinct packages and zero unchecked sources. Orbit Relay appears on two shelves. Its author chose two captioned pictures, a minimum recommended age of six and a short description of the controls. Orbit Pad matches a fictional vendor.
 
 With a trusted source checkout, run these from its root. A macOS CI job can use the same command and exit status. Pass either a folder or its exact `TeleOS-Shop.xml` file.
 
@@ -30,7 +30,7 @@ To play the trusted example separately, open [Orbit Relay](Shops/Orbit%20Arcade/
 
 | Location | Owner and purpose |
 | --- | --- |
-| `Shops/` | Reviewed, bundled definitions. The build includes Orbit Arcade and a snapshot of the official Game Gallery with their listed resources. |
+| `Shops/` | Reviewed sources. Player builds include only the official Game Gallery and its listed resources. Orbit Arcade is for development and tests. |
 | `MyShops/Projects/<name>/` | One independent developer working tree per shop. Put its manifest at the root. |
 | `MyShops/Subscriptions/` | Local subscription records with the selected sources, accepted identities, visit state and a backup of each local shop’s XML. |
 | `MyCartridges/` and `MyControllers/` | Independent games and controller profiles. A listing never installs a package. |
@@ -110,9 +110,31 @@ This [synthetic pin fixture](Tests/Fixtures/Shops/RemotePin/TeleOS-Shop.xml) dem
 
 Repeating an exact folder or equivalent GitHub address shares one package across shelves. The first placement wins within a shelf. The kind and pin must agree everywhere, including whether a pin is present. All supplied IDs for a source must agree. Two unrelated sources claiming the same ID conflict, including when a package’s ID becomes known later. A matching ID on a player’s machine grants no right to replace it. Compare its actual origin and receipt, and flag forks and unknown origins for review.
 
+### Choose a shop description, cover and screenshots
+
+These optional elements go inside a `cartridge` or `controller` entry in `TeleOS-Shop.xml`. You can use any of them separately. For example, a shop could provide a short introduction and its own images for a game it hosts in a folder.
+
+```xml
+<cartridge id="studio.puzzle">
+  <folder>packages/Moon Garden</folder>
+  <genre>Garden puzzle</genre>
+  <description>Turn the mirrors to bring moonlight to the flowers.</description>
+  <cover src="art/garden.webp" mode="fallback"/>
+  <screenshots source="shop">
+    <screenshot src="art/pond.jpg" caption="Aim the first mirror across the pond."/>
+    <screenshot src="art/bloom.jpg" caption="Watch the garden open after dark."/>
+  </screenshots>
+</cartridge>
+```
+
+* **Description and genre** replace the displayed text in this shop, up to 480 and 40 characters respectively. Omit them to follow the developer’s listing. Keep the title, developer, controls, player count, requirements, age guidance and version in the package. Shop text cannot change the software or its permissions.
+* **Cover** uses a still image in the shop. The default `mode="fallback"` lets a developer update their artwork independently. It fills a missing cover, including before the first online preview. Choose `mode="override"` to show the shop’s cover in preference to the author’s and skip the separate default-branch artwork request. Neither changes Home or the installed files.
+* **Screenshots** replace the entire set for that listing. Supply one to eight distinct image paths in display order, each with a plain caption of up to 160 characters. With `source="shop"` (the default), files live under the shop root and travel with the catalog. With `source="repository"`, use paths from the root of the listed GitHub repository at the exact `commit`, even for a package in a subdirectory. Supply both a pin and package ID. TeleOS fetches those images on demand and caches them. See [the Gallery’s examples](Shops/Game%20Gallery/TeleOS-Shop.xml).
+* Use the older `preview` elements only for fallback stills. Do not combine them with `screenshots`, including across shelves. Repeated entries may omit fields but any values supplied for the same field must agree. Use the [media limits](#paths-media-and-bounds) and check redistribution rights before including someone else’s work.
+
 ### Independent developer access
 
-A third-party listing can link to one developer-operated flow. Choose `purchase`, `age-check` or `account`. This optional example links to an account page.
+Independent developers are welcome to sell their games through their own shops or work with a shop that accepts outside titles. See [commercial use](COMMERCIAL-USE.md). A repository listing can link to one developer-operated flow. Choose `purchase`, `age-check` or `account`. This optional example links to an account page.
 
 ```xml
 <cartridge id="studio.puzzle">
@@ -123,15 +145,15 @@ A third-party listing can link to one developer-operated flow. Choose `purchase`
 
 Use a plain public HTTPS address with no credentials, port, query, escapes or fragment. Never put a token or personal data in a catalog. TeleOS shows the destination and asks before opening the system browser. The player returns to TeleOS to check access. The developer’s service handles payment or verification and must enforce entitlements separately, for example through GitHub repository access. A public GitHub download is still public. There is no callback into the console, embedded checkout or automatic entitlement. No link bypasses normal review and consent.
 
-## Submit a free listing to the Game Gallery
+## Official TeleOS Game Gallery
 
-The [official shop](https://github.com/someone-in-texas/TeleOS-Game-Gallery) accepts free, public games and personal controller mappings. Follow the [submission and review checklist](https://github.com/someone-in-texas/TeleOS-Game-Gallery/blob/main/CONTRIBUTING.md). A maintainer verifies the exact commit, numeric GitHub identities, license, installation, access requests and playability. The Gallery never asks players to purchase, sign in or prove their age. Other shops can use their own access policies.
+The [official shop](https://github.com/someone-in-texas/TeleOS-Game-Gallery) currently features games made by the TeleOS development team only. All official games are free. There is no purchase, account or age verification step. The team follows a [maintenance checklist](https://github.com/someone-in-texas/TeleOS-Game-Gallery/blob/main/MAINTAINERS.md) for source identity, reviewed revisions, media rights, installation, access and playability.
 
-The [included snapshot](Shops/Game%20Gallery/TeleOS-Shop.xml) has four public sources. It carries the theme, catalog and credits. Game media stays in the upstream projects. A game already bundled with the console remains playable from its listing. The nested package path allows another build to install just that game.
+The [included snapshot](Shops/Game%20Gallery/TeleOS-Shop.xml) has four public sources. It carries the theme, catalog, credits, four fallback covers and four screenshots of Sustain. The other three listings load selected images from their reviewed repositories. A game already bundled with the console remains playable from its listing. The nested package path allows another build to install just that game.
 
 TeleOS verifies the included bytes and the [console’s source definition](Sources/CartridgeKit/GameGallery.swift). Refreshing or adding the Gallery checks the public GitHub address, numeric owner and repository IDs, branch and accepted history. A changed owner or recreated repository fails verification. The last good catalog remains available. Copying the XML, publisher name or artwork never gives another shop the official seal or permission to install.
 
-When updating the bundled snapshot, review the approved public revision and copy only the catalog, three theme assets and notice. Update the commit and hashes in the source definition and adjust the tests for intentional listing changes. Run `--validate-shop --gallery` against the new build to confirm the shipped snapshot offline. Use the Gallery’s separate upstream check for live public availability.
+When updating the bundled snapshot, review the approved public revision and copy only the catalog, notice, three theme assets and referenced shop-owned images. Check the file lists in `scripts/build.sh` and `scripts/review-public.py`. Update the commit and hashes in the source definition and adjust the tests for intentional listing changes. Run `--validate-shop --gallery` against the new build to confirm the shipped snapshot offline. Use the Gallery’s separate upstream check for live public availability.
 
 ## Describe an item in its package
 
@@ -176,7 +198,7 @@ When the console is older, the listing and screenshots remain visible. TeleOS lo
 
 ### Refresh cover art without republishing a shop
 
-Update the icon in the game or profile repository’s default branch. Keep the same package ID, path and GitHub identity. For a pinned game the console reads the accepted metadata first, then checks only the current cover from the same source. An invalid replacement leaves the last good image in place. The title, version, requirements, screenshots, developer log and executable still come from the reviewed build.
+For a shop using the developer’s cover or a fallback, update the icon in the game or profile repository’s default branch. Keep the same package ID, path and GitHub identity. For a pinned game the console reads the accepted metadata first, then checks only the current cover from the same source. An invalid replacement leaves the last good image in place. The title, version, requirements, developer log and executable still come from the reviewed build. Screenshots follow the shop’s choice above.
 
 Private caches under the Mac user’s Caches directory separate libraries and sources. The preview store limits each source to 128 MiB and 256 files. The Home screen schedules a local read without waiting for disk or GitHub. With automatic checks enabled, a daily pass can refresh two stale catalogs and up to four covers from the first collection of a recently used shop. Up to two entries load together. Opening a detail page loads its screenshots and plain-text log on demand. Manual refresh uses **⌘R**. Closing the shop or starting a game cancels outstanding preview work.
 
@@ -205,7 +227,7 @@ An identical GitHub source, subdirectory and package kind can appear in multiple
 
 ## Paths, media and bounds
 
-* Resolve theme and folder paths relative to the shop. Resolve listing images relative to their package manifest, even when a game’s web root is `site/`. Match filenames and case exactly. Use ordinary relative names with forward slashes, at most 1,024 UTF-8 bytes, 64 components and 255 bytes per component.
+* Resolve theme, folder and shop-owned media paths relative to the shop. Resolve images from `shopListing` relative to the package manifest, even when a game’s web root is `site/`. Match filenames and case exactly. Use ordinary relative names with forward slashes, at most 1,024 UTF-8 bytes, 64 components and 255 bytes per component.
 * No empty components, leading or trailing spaces, components beginning with `.` or `~`, absolute paths, URL escapes, backslashes, `:`, `?`, `#`, `%`, control characters, links or special files. Use ordinary directories and single-link regular files. A cartridge can still declare its own runtime root as `.`.
 * Use single-frame PNG, JPEG or WebP with a matching extension, up to 4 MiB per image, 4,096 pixels per side and 8,294,400 pixels per image. The same limits apply to a game’s cover, including embedded cover bytes. Use captions for still previews. No video, SVG, HTML or remote media.
 * Use a local MP3 or PCM WAV for music, mono or stereo at 8–96 kHz. Limit it to 180 seconds and 12 MiB. Format 1 uses the Mac audio reader for these two formats. Ogg and playlists are unsupported.
@@ -227,7 +249,7 @@ The format number controls compatibility. The catalog version controls catalog c
 
 For a `version` shop, raise the catalog version whenever the XML, the shop’s own theme files or bundled listing metadata and previews change. TeleOS keeps the accepted catalog available for browsing if the live files change without a new version. It pauses installations from that changed catalog until you publish the new version or restore the original files. Changes to unrelated files and [cover updates in an independent repository](#refresh-cover-art-without-republishing-a-shop) need no new catalog version.
 
-`ShopSubscription` holds the accepted snapshot in memory. Call `refresh` with a fully staged candidate. Source, owner, branch, shop ID or policy changes require fresh review. Verify a new or changed pin on an existing listing before switching. On validation failure, unavailable files, an ineligible revision or failed source review, keep the last valid catalog, its media and visit history. A failed fetch leaves that snapshot in use. A missing cached snapshot can be restored from the exact accepted commit after verifying the source and ancestry. An unrelated README commit under the version policy cannot silently replace it. A cached local manifest is sufficient for browsing. Installation also checks the live manifest.
+`ShopSubscription` holds the accepted snapshot in memory. Call `refresh` with a fully staged candidate. Source, owner, branch, shop ID or policy changes require fresh review. Verify a new or changed pin on an existing listing before switching. On validation failure, unavailable files, an ineligible revision or failed source review, keep the last valid catalog, its media and visit history. A failed fetch leaves that snapshot in use. A missing cached snapshot can be restored from the exact accepted commit after verifying the source and ancestry. An unrelated README commit under the version policy cannot silently replace it. A cached local manifest is sufficient for browsing. Installation also checks the live manifest and the selected local artwork.
 
 Removing a source releases its cached media when the prior snapshot is discarded. The subscription keeps the source’s kind, known ID, pin and revision evidence to catch conflicts if it reappears later. After 4,096 distinct historical sources, accepting another requires a fresh catalog review.
 

@@ -2,7 +2,7 @@
 
 [Official website · teleos.games](https://teleos.games/)
 
-Turn a Mac into a living-room console. Pick a game, play solo or with friends, and press Home to suspend and resume. Comet Run and two controller profiles are included. [Shops](#browse-shops) brings four free games to the TeleOS Game Gallery. See [what’s new in TeleOS 2.0](docs/releases/v2.0.0.md).
+Turn a Mac into a living-room console. Pick a game, play solo or with friends, and press Home to suspend and resume. Comet Run and two controller profiles are included. Open [Discover](#browse-shops) to browse four free games in the TeleOS Game Gallery. See [what’s new in TeleOS 2.0](docs/releases/v2.0.0.md).
 
 [**How to install**](#how-to-install) · [Make Your First Game](#make-your-first-game)
 
@@ -130,7 +130,7 @@ Use a mouse, trackpad, keyboard or controller. The letter prompts follow the but
 | Gallery | V on Home or ⇧⌘G | Gallery |
 | Developer Log | L on Home or ⌘L | X → Developer Log, or All Games → game → Developer Log |
 | Play Stats | S on Home or ⌘Y | Play Stats |
-| Shops | ⌘B or Game → Shops | Shops on Home |
+| Discover | ⌘B or Game → Discover | Discover on Home |
 | Settings | ⌘, | Settings |
 | Power Off TeleOS | P or the power button beside the clock, windowed only | Mouse or keyboard only |
 | Toggle full screen | ⌃⌘F, green window button or display button | Mouse or keyboard only |
@@ -145,7 +145,7 @@ Right-click the Dock icon to return Home, resume or choose a recent game.
 
 ### Keyboard & Mouse
 
-Open **Settings → Keyboard & Mouse** to change Home / Resume, Hide TeleOS, Controllers, Shops, Settings or Toggle Full Screen. Click a shortcut or select it and press Return. Hold ⌘ and press a letter, number or punctuation key. You can add Shift, Option or Control. If the combination is in use, TeleOS shows the conflict and keeps the previous shortcut. Press Escape to cancel.
+Open **Settings → Keyboard & Mouse** to change Home / Resume, Hide TeleOS, Controllers, Discover, Settings or Toggle Full Screen. Click a shortcut or select it and press Return. Hold ⌘ and press a letter, number or punctuation key. You can add Shift, Option or Control. If the combination is in use, TeleOS shows the conflict and keeps the previous shortcut. Press Escape to cancel.
 
 Use the delete button or press Delete while recording to clear a shortcut. Use the curved arrow beside a row to restore its default, or choose **Restore All Defaults**. Changes take effect in the menus immediately and stay on this Mac. **⌘ Return** and the physical **Home** key still work after clearing or changing Home / Resume. Text fields keep their editing keys.
 
@@ -167,7 +167,7 @@ Select a title to **Play**, **Go To** its Home cover, read its **Developer Log**
 
 ## Gallery
 
-Press **Capture** on a controller or **⇧⌘S** while playing or browsing TeleOS. Each press saves the foreground game or TeleOS screen. TeleOS pauses capture in Shops and during software reviews. Home, All Games, Settings, Gallery and the developer log reader all record **TeleOS** and the screen name, even with a game selected or suspended. During play, screenshots identify the running game's ID, title and version when supplied. A confirmation appears after the file is saved.
+Press **Capture** on a controller or **⇧⌘S** while playing or browsing TeleOS. Each press saves the foreground game or TeleOS screen. TeleOS pauses capture in Discover and during software reviews. Home, All Games, Settings, Gallery and the developer log reader all record **TeleOS** and the screen name, even with a game selected or suspended. During play, screenshots identify the running game's ID, title and version when supplied. A confirmation appears after the file is saved.
 
 ![Gallery sorted by game with a filtered copy and TeleOS menu screenshots](docs/images/gallery.jpg)
 
@@ -231,7 +231,7 @@ In macOS Control Center, choose **Screen Mirroring**, select the AirPlay display
 
 The controllers pictured here illustrate the design. Pair your own [supported controllers](#controllers) with the Mac. Use **Settings** for automatic full-screen startup, quieter music, menu sounds or reduced motion. The speaker at the top of Home toggles the music. Reduce Motion in TeleOS or macOS stops the stars, the light traveling along the rings and the soft changes in the aurora and clouds.
 
-In full screen, **Add Game**, **Import Controller**, **Show in Finder**, pairing and other desktop actions are unavailable. Gallery and screenshot capture work in either display mode. Game file pickers and downloads are unavailable. Normal in-game saving, wake, player lights, testing and Change Order remain available. Switch back with the mouse or ⌃⌘F to manage files.
+In full screen, **Add Game** lets you browse **Discover**. You can [install with a controller](#install-with-a-controller) if you approved that exact version in advance. Switch back with the mouse or ⌃⌘F for manual imports, updates, pairing, **Show in Finder**, game file pickers and in-game downloads. Gallery, screenshot capture, in-game saving, wake, player lights, testing and Change Order work in either display mode.
 
 ## Games and logs
 
@@ -243,13 +243,15 @@ Keep independent game checkouts in `MyCartridges/` at the root of this project. 
 
 [Lantern Isles](Examples/LanternIsles/cartridge.xml) is a sample manifest with a cover embedded in the XML. [Comet Run](Cartridges/CometRun) is the bundled, playable example.
 
-A local build scans the immediate subfolders of `MyCartridges/` whenever you refresh the library. Use **All Games → Refresh Library** after adding or rebuilding a game. If you move the whole console checkout, run `make install` again to update the installed path. Use **Add Game** to register a folder elsewhere on disk.
+A local build scans the immediate subfolders of `MyCartridges/` whenever you refresh the library. Use **All Games → Refresh Library** after adding or rebuilding a game. If you move the whole console checkout, run `make install` again to update the installed path. Use **Add Game → Add Manually… → Choose Local** to register a folder elsewhere on disk.
 
 TeleOS reads the games from disk without rebuilding them or running browser servers. A link to the same checkout in `~/Games/TeleOS` produces just one cover. When you move a checkout on the same Mac, TeleOS automatically reuses its saves and play history as long as the cartridge ID stays the same. There is no need to export or import a save.
 
 ### Other games and developer logs
 
-To add a game, choose **Add Game** or ⌘O. Choose **From GitHub** for a trusted repository with a ready-to-play `cartridge.xml` at its root. With **Choose Local**, select a trusted folder or its `cartridge.xml`. TeleOS remembers the local path. It also scans `~/Games/TeleOS` for a cartridge there or in each immediate subfolder. Use **All Games → Refresh Library** after moving or rebuilding a game. Removing a manually added game from the library preserves its files and saves.
+Select **Add Game** on Home or in All Games. A controller opens [Discover](#browse-shops) directly. With a mouse or keyboard, choose **Discover** to browse shops or **Add Manually…** to use a folder or GitHub address. In a normal window, **⌘O** opens the same choices.
+
+For a manual import, choose **From GitHub** for a trusted repository with a ready-to-play `cartridge.xml` at its root. With **Choose Local**, select a trusted folder or its `cartridge.xml`. TeleOS remembers the local path. It also scans `~/Games/TeleOS` for a cartridge there or in each immediate subfolder. Use **All Games → Refresh Library** after moving or rebuilding a game. Removing a manually added game from the library preserves its files and saves.
 
 Open **Developer Log** through Game Details or All Games to read the latest local HTML. For games without a log, All Games shows a disabled **No log** row. The Game menu and keyboard shortcut also respect availability. Press ⌘R or X to reload an open log. On a controller, Up and Down scroll, Left and Right move between links, A activates, and B goes back. Opening a log leaves play order and game time alone.
 
@@ -273,21 +275,24 @@ Marking a game preserves its saves, play time and position on Home. See [Update 
 
 ## Browse shops
 
-Choose **Shops** on Home or press **⌘B**, even during a game. Choose a shop and press A. Up and Down change collections. Left and Right pick a listing. Open a game to see its screenshots, supported players, developer notes and age or device recommendations when supplied. Use the shoulders or **[** and **]** to page through previews. B or Escape goes back one step. Home returns to the suspended game’s cover.
+Choose the **Discover** compass on Home or press **⌘B**, even during a game. TeleOS keeps the game suspended while you browse. You can also select **Add Game** on a controller to go straight to Discover.
 
-![Orbit Relay details with two captioned previews and an install button](docs/images/shop-details.jpg)
+The [TeleOS Game Gallery](https://github.com/someone-in-texas/TeleOS-Game-Gallery) is the **Official** shop. It features only free games from the TeleOS team and accepts no outside submissions. Browse Lantern Isles, Comet Run, Splitstone and Sustain without a purchase, account or age check. Comet Run comes installed. All four covers and Sustain’s four screenshots are available offline from the first visit.
 
-The [TeleOS Game Gallery](https://github.com/someone-in-texas/TeleOS-Game-Gallery) is the official free shop. Look for the **Official** seal. Choose from four games, including the copy of Comet Run supplied with TeleOS. No purchase, account or age check is required. The catalog and its theme are included for offline browsing. Connect once to see a game’s own artwork and previews.
+![Discover with the official TeleOS Game Gallery selected](docs/images/game-gallery.jpg)
 
-![The TeleOS Game Gallery with the Official seal alongside Orbit Arcade](docs/images/game-gallery.jpg)
+* **Choose a shop.** Move Left or Right through **My shops**. Press Up from any card or Right past the last card to reach the controls above. Up or Right moves through the speaker when available, **Wishlist** and **Manage Shops**. Left or Down retraces those steps to the selected card.
+* **Enter a shop.** Press A or Return on its card. Up and Down change collections. Left and Right pick a listing. Open a game to see its screenshots, supported players, developer notes and age or device recommendations when supplied. Use the shoulders or **[** and **]** to page through previews. B or Escape goes back one step. Home returns to the suspended game’s cover.
+
+![Lantern Isles details with captioned previews](docs/images/shop-details.jpg)
 
 On a shelf or in details, press **X** or **I** to add or remove a favorite. Press it on the shop selector to open your **Wishlist**. A heart marks saved items. A new arrival means a listing appeared since your last visit. A new cover or a rearranged shelf leaves the marker alone.
 
-![Private offline wishlist with Orbit Relay and Orbit Pad](docs/images/wishlist.jpg)
+![Private offline wishlist with games from the TeleOS Game Gallery](docs/images/wishlist.jpg)
 
-Use **Y** or **M** on the selector, or click its speaker, to mute music for just that shop. **Settings → Home music** sets the overall level. The Gallery has its own theme, [Starlane](docs/ART.md#teleos-game-gallery). Reduce Motion keeps the station still.
+Use **Y** or **M** on the selector, or click its speaker, to mute music for just that shop. **Settings → Home music** sets the overall level. The Gallery has its own theme, [Starlane](docs/ART.md#teleos-game-gallery). Reduce Motion stops the moving lights on the planet’s rings.
 
-You can remove the Gallery and add it back with its [repository address](https://github.com/someone-in-texas/TeleOS-Game-Gallery). For a complete offline shop, try **Orbit Arcade**. To add another shop, open **Manage Shops** in a normal window. Use **Add Shop** with a GitHub repository address, or choose **Local folder**. Check the owner, address and shop ID before accepting. For a private repository, sign in separately and opt into GitHub CLI in **Settings → Updates**. Never enter credentials into a URL.
+To add another shop, open **Discover → Manage Shops** in a normal window. Use **Add Shop** with a GitHub repository address, or choose **Local folder**. Check the owner, address and shop ID before accepting. For a private repository, sign in separately and opt into GitHub CLI in **Settings → Updates**. Never enter credentials into a URL. You can remove the Gallery and add it back with its [repository address](https://github.com/someone-in-texas/TeleOS-Game-Gallery).
 
 You can still view an installed game. Select **Play** or **Resume** to open your copy. When an update is available through the same source, review it before installing. If the new package needs a newer TeleOS, you can keep using your current copy. Choose **Settings → Updates** to upgrade TeleOS first. New arrivals in a shop are separate from software updates.
 
@@ -307,13 +312,15 @@ Choose **Revoke approval** on an item or **Revoke pad** in Manage Shops to withd
 
 ### Make a shop catalog
 
-[Orbit Arcade](Shops/Orbit%20Arcade/TeleOS-Shop.xml) is a complete offline example with a small puzzle and a sample controller. Try the validator in Terminal.
+Independent designers can publish their own shops and give away or sell their games. They handle purchases and account access outside TeleOS. A curator can supply descriptions, genres, optional cover art and captioned screenshots for a shop. These choices leave the installed game and its Home cover unchanged.
+
+[Orbit Arcade](Shops/Orbit%20Arcade/TeleOS-Shop.xml) is an offline example with a small puzzle and a sample controller. It comes with the source checkout and the TeleOS Checks test app. To validate it with the installed app, run this from the checkout root.
 
 ```sh
-"$HOME/Applications/TeleOS.app/Contents/MacOS/TeleOS" --validate-shop --example
+"$HOME/Applications/TeleOS.app/Contents/MacOS/TeleOS" --validate-shop "Shops/Orbit Arcade"
 ```
 
-The same command accepts a shop folder or its `TeleOS-Shop.xml`. It checks local packages and artwork, reports unchecked GitHub references and leaves your library alone.
+The validator accepts a shop folder or its `TeleOS-Shop.xml`. It checks local packages and artwork, reports unchecked GitHub references and leaves your library alone. The [source and Checks builds](docs/TESTING.md#shop-catalogs) also accept `--validate-shop --example`.
 
 Keep independent projects under `MyShops/Projects/` in the linked checkout or `~/Games/TeleOS/MyShops/Projects/` for a portable app. The [shop specification](SHOP-SPEC.md) explains collections, pins and developer-supplied details such as captioned screenshots, a recommended age and requirements.
 

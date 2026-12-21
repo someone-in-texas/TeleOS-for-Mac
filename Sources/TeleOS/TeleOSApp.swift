@@ -68,6 +68,9 @@ struct TeleOSApp {
                 path == "--example"
                 ? Resources.shops.appendingPathComponent("Orbit Arcade", isDirectory: true)
                 : URL(fileURLWithPath: path)
+            if path == "--example", !FileManager.default.fileExists(atPath: selection.path) {
+                throw CartridgeError("Orbit Arcade is a test fixture. Choose its folder in the TeleOS source tree.")
+            }
             let shop =
                 try path == "--gallery"
                 ? GameGallery.bundled(in: Resources.shops).catalog : ShopCatalog(at: selection)
@@ -85,7 +88,7 @@ struct TeleOSApp {
                     let info = package.info
                     let version = info.version.map { " · v\($0)" } ?? ""
                     let age = info.shopListing?.minimumAge.map { " · ages \($0)+" } ?? ""
-                    let pictures = count(package.screenshots.count, "screenshot")
+                    let pictures = count(entry.pictures.count, "screenshot")
                     print("\(info.kind.label) · \(info.title) · \(info.id)\(version)\(age) · \(pictures)")
                 } else if case .repository(let repo) = entry.source {
                     pending += 1

@@ -164,8 +164,8 @@ extension Console {
         case .select:
             if let tool {
                 perform(tool, fromController: fromController)
-            } else if selected != nil || !fromController {
-                startSelected()
+            } else {
+                startSelected(fromController: fromController)
             }
         case .back:
             if tool != nil { focusTool(nil) } else if suspended { resume() } else if card != 0 { focusCard(0) }
@@ -184,8 +184,7 @@ extension Console {
     }
 
     func focusCard(_ index: Int) {
-        let last = allowsDesktop ? games.count : max(0, games.count - 1)
-        let next = min(last, max(0, index))
+        let next = min(games.count, max(0, index))
         guard tool != nil || card != next else { return }
         card = next
         tool = nil
@@ -243,6 +242,9 @@ extension Console {
             panel = .shops
             shops.loadVisible()
             shops.changedPage()
+        case .addGame(fromLibrary: true):
+            panel = .library
+            returnRow = libraryGames.count
         case .libraryGame(let id):
             panel = .library
             returnRow = libraryGames.firstIndex { $0.id == id } ?? 0
@@ -327,7 +329,14 @@ extension Console {
                 change(action == .left ? -1 : 1)
                 audio.play(.move)
             }
-        case .select: if rows[row].available(toPad: fromController) { rows[row].action() }
+        case .select:
+            let choice = rows[row]
+            guard choice.available(toPad: fromController) else { return }
+            if fromController, let controllerAction = choice.controllerAction {
+                controllerAction()
+            } else {
+                choice.action()
+            }
         case .back: dismissPanel()
         default: break
         }
@@ -354,12 +363,13 @@ struct Choice: Identifiable {
     let lights: Int?
     let controller: Player?
     let adjust: ((Int) -> Void)?
+    let controllerAction: (() -> Void)?
     let action: () -> Void
     init(
         _ icon: String, _ title: String, detail: String? = nil, value: String? = nil, danger: Bool = false,
         id: String? = nil, enabled: Bool = true, desktopOnly: Bool = false, lights: Int? = nil,
         controller: Player? = nil,
-        adjust: ((Int) -> Void)? = nil, action: @escaping () -> Void
+        adjust: ((Int) -> Void)? = nil, controllerAction: (() -> Void)? = nil, action: @escaping () -> Void
     ) {
         self.id = id ?? title
         self.title = title
@@ -372,6 +382,7 @@ struct Choice: Identifiable {
         self.lights = lights
         self.controller = controller
         self.adjust = adjust
+        self.controllerAction = controllerAction
         self.action = enabled ? action : {}
     }
 }
@@ -496,6 +507,19 @@ extension Console {
                 items.append(bluetoothChoice)
             }
             return items
+        case .addGame:
+            return [
+                Choice(HomeTool.shops.icon, HomeTool.shops.name, detail: "Browse games in your shops.") {
+                    self.openShops()
+                },
+                Choice(
+                    "folder.badge.plus", "Add Manually…",
+                    detail: allowsDesktop && !usingPad
+                        ? "Choose a local cartridge or enter a GitHub repository URL."
+                        : "Use a keyboard or mouse in a normal window.",
+                    enabled: allowsDesktop, desktopOnly: true
+                ) { self.addGameManually() },
+            ]
         case .library: return libraryChoices
         case .libraryGame(let id): return libraryActions(for: id)
         case .gameStats(let id, let fromLibrary): return recordActions(for: id, fromLibrary: fromLibrary)

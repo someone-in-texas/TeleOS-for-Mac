@@ -47,7 +47,7 @@ struct ShopPalette {
 }
 
 /// Only light is animated. Geometry uses the center aspect-fill crop of the
-/// bundled station painting. A new curator background never inherits these
+/// bundled ringed planet. A new curator background never inherits these
 /// lights at positions that may no longer correspond to the artwork.
 struct GalleryLights: NSViewRepresentable {
     func makeNSView(context: Context) -> NSView { Lights() }
@@ -64,19 +64,25 @@ struct GalleryLights: NSViewRepresentable {
             scene.bounds = CGRect(origin: .zero, size: size)
             layer?.addSublayer(scene)
             let sea = NSColor(srgbRed: 0.23, green: 1, blue: 0.91, alpha: 1)
-            let gold = NSColor(srgbRed: 1, green: 0.77, blue: 0.39, alpha: 1)
-            pulse(1402, 28, 35, 35, gold, seconds: 2.8, strength: 0.88)
-            pulse(1308, 288, 268, 108, gold, seconds: 5.8, strength: 0.30)
-            pulse(1495, 205, 104, 40, sea, seconds: 4.4, strength: 0.50)
-            pulse(1348, 473, 22, 35, sea, seconds: 3.2, strength: 0.78)
-            pulse(950, 389, 84, 36, gold, seconds: 1.9, strength: 0.65)
-            pulse(1470, 592, 540, 96, sea, seconds: 7, strength: 0.46, angle: 0.35)
+            let gold = NSColor(srgbRed: 1, green: 0.79, blue: 0.57, alpha: 1)
+            let lilac = NSColor(srgbRed: 0.86, green: 0.79, blue: 1, alpha: 1)
+            // Short highlights drift along the lit side of the rings. Each
+            // segment of the aurora follows the horizon at a different rate.
+            pulse(1195, 220, 88, 88, gold, seconds: 6.2, strength: 0.21)
+            pulse(1188, 378, 142, 18, gold, seconds: 4.7, strength: 0.34, angle: 0.20, drift: 34)
+            pulse(1430, 307, 136, 11, lilac, seconds: 6.5, strength: 0.23, angle: 0.36, drift: 42)
+            pulse(990, 663, 310, 54, sea, seconds: 8.1, strength: 0.17, angle: 0.41, drift: 30)
+            pulse(1206, 594, 292, 38, sea, seconds: 6.9, strength: 0.21, angle: 0.27, drift: 26)
+            pulse(1421, 533, 300, 54, sea, seconds: 9.3, strength: 0.25, angle: 0.30, drift: 35)
+            pulse(1576, 502, 230, 28, sea, seconds: 5.9, strength: 0.18, angle: 0.2, drift: 18)
             for (i, star) in [
-                (370, 53), (615, 182), (821, 206), (934, 202), (1118, 36), (1649, 108), (1020, 526),
-                (675, 67), (788, 298), (471, 74), (57, 158), (319, 177), (130, 45), (1439, 501),
+                (695, 73), (1649, 107), (318, 151), (822, 206), (240, 64), (932, 203), (765, 503),
+                (613, 210), (1116, 33), (902, 120), (441, 182), (831, 75), (308, 462), (62, 51),
+                (496, 590), (61, 261), (347, 296), (1010, 106), (450, 40), (804, 413),
             ].enumerated() {
                 pulse(
-                    star.0, star.1, i % 3 == 1 ? 8 : 5, 5, .white, seconds: 2 + Double(i % 7) * 0.7, strength: 0.90)
+                    star.0, star.1, i % 3 == 1 ? 8 : 5, 5, .white, seconds: 2.8 + Double(i % 7) * 0.56,
+                    strength: 0.65)
             }
         }
         required init?(coder: NSCoder) { nil }
@@ -84,7 +90,7 @@ struct GalleryLights: NSViewRepresentable {
 
         private func pulse(
             _ x: Int, _ y: Int, _ w: Int, _ h: Int, _ tint: NSColor,
-            seconds: Double, strength: Float, angle: CGFloat = 0
+            seconds: Double, strength: Float, angle: CGFloat = 0, drift: CGFloat = 0
         ) {
             let glow = CAGradientLayer()
             glow.type = .radial
@@ -104,6 +110,19 @@ struct GalleryLights: NSViewRepresentable {
             breathe.autoreverses = true
             breathe.repeatCount = .infinity
             glow.add(breathe, forKey: "glow")
+            if drift > 0 {
+                let motion = CABasicAnimation(keyPath: "position")
+                let dx = drift * cos(angle)
+                let dy = drift * sin(angle)
+                motion.fromValue = CGPoint(x: glow.position.x - dx, y: glow.position.y - dy)
+                motion.toValue = CGPoint(x: glow.position.x + dx, y: glow.position.y + dy)
+                motion.duration = seconds * 1.65
+                motion.timingFunction = breathe.timingFunction
+                motion.timeOffset = Double(y % 13)
+                motion.autoreverses = true
+                motion.repeatCount = .infinity
+                glow.add(motion, forKey: "drift")
+            }
             scene.addSublayer(glow)
         }
 
