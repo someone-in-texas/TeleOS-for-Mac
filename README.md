@@ -6,11 +6,11 @@ Turn a Mac into a living-room console. Pick a game, play solo or with friends, a
 
 [**How to install**](#how-to-install) · [Make Your First Game](#make-your-first-game)
 
-**Pass the controller** · 2:20 · TeleOS 1.5.0 · Turn on sound for narration and music.
+**Pass the controller** · 2:52 · TeleOS 2.0.0 · Turn on sound for narration and music.
 
-https://github.com/user-attachments/assets/c2f9548a-d6a9-4240-8bd4-7432af52c1d0
+https://github.com/user-attachments/assets/76923117-0341-4e56-94fd-894981b77e27
 
-[Download in 1080p](https://github.com/someone-in-texas/TeleOS-for-Mac/releases/download/v1.5.0/TeleOS-1.5.0-Overview.mp4) · [Transcript](docs/overview/Transcript.md) · [English captions](docs/overview/TeleOS.en.vtt)
+[Download in 1080p](https://github.com/someone-in-texas/TeleOS-for-Mac/releases/download/v2.0.0/TeleOS-2.0.0-Overview.mp4) · [Transcript](docs/overview/Transcript.md) · [English captions](docs/overview/TeleOS.en.vtt)
 
 ## How to install
 
