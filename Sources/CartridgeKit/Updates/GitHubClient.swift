@@ -23,6 +23,17 @@ private final class RejectRedirects: NSObject, URLSessionTaskDelegate {
 public struct GitHubClient: Sendable {
     let token: String?
     let shopTrees = ShopTreeCache()
+    private var publicOnly = false
+
+    public func requiringPublicSources() -> Self {
+        var client = self
+        client.publicOnly = true
+        return client
+    }
+
+    func scoped(to pin: ShopPin) -> Self {
+        pin.shopKey == GameGallery.seed.sourceKey ? requiringPublicSources() : self
+    }
 
     enum Response: Sendable {
         case body(Data, etag: String? = nil)
@@ -217,6 +228,10 @@ public struct GitHubClient: Sendable {
         guard canonical.matches(source), repository.id > 0, repository.owner.id > 0, !repository.disabled else {
             throw CartridgeError("GitHub returned a different or disabled repository. Check the owner and URL.")
         }
+        let isPublic = repository.private == false && (repository.visibility ?? "public") == "public"
+        if publicOnly && !isPublic {
+            throw CartridgeError("This listing is no longer publicly available.")
+        }
         let name = branch ?? repository.defaultBranch
         guard GitRevision.validBranch(name) else { throw CartridgeError("This branch can’t be tracked safely.") }
         if let previous {
@@ -255,7 +270,7 @@ public struct GitHubClient: Sendable {
         return try Branch(
             repositoryID: repository.id, ownerID: repository.owner.id,
             tip: GitRevision(source: canonical, branch: name, commit: commit), etag: currentETag,
-            isPublic: repository.private == false && (repository.visibility ?? "public") == "public")
+            isPublic: isPublic)
     }
 
     func inspect(_ branch: Branch, kind: PackageKind, tag: PublishedTag? = nil) async throws -> GitHubRelease {

@@ -235,6 +235,10 @@ struct PanelScreen: View {
             VStack(alignment: .leading, spacing: 11 * l.s) {
                 release(
                     Resources.versionLabel,
+                    "Find free games in the TeleOS Game Gallery. Open a listing to see previews or play an installed game."
+                )
+                release(
+                    "Version 1.10.0  ·  Build 17",
                     "Open Shops to browse while a game is suspended. Review new games in a window.")
                 release(
                     "Version 1.9.1  ·  Build 16",

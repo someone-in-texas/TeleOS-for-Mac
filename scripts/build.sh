@@ -34,12 +34,13 @@ if [[ -f Resources/TeleOS.icns ]]; then cp Resources/TeleOS.icns "$resources/"; 
 cp -R Resources/Audio "$resources/"
 cp -R Cartridges "$resources/"
 cp -R Controllers "$resources/"
-# Only the reviewed offline catalog belongs in the app. Do not copy a shop
+# Bundle only reviewed catalogs and their named assets. Never copy a shop
 # workspace, subscription, nested Git folder or cache into a signed bundle.
 shop="Shops/Orbit Arcade"
+gallery="Shops/Game Gallery"
 relay="$shop/packages/Orbit Relay"
 pad="$shop/packages/Orbit Pad"
-for folder in Shops "$shop" "$shop/assets" "$shop/packages" "$relay" "$relay/site" "$pad"; do
+for folder in Shops "$shop" "$shop/assets" "$shop/packages" "$relay" "$relay/site" "$pad" "$gallery" "$gallery/assets"; do
     if [[ ! -d "$folder" || -L "$folder" ]]; then
         printf 'Check bundled shop folder %s\n' "$folder" >&2
         exit 1
@@ -48,7 +49,8 @@ for folder in Shops "$shop" "$shop/assets" "$shop/packages" "$relay" "$relay/sit
 done
 for file in "$shop/TeleOS-Shop.xml" "$shop/assets"/{sky.webp,orbit.png,moonglow.mp3} \
     "$relay"/{cartridge.xml,cover.webp,orbit.jpg,relay.jpg} "$relay/site"/{index.html,orbit.js,orbit.css,sky.webp} \
-    "$pad"/{Controller.xml,pad.webp}; do
+    "$pad"/{Controller.xml,pad.webp} "$gallery"/{TeleOS-Shop.xml,NOTICE} \
+    "$gallery/assets"/{station.webp,starlane.mp3,teleos.png}; do
     if [[ ! -f "$file" || -L "$file" || "$(stat -f '%l' "$file")" != 1 ]]; then
         printf 'Check bundled shop file %s\n' "$file" >&2
         exit 1
@@ -56,6 +58,7 @@ for file in "$shop/TeleOS-Shop.xml" "$shop/assets"/{sky.webp,orbit.png,moonglow.
     install -m 644 "$file" "$resources/$file"
 done
 "$binary" --validate-shop "$resources/$shop"
+"$binary" --validate-shop "$resources/$gallery"
 find "$contents" -name .DS_Store -delete
 # Point at the local library, keeping its repositories out of the signed app.
 if [[ "${PORTABLE:-0}" != "1" ]]; then

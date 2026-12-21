@@ -62,13 +62,15 @@ struct TeleOSApp {
     private static func validateShop(_ arguments: [String]) {
         do {
             guard arguments.count == 1, let path = arguments.first, !path.isEmpty else {
-                throw CartridgeError("Use --validate-shop with a folder, TeleOS-Shop.xml or --example.")
+                throw CartridgeError("Use --validate-shop with a folder, TeleOS-Shop.xml, --example or --gallery.")
             }
             let selection =
                 path == "--example"
                 ? Resources.shops.appendingPathComponent("Orbit Arcade", isDirectory: true)
                 : URL(fileURLWithPath: path)
-            let shop = try ShopCatalog(at: selection)
+            let shop =
+                try path == "--gallery"
+                ? GameGallery.bundled(in: Resources.shops).catalog : ShopCatalog(at: selection)
             func count(_ n: Int, _ noun: String) -> String { "\(n) \(noun)\(n == 1 ? "" : "s")" }
             print("\(shop.name) · \(shop.id) · v\(shop.version) · \(shop.updatePolicy.rawValue) policy")
             let collections = count(shop.collections.count, "collection")

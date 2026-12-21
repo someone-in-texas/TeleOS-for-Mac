@@ -51,6 +51,7 @@ extension ConsoleChecks {
             try capture(host.homeView, "shops-" + name)
         }
         c.openShops()
+        try await checkIncludedShop(host)
         store.browse(sample.id)
         store.showItem(store.focus.item)
         try await picture("example")
@@ -267,7 +268,14 @@ extension ConsoleChecks {
             of: ">1.0</version>",
             with:
                 ">2.1</version><minimumTeleOSVersion>99</minimumTeleOSVersion>")
-        let data = Data(upgrade.utf8)
+        let preview = Resources.shops.appendingPathComponent("Orbit Arcade/packages/Orbit Relay/orbit.jpg")
+        try fm.copyItem(at: preview, to: newer.appendingPathComponent("example.jpg"))
+        let listing = """
+            <description>Explore the space station, review the next transmission and take a trip to the other side of the planet. Keep the entire team together to carry a beam from one end of the sky to the other.</description>
+            <shopListing><screenshot src="example.jpg" caption="An example from Orbit Arcade."/>
+            <requirement>A controller or keyboard</requirement></shopListing>
+            """
+        let data = Data(upgrade.replacingOccurrences(of: "</cartridge>", with: listing + "</cartridge>").utf8)
         try data.write(to: newer.appendingPathComponent("cartridge.xml"))
         let offer = try GitHubRelease(
             repositoryID: 42, ownerID: 7,
@@ -298,7 +306,12 @@ extension ConsoleChecks {
                 && store.restriction(.update)?.contains("99") == true && store.restriction(.play) == nil,
             "Can't distinguish an incompatible update from the installed game")
         try await pause(0.3)
+        try require(
+            store.detailButtons.map(\.action) == [.play, .update, .info, .picture, .log], "Missing update actions")
         try capture(host.homeView, "shops-upgrade-installed")
+        store.perform(.picture, pad: false)
+        try require(store.page == .picture && store.pictures.count == 1, "Missing single preview")
+        store.back()
         store.perform(.update, pad: false)
         try require(!c.software.reviewing && !c.installing, "Incompatible update entered the installer")
         store.perform(.play, pad: true)

@@ -82,6 +82,7 @@ The [shop validator](../SHOP-SPEC.md) runs without a window, network connection,
 ```sh
 swift build
 teleos="$(swift build --show-bin-path)/TeleOS"
+"$teleos" --validate-shop --gallery
 "$teleos" --validate-shop --example
 "$teleos" --validate-shop "Shops/Orbit Arcade/TeleOS-Shop.xml"
 "$teleos" --validate-shop Tests/Fixtures/Shops/RemotePin
@@ -92,10 +93,21 @@ for example in BadFormat BadRepository ConflictingIDs EscapingAsset; do
 done
 ```
 
+* The bundled Game Gallery should verify its theme and list three collections with four unchecked sources. Its public source check is separate. In the offscreen Shops check, the matching local copy must lack the official seal, and Comet Run must offer Play.
 * Expect three collections, one game with two screenshots, one controller and no unchecked sources in Orbit Arcade. The synthetic pin should print one unchecked GitHub source.
 * Look for the supported format, the required GitHub URL shape, the conflicting package ID and a relative path error for the four negative examples, in order.
 * `PORTABLE=1 scripts/smoke.sh --offscreen --library` verifies the resource paths and launches only the trusted bundled Orbit Relay example in an isolated game session. It pauses, suspends, resumes, checks a six-turn finish and replays without adding a game to the library. Inspect `.build/previews/orbit-relay.png` for three right-pointing arrows and a beam reaching the moon.
 * To check ignore rules, copy only `.gitignore` and `MyShops/.gitkeep` to an empty disposable repository. Commit those files there. Initialize a separate repository at `MyShops/Projects/Test/` inside that copy, add a test manifest there and put a marker under `MyShops/Subscriptions/`. The disposable parent’s `git status --porcelain --untracked-files=all` should be empty. Its `git ls-files --stage MyShops` should list only a regular `.gitkeep`.
+
+### Opt-in live Gallery check
+
+After `make check`, use the isolated debug app below for an integration run. This contacts the public Gallery and upstream sources, accepts only the exact reviewed launch set in disposable storage and runs those games in WebKit. Inspect the pins first. Keep this separate from the offline suite. Append `--shop-browse-only` to stop after the cache checks. Append `--shop-login` only to use an existing GitHub CLI login for a higher API quota. The check stores no GitHub credentials or account preference in your normal installation.
+
+```sh
+"build/TeleOS Checks.app/Contents/MacOS/TeleOS" --smoke --offscreen --shop-live
+```
+
+Confirm startup cover loading, 14 captioned stills reopened offline, removal and re-addition by URL, a canceled install, a personal Comet Run in a library without the built-in copy and all four game launches. Open Shops during play and resume the same document. Review the captures in `.build/previews/` privately.
 
 ### Controller profiles and screenshots
 

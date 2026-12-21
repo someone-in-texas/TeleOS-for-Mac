@@ -273,7 +273,11 @@ Choose **Shops** on Home or press **⌘B**, even during a game. Choose a shop an
 
 ![Orbit Relay details with two captioned previews and an install button](docs/images/shop-details.jpg)
 
-Try **Orbit Arcade** offline. To add another shop, open **Manage Shops** in a normal window. Use **Add Shop** with a GitHub repository address, or choose **Local folder**. Check the owner, address and shop ID before accepting. For a private repository, sign in separately and opt into GitHub CLI in **Settings → Updates**. Never enter credentials into a URL.
+The [TeleOS Game Gallery](https://github.com/someone-in-texas/TeleOS-Game-Gallery) is the official free shop. Look for the **Official** seal. Choose from four games, including the copy of Comet Run supplied with TeleOS. No purchase, account or age check is required. The catalog and its theme are included for offline browsing. Connect once to see a game’s own artwork and previews.
+
+![The TeleOS Game Gallery with the Official seal alongside Orbit Arcade](docs/images/game-gallery.jpg)
+
+You can remove the Gallery and add it back with its [repository address](https://github.com/someone-in-texas/TeleOS-Game-Gallery). For a complete offline shop, try **Orbit Arcade**. To add another shop, open **Manage Shops** in a normal window. Use **Add Shop** with a GitHub repository address, or choose **Local folder**. Check the owner, address and shop ID before accepting. For a private repository, sign in separately and opt into GitHub CLI in **Settings → Updates**. Never enter credentials into a URL.
 
 You can still view an installed game. Select **Play** or **Resume** to open your copy. When an update is available through the same source, review it before installing. If the new package needs a newer TeleOS, you can keep using your current copy. Choose **Settings → Updates** to upgrade TeleOS first. New arrivals in a shop are separate from software updates.
 

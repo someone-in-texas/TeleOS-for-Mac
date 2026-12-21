@@ -81,6 +81,11 @@ enum ConsoleChecks {
             console.hub.active = true
             console.hub.simulate(index: 0, PadState(), model: .horipad)
             console.toast = nil
+            if CommandLine.arguments.contains("--shop-live") {
+                try await checkLiveShop(host)
+                NSApp.terminate(nil)
+                return
+            }
             if CommandLine.arguments.contains("--shops") {
                 try await checkShops(host)
                 NSApp.terminate(nil)

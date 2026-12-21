@@ -107,6 +107,14 @@ struct ShopScreen: View {
         }.buttonStyle(.plain).accessibilityLabel(label).help(label)
     }
 
+    var officialBadge: some View {
+        Label("Official", systemImage: "checkmark.seal.fill")
+            .font(type(19, .bold)).foregroundStyle(accent)
+            .padding(.horizontal, 14).frame(height: 36)
+            .background(ink.opacity(0.86), in: Capsule())
+            .accessibilityLabel("Official TeleOS shop")
+    }
+
     var header: some View {
         HStack(spacing: 15) {
             Button {
@@ -124,6 +132,7 @@ struct ShopScreen: View {
                 } else if let source {
                     badge(source.catalog?.theme?.logo, size: 39)
                     Text(verbatim: source.name).font(type(24, .bold)).lineLimit(1).minimumScaleFactor(0.68)
+                    if source.official { officialBadge }
                 }
             }
             Spacer(minLength: 12)
@@ -242,7 +251,7 @@ struct ShopScreen: View {
 @MainActor
 extension ShopStore {
     func image(_ data: Data) -> NSImage? {
-        let key = String(data.hashValue) as NSString
+        let key = data as NSData
         if let image = images.object(forKey: key) { return image }
         guard let image = NSImage(data: data) else { return nil }
         images.setObject(image, forKey: key, cost: Int(image.size.width * image.size.height * 4))

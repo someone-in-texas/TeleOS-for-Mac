@@ -1,0 +1,55 @@
+TeleOS Game Gallery
+
+The Gallery includes a new space station illustration created with OpenAI
+image generation for TeleOS, the original Starlane score synthesized by
+tools/score.py, and the TeleOS controller mark from Resources/Mark.png.
+The mark is reproduced with its TeleOS notice below.
+
+The catalog links to software, artwork and previews in the original
+repositories. The Gallery does not relicense any of the games or their
+media. See the pinned sources and their credits.
+
+Lantern Isles
+https://github.com/someone-in-texas/Lantern-Isles-For-TeleOS/blob/978d8ee5e78913ce8372900269e7615b41671436/site/credits.txt
+
+Comet Run
+https://github.com/someone-in-texas/TeleOS-for-Mac/blob/5f253fad8247e1e7976df034aa6bd5f7a7b97493/NOTICE
+
+Splitstone
+https://github.com/someone-in-texas/Splitstone-for-TeleOS/tree/d0ab8e782e9a96fc5376fcd05ee5158d8426ebb0
+
+Sustain
+https://github.com/someone-in-texas/Sustain/blob/21887be535975b3a4e6d279e5b4e35eb50fa86b8/public/credits.txt
+
+Original TeleOS notice for the included mark
+--------------------------------------------
+
+TeleOS media and attribution
+Copyright (c) 2026 someone-in-texas
+
+The MIT license in LICENSE covers source code, documentation text, scripts,
+examples and tests. This includes the source of Comet Run and the example
+controller profiles. The following terms apply separately to supplied media,
+including artwork embedded in XML, recorded sound, music, narration,
+screenshots, video, game sprites and the TeleOS logo.
+
+To the extent the project holds these rights, you may use, adapt and
+redistribute those media as part of TeleOS, Comet Run, their documentation,
+demonstrations and forks. Keep this notice with redistributions. This
+permission does not offer the media as a standalone asset library or grant a
+license to represent your project as an official release or endorsement.
+Third-party marks belong to their owners. This notice does not restrict
+rights you already have or extend to games or profiles obtained separately.
+
+The controller mark and Dock icon were drawn in Core Graphics. Night Window
+and the menu cues were synthesized for TeleOS. Blender rendered the ships,
+obstacles, effects and pickups. Generated illustrations include the Home sky
+and course paintings. See docs/ART.md for details and production tools.
+
+Comet Run music and sampled sound effects were created with ElevenLabs
+through voice-agent. Any TeleOS overview video uses generated narration
+and a separate instrumental score. Do not extract the music for a library
+or assume these assets are available under the software license.
+
+https://elevenlabs.io/music-terms
+https://elevenlabs.io/terms-of-use

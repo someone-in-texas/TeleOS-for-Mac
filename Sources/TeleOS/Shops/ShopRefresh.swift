@@ -2,17 +2,31 @@ import CartridgeKit
 import Foundation
 
 extension Storefront {
-    static func saved(in library: ShopLibrary, bundle: URL) -> ([Storefront], Bool) {
+    static func saved(in library: ShopLibrary, bundle: URL, includeGallery: Bool = true) -> ([Storefront], Bool) {
         var list = [Storefront]()
         var failed = false
-        do {
-            let records = try library.registrations()
-            for saved in records {
-                let cache = library.cache.appendingPathComponent("Catalogs", isDirectory: true)
+        var records = [ShopRegistration]()
+        do { records = try library.registrations() } catch { failed = true }
+        let cache = library.cache.appendingPathComponent("Catalogs", isDirectory: true)
+        for saved in records {
+            if saved.record.reviewed == GameGallery.seed,
+                let included = try? GameGallery.bundled(in: bundle),
+                let restored = try? saved.record.restoring(included.catalog)
+            {
+                list.append(Storefront(restored, checked: saved.checked, etag: saved.etag))
+            } else {
                 list.append(Storefront(saved: saved, cache: cache))
             }
-        } catch {
-            failed = true
+        }
+        // Don't overwrite a newer subscription, fill a removed slot again
+        // or discard any user-managed source to make room for a default.
+        if includeGallery, records.count < ShopLibrary.limit,
+            !records.contains(where: {
+                $0.record.reviewed.map { GameGallery.recognizes($0.revision.source) } == true
+            }),
+            let gallery = try? GameGallery.bundled(in: bundle)
+        {
+            list.insert(Storefront(gallery), at: 0)
         }
         if let example = try? ShopSubscription(ShopCatalog(at: bundle.appendingPathComponent("Orbit Arcade"))) {
             list.append(Storefront(example, sample: true))
@@ -35,7 +49,9 @@ extension Storefront {
         if let previous = record.reviewed {
             let transfer = try ShopTransfer(cache: library.catalogs(), client: GitHubClient(useGitHubCLI: login))
             let result = try await transfer.fetch(
-                source: previous.revision.source, previous: previous, policy: record.policy, etag: registration.etag
+                source: previous.revision.source, previous: previous, policy: record.policy,
+                etag: registration.etag,
+                reusing: previous == GameGallery.seed ? subscription : nil
             )
             candidate = result.catalog
             remote = result.revision
@@ -54,7 +70,8 @@ extension Storefront {
         // identity. Unrelated new items can wait until their shelf is visible.
         let changed = try record.offers(candidate, reviewed: remote) ? record.changedPins(in: candidate) : []
         if !changed.isEmpty {
-            let client = try GitHubClient(useGitHubCLI: login)
+            let base = try GitHubClient(useGitHubCLI: login)
+            let client = gallerySource ? base.requiringPublicSources() : base
             let cache = try library.previews(for: id)
             for entry in changed {
                 try Task.checkCancellation()
@@ -87,9 +104,10 @@ extension ShopStore {
         guard firstLoad == nil else { return }
         let library = library
         let bundle = Resources.shops
+        let includeGallery = !defaults.bool(forKey: "galleryRemoved")
         firstLoad = Task { [weak self] in
             let (saved, failed) = await Task.detached(priority: .utility) {
-                Storefront.saved(in: library, bundle: bundle)
+                Storefront.saved(in: library, bundle: bundle, includeGallery: includeGallery)
             }.value
             guard let self, !Task.isCancelled else { return }
             shops = saved
@@ -367,7 +385,9 @@ extension ShopStore {
                 guard !Task.isCancelled, generation == artGeneration else { return }
                 client = fresh
             }
-            guard let client else { return }
+            guard let base = client else { return }
+            let official = shops.first { $0.id == shop }?.gallerySource == true
+            let client = official ? base.requiringPublicSources() : base
             for offset in stride(from: 0, to: pending.count, by: 2) {
                 guard !Task.isCancelled, generation == artGeneration else { return }
                 let pair = pending.dropFirst(offset).prefix(2)

@@ -30,7 +30,7 @@ To play the trusted example separately, open [Orbit Relay](Shops/Orbit%20Arcade/
 
 | Location | Owner and purpose |
 | --- | --- |
-| `Shops/` | Reviewed, bundled definitions. The current build packages only Orbit Arcade and its listed resources. Any future official bootstrap belongs to the console. |
+| `Shops/` | Reviewed, bundled definitions. The build includes Orbit Arcade and a snapshot of the official Game Gallery with their listed resources. |
 | `MyShops/Projects/<name>/` | One independent developer working tree per shop. Put its manifest at the root. |
 | `MyShops/Subscriptions/` | Local subscription records with the selected sources, accepted identities, visit state and a backup of each local shop’s XML. |
 | `MyCartridges/` and `MyControllers/` | Independent games and controller profiles. A listing never installs a package. |
@@ -122,6 +122,16 @@ A third-party listing can link to one developer-operated flow. Choose `purchase`
 ```
 
 Use a plain public HTTPS address with no credentials, port, query, escapes or fragment. Never put a token or personal data in a catalog. TeleOS shows the destination and asks before opening the system browser. The player returns to TeleOS to check access. The developer’s service handles payment or verification and must enforce entitlements separately, for example through GitHub repository access. A public GitHub download is still public. There is no callback into the console, embedded checkout or automatic entitlement. No link bypasses normal review and consent.
+
+## Submit a free listing to the Game Gallery
+
+The [official shop](https://github.com/someone-in-texas/TeleOS-Game-Gallery) accepts free, public games and personal controller mappings. Follow the [submission and review checklist](https://github.com/someone-in-texas/TeleOS-Game-Gallery/blob/main/CONTRIBUTING.md). A maintainer verifies the exact commit, numeric GitHub identities, license, installation, access requests and playability. The Gallery never asks players to purchase, sign in or prove their age. Other shops can use their own access policies.
+
+The [included snapshot](Shops/Game%20Gallery/TeleOS-Shop.xml) has four public sources. It carries the theme, catalog and credits. Game media stays in the upstream projects. A game already bundled with the console remains playable from its listing. The nested package path allows another build to install just that game.
+
+TeleOS verifies the included bytes and the [console’s source definition](Sources/CartridgeKit/GameGallery.swift). Refreshing or adding the Gallery checks the public GitHub address, numeric owner and repository IDs, branch and accepted history. A changed owner or recreated repository fails verification. The last good catalog remains available. Copying the XML, publisher name or artwork never gives another shop the official seal or permission to install.
+
+When updating the bundled snapshot, review the approved public revision and copy only the catalog, three theme assets and notice. Update the commit and hashes in the source definition and adjust the tests for intentional listing changes. Run `--validate-shop --gallery` against the new build to confirm the shipped snapshot offline. Use the Gallery’s separate upstream check for live public availability.
 
 ## Describe an item in its package
 

@@ -9,8 +9,13 @@ extension ShopScreen {
             } else if let shop = source {
                 HStack(spacing: 14) {
                     badge(shop.catalog?.theme?.logo, size: 60)
-                    Text(verbatim: shop.catalog?.publisher ?? shop.source)
-                        .font(type(24, .semibold)).foregroundStyle(muted).lineLimit(1)
+                    if shop.official {
+                        officialBadge
+                        Text("Free to play").font(type(22, .semibold)).foregroundStyle(muted)
+                    } else {
+                        Text(verbatim: shop.catalog?.publisher ?? shop.source)
+                            .font(type(24, .semibold)).foregroundStyle(muted).lineLimit(1)
+                    }
                 }.frame(maxWidth: 730, alignment: .leading)
                 Text(verbatim: shop.name).font(type(66, .bold)).tracking(-1.7)
                     .lineLimit(2).minimumScaleFactor(0.58)
@@ -70,7 +75,12 @@ extension ShopScreen {
                 badge(shop.catalog?.theme?.logo, size: 72)
                 VStack(alignment: .leading, spacing: 8) {
                     Text(verbatim: shop.name).font(type(25, .bold)).lineLimit(2).minimumScaleFactor(0.72)
-                    Text(verbatim: shop.source).font(type(17, .semibold)).foregroundStyle(muted).lineLimit(1)
+                    if shop.official {
+                        Label("Official", systemImage: "checkmark.seal.fill")
+                            .font(type(18, .bold)).foregroundStyle(accent)
+                    } else {
+                        Text(verbatim: shop.source).font(type(17, .semibold)).foregroundStyle(muted).lineLimit(1)
+                    }
                 }
                 Spacer(minLength: 0)
             }
@@ -178,6 +188,10 @@ extension ShopScreen {
                     Circle().fill(muted).frame(width: 5, height: 5)
                     Text(verbatim: store.facts(item)).foregroundStyle(muted).lineLimit(1)
                 }
+                if let state = store.status(item) {
+                    Label(state, systemImage: statusSymbol(item))
+                        .foregroundStyle(statusColor(item)).lineLimit(1).layoutPriority(1)
+                }
                 if store.working.contains(store.key(item)) { ProgressView().controlSize(.small) }
             }
             .font(type(20, .bold)).foregroundStyle(accent).minimumScaleFactor(0.75)
@@ -205,36 +219,45 @@ extension ShopScreen {
         }
     }
 
+    func statusSymbol(_ item: ShopEntry) -> String {
+        if store.requiredUpgrade(item) != nil { return "lock.fill" }
+        if store.update(item) != nil { return "arrow.down.circle.fill" }
+        if let id = item.packageID, item.kind == .game, console.session?.game.id == id {
+            return "pause.circle.fill"
+        }
+        if store.installed(item) { return "checkmark.circle.fill" }
+        if item.access != nil { return "safari" }
+        if item.package == nil, store.errors[store.key(item)] != nil { return "exclamationmark.triangle.fill" }
+        return "sparkles"
+    }
+
+    func statusColor(_ item: ShopEntry) -> Color {
+        store.update(item) != nil || store.requiredUpgrade(item) != nil ? .amber : accent
+    }
+
     func listingCard(_ item: ShopEntry, size: CGFloat) -> some View {
         let active = item.id == store.focus.item
         let state = store.status(item)
-        let locked = store.requiredUpgrade(item) != nil
-        let symbol =
-            locked ? "lock.fill" : (store.update(item) == nil ? "checkmark.circle.fill" : "arrow.down.circle.fill")
         let shape = RoundedRectangle(cornerRadius: 22, style: .continuous)
         return Button {
             store.showItem(item.id)
         } label: {
             VStack(alignment: .leading, spacing: 13) {
-                ZStack(alignment: .topTrailing) {
-                    cover(item, size: size)
-                        .frame(width: size, height: size).background(ink)
-                    if let state {
-                        HStack(spacing: 6) {
-                            if store.installed(item) || locked { Image(systemName: symbol) }
-                            Text(verbatim: state).lineLimit(1).minimumScaleFactor(0.68)
-                        }.font(type(16, .bold)).foregroundStyle(
-                            store.update(item) != nil || locked ? Color.amber : paper
+                cover(item, size: size)
+                    .frame(width: size, height: size).background(ink)
+                    .clipShape(shape)
+                    .overlay(focusBorder(active, radius: 22))
+                    .shadow(color: .black.opacity(0.32), radius: 13, y: 5)
+                HStack(spacing: 8) {
+                    if state != nil {
+                        Image(systemName: statusSymbol(item)).font(type(19, .bold)).foregroundStyle(
+                            statusColor(item)
                         )
-                        .padding(.horizontal, 12).frame(height: 33)
-                        .background(ink.opacity(0.91), in: Capsule()).padding(12)
+                        .accessibilityHidden(true)
                     }
+                    Text(verbatim: store.title(item)).font(type(22, .bold))
+                        .foregroundStyle(active ? accent : paper).lineLimit(1).minimumScaleFactor(0.78)
                 }
-                .clipShape(shape)
-                .overlay(focusBorder(active, radius: 22))
-                .shadow(color: .black.opacity(0.32), radius: 13, y: 5)
-                Text(verbatim: store.title(item)).font(type(22, .bold))
-                    .foregroundStyle(active ? accent : paper).lineLimit(1).minimumScaleFactor(0.78)
             }
             .frame(width: size, alignment: .leading)
         }

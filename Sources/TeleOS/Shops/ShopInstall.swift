@@ -132,10 +132,12 @@ extension ShopStore {
                     if let old, old.pin != nil && pin == nil {
                         throw CartridgeError("Updates follow the shop you originally chose.")
                     }
+                    let official = GameGallery.recognizes(receipt.revision)
                     let (client, release) = try await lookup(
                         in: window, title: "Checking GitHub…", subtitle: repo.url
                     ) {
-                        let client = try GitHubClient(useGitHubCLI: login)
+                        let base = try GitHubClient(useGitHubCLI: login)
+                        let client = official ? base.requiringPublicSources() : base
                         let fresh: GitHubRelease
                         if let old {
                             fresh = try await client.candidate(for: old, pin: pin)

@@ -85,7 +85,7 @@ extension GitHubClient {
         let result: GitHubRelease
         if let pin {
             if let tag = item.receipt?.tag { try await verifyTag(tag, source: item.source) }
-            result = try await pinnedPackage(
+            result = try await scoped(to: pin).pinnedPackage(
                 source: item.source, branch: item.branch, commit: pin.commit, kind: item.kind,
                 subdirectory: pin.subdirectory, requiringRelease: item.updatePolicy == .release)
             try pin.verify(result)

@@ -17,12 +17,21 @@ public struct ShopTransfer: Sendable {
     }
 
     public func fetch(
-        source: GitHubSource, previous: ShopRevision? = nil, policy: UpdatePolicy = .version, etag: String? = nil
+        source: GitHubSource, previous: ShopRevision? = nil, policy: UpdatePolicy = .version, etag: String? = nil,
+        reusing accepted: ShopSubscription? = nil
     ) async throws -> (catalog: ShopCatalog, revision: ShopRevision, etag: String?) {
         try Task.checkCancellation()
         let first = try await client.shopRevision(source: source, previous: previous, policy: policy, etag: etag)
         guard source.matches(first.revision.revision.source), previous?.accepts(first.revision) != false else {
             throw CartridgeError("The shop source changed. Review the owner and repository again.")
+        }
+        // The public identity and branch have just been checked. The
+        // included Gallery has no disk cache on first launch. Keep the
+        // validated in-memory snapshot instead of fetching the same theme.
+        if let accepted, accepted.reviewed == first.revision, previous == first.revision,
+            accepted.catalog.updatePolicy == policy
+        {
+            return (accepted.catalog, first.revision, first.etag)
         }
         return try await Self.worker.stage(self, first, discover: previous == nil && policy != .release)
     }

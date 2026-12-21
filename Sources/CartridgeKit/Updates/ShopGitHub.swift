@@ -200,11 +200,20 @@ extension GitHubClient {
         if let previous, (previous.tag != nil) != (policy == .release) {
             throw CartridgeError("Review the shop’s changed update policy before switching.")
         }
-        let branch = try await checkedBranch(source, branch: nil, previous: previous, etag: etag)
+        // Even after removal and re-addition the console's own source must
+        // still be public and descend from the last shipped catalog.
+        let gallery = GameGallery.recognizes(source)
+        let baseline = previous ?? (gallery ? GameGallery.seed : nil)
+        let branch = try await checkedBranch(source, branch: nil, previous: baseline, etag: etag)
+        if gallery {
+            guard policy == .version, branch.isPublic, GameGallery.recognizes(baseline) else {
+                throw CartridgeError("Verify the public Game Gallery source and branch before continuing.")
+            }
+        }
         let tag = policy == .release ? try await publishedTag(on: branch.tip, approved: previous?.tag) : nil
         let next = try GitRevision(
             source: branch.tip.source, branch: branch.tip.branch, commit: tag?.commit ?? branch.tip.commit)
-        if let previous, try await !contains(commit: previous.revision.commit, on: next) {
+        if let baseline, try await !contains(commit: baseline.revision.commit, on: next) {
             throw CartridgeError("The shop’s history changed. Review the source before switching revisions.")
         }
         let checked = try ShopRevision(

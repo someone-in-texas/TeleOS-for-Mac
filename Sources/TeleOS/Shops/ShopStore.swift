@@ -13,6 +13,8 @@ struct Storefront: Identifiable, Sendable {
     var name: String { registration.record.name }
     var catalog: ShopCatalog? { subscription?.catalog }
     var reviewed: ShopRevision? { registration.record.reviewed }
+    var gallerySource: Bool { GameGallery.recognizes(reviewed) }
+    var official: Bool { gallerySource && subscription != nil && error == nil }
     var source: String {
         if sample { return "Included with TeleOS" }
         return reviewed?.revision.source.slug ?? "Local folder"
@@ -113,7 +115,7 @@ final class ShopStore: ObservableObject {
     var saveBlocked = false
     var lastWarm: Date?
     var client: GitHubClient?
-    let images = NSCache<NSString, NSImage>()
+    let images = NSCache<NSData, NSImage>()
 
     init(personal: URL, defaults: UserDefaults, testing: Bool) {
         self.testing = testing
@@ -139,7 +141,9 @@ final class ShopStore: ObservableObject {
     }
     var canUseNetwork: Bool {
         #if DEBUG
-        if testing { return CommandLine.arguments.contains("--preview") }
+        if testing {
+            return CommandLine.arguments.contains("--preview") || CommandLine.arguments.contains("--shop-live")
+        }
         #endif
         return true
     }

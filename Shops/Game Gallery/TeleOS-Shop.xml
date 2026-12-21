@@ -1,0 +1,82 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<shop format="1">
+  <id>org.teleos.game-gallery</id>
+  <name>TeleOS Game Gallery</name>
+  <publisher>TeleOS</publisher>
+  <version>1.0.0</version>
+  <updatePolicy>version</updatePolicy>
+  <description>Free games for TeleOS, handpicked for evenings on the couch. Play solo or bring a few friends.</description>
+  <theme>
+    <background>assets/station.webp</background>
+    <logo>assets/teleos.png</logo>
+    <music>assets/starlane.mp3</music>
+    <accentColor>#70F5DE</accentColor>
+    <textColor>#F6FAFF</textColor>
+  </theme>
+  <collection name="Featured">
+    <cartridge id="games.lantern-isles">
+      <repository>https://github.com/someone-in-texas/Lantern-Isles-For-TeleOS</repository>
+      <identity owner="225304264" repository="1504416979"/>
+      <commit>978d8ee5e78913ce8372900269e7615b41671436</commit>
+      <label>Lantern Isles</label>
+      <note>Light the way across six quiet shores. Stop for a puzzle, a chat with a neighbor or a sail under the stars.</note>
+      <preview src="screenshots/blue-bank.jpg" caption="Offer light to a blue bud beside the bridge."/>
+      <preview src="screenshots/violet-village.jpg" caption="Follow the lanterns past the warm windows of Violet Village."/>
+      <preview src="site/journal/bellwater.jpg" caption="Sail beside a whale at Bellwater."/>
+      <preview src="site/journal/sunset.jpg" caption="Count your way across the lake at sunset."/>
+    </cartridge>
+    <cartridge id="teleos.comet-run">
+      <repository>https://github.com/someone-in-texas/TeleOS-for-Mac</repository>
+      <identity owner="225304264" repository="1502522050"/>
+      <commit>5f253fad8247e1e7976df034aa6bd5f7a7b97493</commit>
+      <subdirectory>Cartridges/CometRun</subdirectory>
+      <label>Comet Run</label>
+      <note>Thread the gold rings, boost past the gates and race friends across seven worlds.</note>
+      <preview src="docs/images/comet-canyon.jpg" caption="Line up a golden ring in the canyon sunset."/>
+      <preview src="docs/images/comet-city.jpg" caption="Pick a path through the neon gates."/>
+      <preview src="docs/images/comet-crew.jpg" caption="Four pilots race above Midnight Fjord."/>
+      <preview src="docs/images/comet-hangar.jpg" caption="Choose a finish and upgrade a ship in the Hangar."/>
+    </cartridge>
+    <cartridge id="games.splitstone">
+      <repository>https://github.com/someone-in-texas/Splitstone-for-TeleOS</repository>
+      <identity owner="225304264" repository="1504420840"/>
+      <commit>d0ab8e782e9a96fc5376fcd05ee5158d8426ebb0</commit>
+      <label>Splitstone</label>
+      <note>Swap between four little rocks to bring a missing friend home. Take on the story or play a quick round of Arcade.</note>
+      <preview src="site/scenes/spring.png" caption="Spring past the festival flags."/>
+      <preview src="site/scenes/pilot.png" caption="Steer a paper boat through the caves."/>
+      <preview src="site/scenes/junction.png" caption="Four views of the Midnight Local."/>
+      <preview src="site/scenes/moonball.png" caption="Keep a four-player rally going in the moonlight."/>
+    </cartridge>
+    <cartridge id="games.sustain">
+      <repository>https://github.com/someone-in-texas/Sustain</repository>
+      <identity owner="225304264" repository="1502881953"/>
+      <commit>21887be535975b3a4e6d279e5b4e35eb50fa86b8</commit>
+      <label>Sustain</label>
+      <note>Summer, 1997. Your train is late. A piano and a tape recorder are waiting on the platform.</note>
+      <preview src="media/Sustain-Poster.png" caption="The station piano at sunset in Bellweather, Colorado. Game poster."/>
+      <preview src="TeleOS/home.png" caption="Sustain on the TeleOS Home screen."/>
+    </cartridge>
+  </collection>
+  <collection name="Couch multiplayer">
+    <cartridge id="games.splitstone">
+      <repository>https://github.com/someone-in-texas/Splitstone-for-TeleOS</repository>
+      <commit>d0ab8e782e9a96fc5376fcd05ee5158d8426ebb0</commit>
+    </cartridge>
+    <cartridge id="teleos.comet-run">
+      <repository>https://github.com/someone-in-texas/TeleOS-for-Mac</repository>
+      <commit>5f253fad8247e1e7976df034aa6bd5f7a7b97493</commit>
+      <subdirectory>Cartridges/CometRun</subdirectory>
+    </cartridge>
+  </collection>
+  <collection name="Unwind">
+    <cartridge id="games.sustain">
+      <repository>https://github.com/someone-in-texas/Sustain</repository>
+      <commit>21887be535975b3a4e6d279e5b4e35eb50fa86b8</commit>
+    </cartridge>
+    <cartridge id="games.lantern-isles">
+      <repository>https://github.com/someone-in-texas/Lantern-Isles-For-TeleOS</repository>
+      <commit>978d8ee5e78913ce8372900269e7615b41671436</commit>
+    </cartridge>
+  </collection>
+</shop>

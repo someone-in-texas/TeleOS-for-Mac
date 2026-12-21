@@ -153,6 +153,7 @@ public struct ShopSubscription: Sendable {
         /// Check the catalog before spending any network requests on changed
         /// listings. The transport still verifies ancestry and published tags.
         public func offers(_ candidate: ShopCatalog, reviewed next: ShopRevision?) throws -> Bool {
+            try GameGallery.check(candidate, at: next)
             let same: Bool
             switch (reviewed, next) {
             case (nil, nil): same = local == candidate.root
@@ -196,6 +197,7 @@ public struct ShopSubscription: Sendable {
     }
 
     public init(_ catalog: ShopCatalog, reviewed: ShopRevision? = nil) throws {
+        try GameGallery.check(catalog, at: reviewed)
         if catalog.updatePolicy == .release {
             guard reviewed?.tag?.matches(version: catalog.version) == true else {
                 throw CartridgeError("Verify a published tag matching the shop version.")

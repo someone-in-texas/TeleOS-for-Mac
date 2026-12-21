@@ -93,7 +93,7 @@ public struct GitHubInstaller: Sendable {
         if let old {
             current = try await client.candidate(for: old, pin: pin)
         } else if let pin {
-            current = try await client.pinnedPackage(
+            current = try await client.scoped(to: pin).pinnedPackage(
                 source: release.revision.source, branch: release.revision.branch, commit: pin.commit,
                 kind: release.info.kind, subdirectory: pin.subdirectory)
         } else if release.tag != nil {

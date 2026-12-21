@@ -17,13 +17,17 @@ extension ShopScreen {
                         }
                     }
                     HStack(spacing: 12) {
-                        if let state = store.status(item) {
+                        if let next = store.update(item), let installed = store.package(item) {
+                            Text("Installed \(installed.displayVersion)  →  \(next)").foregroundStyle(Color.amber)
+                        } else if let state = store.status(item) {
                             Text(verbatim: state).foregroundStyle(store.update(item) != nil ? Color.amber : accent)
                         }
                         Text(verbatim: store.facts(item)).foregroundStyle(muted)
                     }.font(type(20, .bold)).lineLimit(2).minimumScaleFactor(0.79)
-                    Text(verbatim: store.caption(item)).font(type(23)).lineSpacing(4).lineLimit(5)
-                        .fixedSize(horizontal: false, vertical: true)
+                    // Keep the controls and version requirement in view.
+                    // About always has the full text, including long summaries.
+                    Text(verbatim: store.caption(item)).font(type(23)).lineSpacing(4)
+                        .lineLimit(store.detailButtons.count > 4 ? 3 : 5).layoutPriority(-1)
                     if let minimum = store.requiredUpgrade(item) {
                         let action =
                             store.installed(item)
@@ -96,12 +100,17 @@ extension ShopScreen {
                 Button {
                     store.perform(.picture, pad: false)
                 } label: {
-                    bitmap(frames[index], width: width, height: height, fit: true)
-                        .background(Color.black.opacity(0.6))
-                        .overlay(alignment: .bottomTrailing) {
-                            Image(systemName: "arrow.up.left.and.arrow.down.right")
-                                .padding(12).background(ink.opacity(0.78), in: Circle()).padding(14)
-                        }.clipShape(RoundedRectangle(cornerRadius: 22))
+                    // Round the image itself. A fixed backing rectangle
+                    // would peek out as dark rails on other aspect ratios.
+                    if let image = store.image(frames[index]) {
+                        Image(nsImage: image).resizable().interpolation(.high).scaledToFit()
+                            .overlay(alignment: .bottomTrailing) {
+                                Image(systemName: "arrow.up.left.and.arrow.down.right")
+                                    .padding(12).background(ink.opacity(0.78), in: Circle()).padding(14)
+                            }
+                            .clipShape(RoundedRectangle(cornerRadius: 22, style: .continuous))
+                            .frame(width: width, height: height)
+                    }
                 }.buttonStyle(.plain).accessibilityLabel("Enlarge preview \(index + 1) of \(count)")
                 Text(verbatim: photoCaption).font(type(20)).foregroundStyle(muted).lineLimit(2)
                     .frame(width: width, height: 51, alignment: .topLeading)
@@ -113,12 +122,14 @@ extension ShopScreen {
                         Button {
                             store.photo = i
                         } label: {
-                            bitmap(frames[i], width: 97, height: 56, fit: false)
+                            bitmap(frames[i], width: 96, height: 54, fit: false)
                                 .clipShape(RoundedRectangle(cornerRadius: 8))
                                 .overlay(
                                     RoundedRectangle(cornerRadius: 8).stroke(
                                         paper.opacity(i == index ? 0.85 : 0.16), lineWidth: i == index ? 2.5 : 1))
-                        }.buttonStyle(.plain).accessibilityLabel("Preview \(i + 1)")
+                        }.buttonStyle(.plain)
+                            .accessibilityLabel("Preview \(i + 1) of \(count). \(caption(at: i))")
+                            .accessibilityAddTraits(i == index ? .isSelected : [])
                     }
                     Spacer()
                     Text("\(index + 1) / \(count)").font(type(19, .bold)).monospacedDigit()
@@ -138,9 +149,11 @@ extension ShopScreen {
         }
     }
 
-    var photoCaption: String {
-        store.captions.indices.contains(store.photo) ? store.captions[store.photo] : "Preview \(store.photo + 1)"
+    func caption(at index: Int) -> String {
+        store.captions.indices.contains(index) ? store.captions[index] : "Preview \(index + 1)"
     }
+
+    var photoCaption: String { caption(at: store.photo) }
 
     @ViewBuilder var viewer: some View {
         if store.pictures.indices.contains(store.photo) {
@@ -151,11 +164,15 @@ extension ShopScreen {
                     bitmap(store.pictures[store.photo], width: panelWidth, height: 610, fit: true)
                 }.buttonStyle(.plain).accessibilityLabel("Return to details")
                 HStack(spacing: 24) {
-                    icon("chevron.left", "Previous preview") { store.cyclePhoto(-1) }
+                    if store.pictures.count > 1 {
+                        icon("chevron.left", "Previous preview") { store.cyclePhoto(-1) }
+                    }
                     Text(verbatim: photoCaption).font(type(21)).lineLimit(2).multilineTextAlignment(.center)
                         .frame(maxWidth: .infinity)
-                    Text("\(store.photo + 1) / \(store.pictures.count)").font(type(20, .bold)).monospacedDigit()
-                    icon("chevron.right", "Next preview") { store.cyclePhoto(1) }
+                    if store.pictures.count > 1 {
+                        Text("\(store.photo + 1) / \(store.pictures.count)").font(type(20, .bold)).monospacedDigit()
+                        icon("chevron.right", "Next preview") { store.cyclePhoto(1) }
+                    }
                     icon("xmark", "Close preview") { store.back() }
                 }.frame(width: panelWidth, height: 56)
             }.position(x: 720, y: 360)

@@ -155,11 +155,14 @@ extension ShopStore {
     func add(_ shop: Storefront) async {
         guard !shops.contains(where: { $0.id == shop.id }) else { return }
         var next = shops
-        next.insert(shop, at: next.firstIndex(where: \.sample) ?? next.count)
+        let index = shop.gallerySource ? 0 : (next.firstIndex(where: \.sample) ?? next.count)
+        next.insert(shop, at: index)
         guard await persist(next).value else { return }
         serial += 1
         shops = next
+        if shop.gallerySource { defaults.removeObject(forKey: "galleryRemoved") }
         source = shop.id
+        defaults.set(source, forKey: "lastShop")
         console?.software.shopsChanged()
         selector()
         tell("Shop added")
@@ -172,6 +175,7 @@ extension ShopStore {
         let next = shops.filter { $0.id != previous.id }
         guard await persist(next, pruning: previous.reviewed).value else { return }
         shops = next
+        if previous.gallerySource { defaults.set(true, forKey: "galleryRemoved") }
         visited[previous.id] = nil
         previews = previews.filter { !$0.key.hasPrefix(previous.id + "/") }
         errors = errors.filter { !$0.key.hasPrefix(previous.id + "/") }
