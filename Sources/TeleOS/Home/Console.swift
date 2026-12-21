@@ -193,10 +193,12 @@ final class Console: ObservableObject {
         self.defaults = defaults
         shortcuts = KeyboardShortcuts(defaults: defaults)
         updates = GameUpdates(defaults: defaults)
-        software = SoftwareUpdates(defaults: defaults)
+        software = SoftwareUpdates(defaults: defaults, personal: personal)
         shops = ShopStore(personal: personal, defaults: defaults, testing: testing)
         stats = PlayStats(defaults: defaults)
-        audio = MenuAudio(enabled: !testing)
+        audio = MenuAudio(
+            enabled: !testing
+                || CommandLine.arguments.contains("--preview") && !CommandLine.arguments.contains("--offscreen"))
         defaults.register(defaults: ["music": 2, "chimes": true, "restoreLights": true, "tvScale": true])
         music = min(5, max(0, defaults.integer(forKey: "music")))
         chimes = defaults.bool(forKey: "chimes")
@@ -210,7 +212,16 @@ final class Console: ObservableObject {
         audio.effectsEnabled = chimes
         gallery.shutter = { [weak audio] in audio?.play(.capture) }
         hub.autoLights = restoreLights
-        hub.onAction = { [weak self] action, index in self?.pad(action, player: index) }
+        hub.onAction = { [weak self] action, index in
+            guard let self else { return }
+            self.shops.inputPlayer = index
+            defer { self.shops.inputPlayer = nil }
+            if self.shops.controllerPrompt != nil {
+                self.shops.confirmInput(action, player: index)
+            } else {
+                self.pad(action, player: index)
+            }
+        }
         hub.onGameInput = { [weak self] index in
             guard let self, self.state == .playing, let live = self.session, index >= live.access.count
             else { return }
@@ -219,6 +230,11 @@ final class Console: ObservableObject {
         hub.onFrames = { [weak self] frames in self?.session?.input(frames) }
         hub.onConnection = { [weak self] message in
             guard let self else { return }
+            if let prompt = self.shops.controllerPrompt,
+                self.hub.connection(for: prompt.player) != prompt.connection
+            {
+                self.shops.cancelControllerConsent()
+            }
             if let player = self.host?.playerHint.player, self.hub.players[player] == nil {
                 self.host?.playerHint.clear()
             }
@@ -624,7 +640,13 @@ final class Console: ObservableObject {
     }
 
     func updateAudio() {
-        audio.update(atHome: atHome && NSApp.isActive && host?.window?.isMiniaturized != true, level: music)
+        let active = NSApp.isActive && host?.window?.isMiniaturized != true && !poweringOff
+        if state == .loading, active, music > 0 {
+            audio.fadeOut()
+            return
+        }
+        let track: MenuAudio.Track = browsingShops ? .shop(shops.music) : .home
+        audio.update(atHome: atHome && active, level: music, track: track)
     }
 
     func updateTracking() {

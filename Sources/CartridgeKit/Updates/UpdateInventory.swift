@@ -1,3 +1,4 @@
+import Darwin
 import Foundation
 
 /// Stored only in local preferences. Controllers imported from GitHub keep
@@ -23,6 +24,45 @@ public struct InstallReceipt: Codable, Sendable, Equatable {
     public func accepts(_ release: GitHubRelease) -> Bool {
         release.repositoryID == repositoryID && release.ownerID == ownerID
             && revision.branch == release.revision.branch && revision.source.matches(release.revision.source)
+    }
+}
+
+/// A moved library can outlive its receipts. An empty marker can only
+/// prevent fallback to a direct update. It never supplies a source or pin.
+enum ShopPinMarker {
+    private static let file = ".git/teleos-shop-pin"
+    private static let attribute = "com.someoneintexas.TeleOS.shop-pin"
+
+    /// Mark only a new, private stage. Directory metadata leaves XML imports
+    /// and exported game files untouched. Copies that strip metadata lose it.
+    static func mark(_ stage: URL, checkout: Bool) throws {
+        let root = try ShopResources(root: stage).root
+        let failed = CartridgeError("Couldn’t preserve the shop update channel on this volume.")
+        if checkout {
+            let fd = open(
+                root.appendingPathComponent(file).path,
+                O_CREAT | O_EXCL | O_WRONLY | O_CLOEXEC | O_NOFOLLOW_ANY, 0o600)
+            guard fd >= 0, close(fd) == 0 else { throw failed }
+        } else {
+            let fd = open(root.path, O_RDONLY | O_DIRECTORY | O_CLOEXEC | O_NOFOLLOW_ANY)
+            guard fd >= 0 else { throw failed }
+            defer { close(fd) }
+            guard fsetxattr(fd, attribute, nil, 0, 0, XATTR_CREATE) == 0,
+                fgetxattr(fd, attribute, nil, 0, 0, 0) == 0
+            else { throw failed }
+        }
+    }
+
+    static func checkDirect(_ folder: URL, checkout: Bool) throws {
+        let missing = CartridgeError("This copy needs its original shop receipt for updates.")
+        let unreadable = CartridgeError("Couldn’t verify this copy’s update channel on this volume.")
+        if checkout {
+            var status = stat()
+            if lstat(folder.appendingPathComponent(file).path, &status) == 0 { throw missing }
+            guard errno == ENOENT else { throw unreadable }
+        }
+        if getxattr(folder.path, attribute, nil, 0, 0, XATTR_NOFOLLOW) >= 0 { throw missing }
+        guard errno == ENOATTR else { throw unreadable }
     }
 }
 
@@ -101,6 +141,9 @@ public struct InstalledPackage: Sendable, Equatable, Identifiable {
         self.version = receipt?.pin == nil ? version ?? info.version : info.version
         updatePolicy = info.updatePolicy
         let git = GitCheckout(folder)
+        if kind != .system, receipt?.pin == nil {
+            try ShopPinMarker.checkDirect(folder, checkout: git.isClone)
+        }
         if let receipt, let pin = receipt.pin {
             // A curated package must never fall through to a branch check,
             // even after a local edit, a replaced clone or a missing .git.

@@ -1,6 +1,90 @@
 import AppKit
 import CartridgeKit
 
+/// Portable and checkout builds share one preferences domain. Package IDs
+/// identify an installation only within its own personal library.
+@MainActor
+struct LibraryUpdatePreferences {
+    private let defaults: UserDefaults
+    private let scope: String
+    private(set) var receipts: [String: InstallReceipt]?
+
+    /// A legacy receipt can legitimately omit its pin. For new records,
+    /// remember which IDs require a pin so a damaged entry cannot silently
+    /// become a direct branch installation.
+    private struct Ledger: Codable {
+        let records: [String: InstallReceipt]
+        let pinned: Set<String>
+
+        init(_ records: [String: InstallReceipt]) {
+            self.records = records
+            pinned = Set(records.compactMapValues(\.pin).keys)
+        }
+    }
+
+    func key(_ name: String) -> String { name + "." + scope }
+
+    init(defaults: UserDefaults, personal: URL) {
+        self.defaults = defaults
+        scope = ReleaseInfo.hash(Data(personal.standardizedFileURL.resolvingSymlinksInPath().path.utf8))
+        let registry = key("githubReceipts")
+        if let stored = defaults.object(forKey: registry) {
+            guard let data = stored as? Data, let ledger = try? JSONDecoder().decode(Ledger.self, from: data),
+                ledger.pinned == Set(ledger.records.compactMapValues(\.pin).keys)
+            else { return }
+            receipts = ledger.records
+            return
+        }
+
+        let related = [
+            "githubObservations", "githubAvailable", "githubReminders", "githubRecovery", "githubLastChecked",
+        ]
+        // Missing data in a known library is damage. Do not fall back to
+        // legacy records or silently recreate an empty registry.
+        let marker = key("githubReceiptsInitialized")
+        let owner = defaults.object(forKey: "githubLegacyLibrary")
+        guard defaults.object(forKey: marker) == nil, owner as? String != scope,
+            related.allSatisfy({ defaults.object(forKey: key($0)) == nil })
+        else { return }
+
+        // 1.9.1 has no library ID. The first library opened inherits its
+        // snapshot once. Keep originals intact for recovery and older builds.
+        let legacy = defaults.object(forKey: "githubReceipts")
+        let migrate = owner == nil && (legacy != nil || related.contains { defaults.object(forKey: $0) != nil })
+        var initial = [String: InstallReceipt]()
+        if migrate, let legacy {
+            guard let data = legacy as? Data,
+                let decoded = try? JSONDecoder().decode([String: InstallReceipt].self, from: data)
+            else { return }
+            initial = decoded
+        }
+        guard save(initial) else { return }
+        defaults.set(true, forKey: marker)
+        if migrate {
+            for name in related {
+                if let value = defaults.object(forKey: name) { defaults.set(value, forKey: key(name)) }
+            }
+            defaults.set(scope, forKey: "githubLegacyLibrary")
+        }
+    }
+
+    mutating func store(_ receipt: InstallReceipt, for id: String) -> Bool {
+        guard var records = receipts else { return false }
+        records[id] = receipt
+        return save(records)
+    }
+
+    private mutating func save(_ records: [String: InstallReceipt]) -> Bool {
+        guard let data = try? JSONEncoder().encode(Ledger(records)) else {
+            receipts = nil
+            return false
+        }
+        defaults.set(data, forKey: key("githubReceipts"))
+        receipts = records
+        return true
+    }
+}
+
 /// Only a pointer to an available version survives quitting. Installation
 /// always requires a new, complete metadata check and an explicit review.
 private struct PendingVersion: Codable {
@@ -49,10 +133,8 @@ private struct PendingVersion: Codable {
 final class SoftwareUpdates {
     weak var console: Console?
     private let defaults: UserDefaults
-    /// A missing key is a fresh installation. An unreadable ledger must never
-    /// make an existing shop checkout eligible for a direct branch update.
-    private var receipts: [String: InstallReceipt]?
-    var receiptsValid: Bool { receipts != nil }
+    private var library: LibraryUpdatePreferences
+    var receiptsValid: Bool { library.receipts != nil }
     private static let receiptIssue =
         "Can’t read the GitHub installation records. Restore your TeleOS preferences from a backup and restart before installing or updating."
     private var observations: [String: UpdateObservation]
@@ -76,7 +158,7 @@ final class SoftwareUpdates {
 
     var automatic: Bool { defaults.bool(forKey: "checkGitHub") }
     var useLogin: Bool { defaults.bool(forKey: "useGitHubCLI") }
-    var lastCheck: Date? { defaults.object(forKey: "githubLastChecked") as? Date }
+    var lastCheck: Date? { defaults.object(forKey: library.key("githubLastChecked")) as? Date }
     var count: Int {
         packages.filter { item in
             guard let notice = notice(for: item) else { return false }
@@ -85,23 +167,18 @@ final class SoftwareUpdates {
     }
     var badge: String { count == 1 ? "1 update" : "\(count) updates" }
 
-    init(defaults: UserDefaults) {
+    init(defaults: UserDefaults, personal: URL) {
         self.defaults = defaults
+        let library = LibraryUpdatePreferences(defaults: defaults, personal: personal)
+        self.library = library
         func read<T: Decodable>(_ key: String, _ fallback: T) -> T {
-            guard let data = defaults.data(forKey: key) else { return fallback }
+            guard let data = defaults.data(forKey: library.key(key)) else { return fallback }
             return (try? JSONDecoder().decode(T.self, from: data)) ?? fallback
-        }
-        if let value = defaults.object(forKey: "githubReceipts") {
-            receipts = (value as? Data).flatMap {
-                try? JSONDecoder().decode([String: InstallReceipt].self, from: $0)
-            }
-        } else {
-            receipts = [:]
         }
         observations = read("githubObservations", [:])
         pending = read("githubAvailable", [:])
         reminders = read("githubReminders", UpdateReminders())
-        backups = defaults.dictionary(forKey: "githubRecovery") as? [String: String] ?? [:]
+        backups = defaults.dictionary(forKey: library.key("githubRecovery")) as? [String: String] ?? [:]
     }
 
     private func changed() {
@@ -159,7 +236,7 @@ final class SoftwareUpdates {
     }
     func muted(_ item: InstalledPackage) -> Bool { reminders.muted.contains(item.id) }
     private func saveReminders() {
-        defaults.set(try? JSONEncoder().encode(reminders), forKey: "githubReminders")
+        defaults.set(try? JSONEncoder().encode(reminders), forKey: library.key("githubReminders"))
         changed()
     }
     func toggleVersion(_ item: InstalledPackage) {
@@ -188,7 +265,9 @@ final class SoftwareUpdates {
     /// Always refresh the local inventory before a network check. Switching
     /// a library or changing a clone cannot reuse another source's reminder.
     func refresh(online: Bool) {
-        guard let c = console, let saved = receipts, !reviewing, installing == nil, checking == nil else { return }
+        guard let c = console, let saved = library.receipts, !reviewing, installing == nil, checking == nil else {
+            return
+        }
         if c.testing {
             #if DEBUG
             guard !online, CommandLine.arguments.contains("--shop-live") else { return }
@@ -265,7 +344,7 @@ final class SoftwareUpdates {
                 guard self.serial == ticket else { return }
                 self.checkMessage = error.localizedDescription
             }
-            self.defaults.set(Date(), forKey: "githubLastChecked")
+            self.defaults.set(Date(), forKey: self.library.key("githubLastChecked"))
         }
     }
 
@@ -314,7 +393,7 @@ final class SoftwareUpdates {
     }
 
     private func savePending() {
-        defaults.set(try? JSONEncoder().encode(pending), forKey: "githubAvailable")
+        defaults.set(try? JSONEncoder().encode(pending), forKey: library.key("githubAvailable"))
         changed()
     }
 
@@ -348,7 +427,7 @@ final class SoftwareUpdates {
     }
 
     private func saveObservations() {
-        defaults.set(try? JSONEncoder().encode(observations), forKey: "githubObservations")
+        defaults.set(try? JSONEncoder().encode(observations), forKey: library.key("githubObservations"))
     }
 
     func unavailable(_ item: InstalledPackage, error: Error) {
@@ -364,20 +443,15 @@ final class SoftwareUpdates {
     }
 
     func installed(_ result: UpdateResult, release: GitHubRelease) {
-        guard var ledger = receipts else { return }
         let key = InstalledPackage.key(release.info.kind, release.info.id)
-        ledger[key] = result.receipt
-        guard let data = try? JSONEncoder().encode(ledger) else {
-            receipts = nil
+        guard library.store(result.receipt, for: key) else {
             changed()
             return
         }
-        receipts = ledger
-        defaults.set(data, forKey: "githubReceipts")
         observations[key] = nil
         saveObservations()
         backups[key] = result.backup?.path
-        defaults.set(backups, forKey: "githubRecovery")
+        defaults.set(backups, forKey: library.key("githubRecovery"))
         pending[key] = nil
         explanations[key] = nil
         reminders.hide(key, version: nil)

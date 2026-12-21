@@ -24,6 +24,10 @@ struct NavigationPriority {
 @MainActor
 extension Console {
     func desktopInput(motion: Bool = false) {
+        if shops.controllerPrompt != nil {
+            if !motion { shops.cancelControllerConsent() }
+            return
+        }
         if usingPad { usingPad = false }
         guard state == .home else { return }
         navigationPriority.desktop(at: ProcessInfo.processInfo.systemUptime, motion: motion)

@@ -3,6 +3,15 @@
 set -euo pipefail
 cd "$(dirname "$0")/.."
 scripts/test.sh
+# A player double checks fades deterministically. The decoder run never plays sound.
+(
+    audio="$(mktemp -d .build/audio-check.XXXXXXXX)"
+    trap 'rm -f "$audio/fades" "$audio/decode"; rmdir "$audio"' EXIT
+    xcrun swiftc -parse-as-library -D FAKE_AUDIO Tests/MenuAudioChecks.swift Sources/TeleOS/MenuAudio.swift -o "$audio/fades"
+    "$audio/fades"
+    xcrun swiftc -parse-as-library Tests/MenuAudioChecks.swift Sources/TeleOS/MenuAudio.swift -o "$audio/decode"
+    "$audio/decode"
+)
 CHECKS=1 CONFIGURATION=debug scripts/build.sh
 app="build/TeleOS Checks.app/Contents/MacOS/TeleOS"
 printf '\nChecking offline shop catalogs\n'

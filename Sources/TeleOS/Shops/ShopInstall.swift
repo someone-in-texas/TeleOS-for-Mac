@@ -3,7 +3,7 @@ import CartridgeKit
 
 /// A second gate belongs at activation, since a download spans many UI
 /// events. A stored receipt or a catalog's self-description is never consent.
-struct ShopDecision: Sendable {
+struct ShopDecision: Sendable, Equatable {
     let serial: Int
     let shop: String
     let entry: String
@@ -14,6 +14,47 @@ struct ShopDecision: Sendable {
     let controller: Bool
 }
 
+extension Storefront {
+    /// Reopen local XML from disk. A saved manifest is for browsing only.
+    /// Ask GitHub about the verified source, including its current visibility,
+    /// ancestry and catalog policy. Ignore a README-only change if the shop's
+    /// policy still offers exactly the approved catalog.
+    func verifyCatalog(in library: ShopLibrary, login: Bool) async throws {
+        guard let subscription else { throw CancellationError() }
+        guard let reviewed else {
+            guard let root = registration.record.local, root == subscription.catalog.root else {
+                throw CartridgeError("Check the original shop folder.")
+            }
+            let live = try ShopCatalog(at: root)
+            if !matchesCatalog(live) {
+                guard try registration.record.offers(live, reviewed: nil) else { throw UnpublishedChange() }
+                throw CartridgeError("The local shop changed. Refresh it and review the listing again.")
+            }
+            return
+        }
+        let transfer = try ShopTransfer(cache: library.catalogs(), client: GitHubClient(useGitHubCLI: login))
+        let next = try await transfer.fetch(
+            source: reviewed.revision.source, previous: reviewed, policy: registration.record.policy,
+            reusing: subscription)
+        defer {
+            if next.revision != reviewed { try? ShopTransfer.prune(next.revision, in: library.catalogs()) }
+        }
+        try Task.checkCancellation()
+        try checkCatalog(next.catalog, revision: next.revision)
+    }
+
+    /// Compare before normal update filtering. Even a same-version change to
+    /// a pin or access requirement needs fresh desktop review.
+    func checkCatalog(_ latest: ShopCatalog, revision: ShopRevision) throws {
+        guard let reviewed, reviewed.accepts(revision) else {
+            throw CartridgeError("Check the original shop source and owner.")
+        }
+        if matchesCatalog(latest), reviewed == revision || registration.record.policy == .version { return }
+        guard try registration.record.offers(latest, reviewed: revision) else { throw UnpublishedChange() }
+        throw CartridgeError("The shop changed. Refresh it and review the new version in a window.")
+    }
+}
+
 @MainActor
 extension ShopStore {
     func approvedPin(_ item: InstalledPackage, afterAccessReview: Bool = false) -> ShopPin? {
@@ -21,6 +62,20 @@ extension ShopStore {
             return nil
         }
         return try? installed.subscription?.updatedPin(for: item, afterAccessReview: afterAccessReview)
+    }
+
+    /// A Settings update follows the exact same shop pin as its detail page.
+    /// Check the live catalog and make sure the saved selection didn't change
+    /// while the request was in flight.
+    func checkPinnedUpdate(_ item: InstalledPackage, pin: ShopPin) async throws {
+        guard let console, !loading, let shop = shops.first(where: { $0.id == pin.shopKey }),
+            approvedPin(item) == pin
+        else { throw CancellationError() }
+        try await shop.verifyCatalog(in: library, login: console.software.useLogin)
+        try Task.checkCancellation()
+        guard !loading, approvedPin(item) == pin, let current = shops.first(where: { $0.id == pin.shopKey }),
+            current.reviewed == shop.reviewed, current.catalog?.manifestDigest == shop.catalog?.manifestDigest
+        else { throw CancellationError() }
     }
 
     func decision(updating: Bool, pad: Bool) -> ShopDecision? {
@@ -41,8 +96,34 @@ extension ShopStore {
             let item = selected, item.kind != .system, installed(item) == receipt.update
         else { throw CancellationError() }
         if case .repository = item.source, !console.software.receiptsValid { throw CancellationError() }
-        try item.package?.info.checkCompatibility(with: Resources.version)
-        guard !receipt.controller, !console.isFullscreen, !console.usingPad else { throw CancellationError() }
+        // A direct update can target a different revision than this listing.
+        // The installer validates the exact fresh release before activation.
+        if receipt.update {
+            if let minimum = requiredUpgrade(item) {
+                throw CartridgeError("Update TeleOS to \(minimum) or later in Settings → Updates.")
+            }
+        } else {
+            try item.package?.info.checkCompatibility(with: Resources.version)
+        }
+        if receipt.controller {
+            try authorizeController(receipt)
+        } else if console.isFullscreen || console.usingPad {
+            throw CancellationError()
+        }
+    }
+
+    /// Called by the standard installer both before transfer and immediately
+    /// before activation. A new shop revision never inherits the approval.
+    func checkActivation(_ decision: ShopDecision, release: GitHubRelease, pin: ShopPin?) async throws {
+        try authorize(decision)
+        guard let shop = current, let console else { throw CancellationError() }
+        if decision.controller {
+            guard let prompt = controllerPrompt, prompt.working, prompt.choseInstall,
+                selected?.release == release, pin != nil, pin == prompt.review.receipt.pin
+            else { throw CancellationError() }
+        }
+        try await shop.verifyCatalog(in: library, login: console.software.useLogin)
+        try authorize(decision)
     }
 
     func requestInstall(_ action: ShopAction, pad: Bool) {
@@ -52,7 +133,11 @@ extension ShopStore {
             tell("Wait for the shop to finish refreshing.")
             return
         }
-        guard !pad, let window = desktop else {
+        if pad {
+            beginControllerInstall(action, decision: receipt)
+            return
+        }
+        guard inputPlayer == nil, let window = desktop else {
             tell("Use a keyboard or mouse in a normal window to install.")
             return
         }
@@ -197,7 +282,7 @@ extension ShopStore {
         console.updateAudio()
         let result = try await installer.install(
             release, updating: previous, pin: pin,
-            authorize: { try await self.authorize(decision) },
+            authorize: { try await self.checkActivation(decision, release: release, pin: pin) },
             progress: { [weak console] text in
                 Task { @MainActor [weak console] in
                     if console?.installing == true { console?.software.installing = text }

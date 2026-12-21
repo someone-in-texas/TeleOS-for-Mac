@@ -1,3 +1,5 @@
+import CryptoKit
+import Darwin
 import Foundation
 
 public struct UpdateResult: Sendable {
@@ -141,6 +143,58 @@ public struct GitHubInstaller: Sendable {
         }
     }
 
+    /// Preserve the exact checkout bytes across the network and consent waits.
+    /// Git's clean check alone can normalize text and overlook ignored files.
+    /// A subtree export has its own disposable index outside the playable folder.
+    private static func gameDigest(in folder: URL, repo: GitCheckout, temporary: URL) throws -> SHA256.Digest {
+        let changed = CartridgeError("The staged game changed. Review the package again.")
+        let root = try ShopResources(root: folder).root
+        let checkout = GitCheckout(folder)
+        var env: [String: String] = [:]
+        if checkout.root != repo.root {
+            // Git always hides its own metadata from ls-files. An export
+            // must remain a plain folder, with no checkout of its own.
+            var status = stat()
+            guard lstat(root.appendingPathComponent(".git").path, &status) != 0, errno == ENOENT else {
+                throw changed
+            }
+            env["GIT_DIR"] = repo.root.appendingPathComponent(".git").path
+            env["GIT_WORK_TREE"] = folder.path
+            env["GIT_INDEX_FILE"] = temporary.appendingPathComponent("index").path
+        }
+        // Omitting --exclude-standard includes files named by .gitignore.
+        guard try checkout.git(["ls-files", "--others", "-z"], env: env).isEmpty else { throw changed }
+        let files = try checkout.git(["ls-files", "--cached", "-z"], env: env, limit: 16 * 1_048_576)
+        guard !files.isEmpty else { throw changed }
+        var digest = SHA256()
+        var remaining: Int64 = 2 * 1024 * 1_048_576
+        for entry in files.split(separator: 0) {
+            try Task.checkCancellation()
+            guard let path = String(data: entry, encoding: .utf8) else { throw changed }
+            try LocalFile.validate(path)
+            let file = root.appendingPathComponent(path, isDirectory: false)
+            let fd = open(file.path, O_RDONLY | O_CLOEXEC | O_NONBLOCK | O_NOFOLLOW_ANY)
+            guard fd >= 0 else { throw changed }
+            defer { close(fd) }
+            var info = stat()
+            guard fstat(fd, &info) == 0, info.st_mode & S_IFMT == S_IFREG, info.st_nlink == 1,
+                info.st_size >= 0, info.st_size <= 512 * 1_048_576, info.st_size <= remaining
+            else { throw changed }
+            remaining -= info.st_size
+            digest.update(data: Data("\(path)\0\(info.st_size)\0".utf8))
+            let input = FileHandle(fileDescriptor: fd, closeOnDealloc: false)
+            var count: Int64 = 0
+            while let block = try input.read(upToCount: 1_048_576), !block.isEmpty {
+                try Task.checkCancellation()
+                count += Int64(block.count)
+                guard count <= info.st_size else { throw changed }
+                digest.update(data: block)
+            }
+            guard count == info.st_size else { throw changed }
+        }
+        return digest.finalize()
+    }
+
     private func publishMapping(_ release: GitHubRelease, at folder: URL, old: InstalledPackage?, pin: ShopPin?)
         throws
         -> UpdateResult
@@ -161,7 +215,7 @@ public struct GitHubInstaller: Sendable {
             }
             return UpdateResult(receipt: receipt, folder: old.folder, backup: backup, application: nil)
         }
-        let installed = try controllers.install(folder)
+        let installed = try controllers.install(folder, pinned: pin != nil)
         return UpdateResult(
             receipt: receipt, folder: controllers.personal.appendingPathComponent(installed.name), backup: nil,
             application: nil)
@@ -194,6 +248,7 @@ public struct GitHubInstaller: Sendable {
         guard !fm.fileExists(atPath: target.path) else {
             throw CartridgeError("A folder with this name already exists in MyCartridges.")
         }
+        try Task.checkCancellation()
         try fm.moveItem(at: folder, to: target)
         return UpdateResult(receipt: receipt, folder: target, backup: old?.folder, application: nil)
     }
@@ -253,6 +308,7 @@ public struct GitHubInstaller: Sendable {
             try bytes.write(to: temp.appendingPathComponent("Controller.xml"), options: .withoutOverwriting)
         }
         try verifyFiles(release, in: folder, old: old)
+        let stagedDigest = clone ? try Self.gameDigest(in: folder, repo: repo, temporary: temp) : nil
         try Task.checkCancellation()
         var swap: SystemReplacement?
         var committed = false
@@ -283,7 +339,17 @@ public struct GitHubInstaller: Sendable {
                     receipt: InstallReceipt(release, pin: pin), folder: repo.root, backup: swap?.previous,
                     application: swap)
             }
-            if clone { return try publishGame(release, at: folder, old: old, pin: pin) }
+            if let stagedDigest {
+                if pin?.subdirectory == nil, try repo.revision(requireClean: true) != release.revision {
+                    throw CartridgeError("The staged checkout changed. Review the source and branch again.")
+                }
+                guard try Self.gameDigest(in: folder, repo: repo, temporary: temp) == stagedDigest else {
+                    throw CartridgeError("The staged game changed. Review the package again.")
+                }
+                if let pin { try ShopPinMarker.mark(folder, checkout: pin.subdirectory == nil) }
+                try Task.checkCancellation()
+                return try publishGame(release, at: folder, old: old, pin: pin)
+            }
             return try publishMapping(release, at: folder, old: old, pin: pin)
         }
         if kind == .system { return try activate() }

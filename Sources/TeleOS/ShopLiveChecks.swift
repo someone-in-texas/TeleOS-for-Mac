@@ -79,6 +79,8 @@ extension ConsoleChecks {
         print("PASS Home stayed interactive during a verified Gallery refresh and four cover loads")
         c.usingPad = false
         c.openShops()
+        try await pause(0.3)
+        try capture(host.homeView, "shops-live-selector")
         store.browse(gallery.id)
         func snapshot(_ name: String) async throws {
             store.message = nil
@@ -118,6 +120,7 @@ extension ConsoleChecks {
                 try await snapshot("about")
                 store.back()
             }
+            if i != 1 { store.toggleWish() }
             store.back()
         }
         _ = await store.saveJob?.value
@@ -129,6 +132,17 @@ extension ConsoleChecks {
             try require(saved?.cover != nil && saved?.screenshots.isEmpty == false, "Offline details missing")
         }
         print("PASS all four details reopened from disk without network")
+        store.selector()
+        c.navigationPriority = NavigationPriority()
+        try await tap(3, c)
+        try require(store.page == .wishlist && store.wishes.count == 3, "Controller wishlist")
+        try await snapshot("wishlist")
+        try await tap(1, c)
+        try require(store.page == .detail && store.selected?.id == catalog.entries[0].id, "Missing wish")
+        try await tap(0, c)
+        try require(store.page == .wishlist && store.cursor == 0, "Wishlist return")
+        try await tap(0, c)
+        c.usingPad = false
         if CommandLine.arguments.contains("--shop-browse-only") { return }
         store.selector()
         store.perform(.manage, pad: false)
@@ -137,8 +151,12 @@ extension ConsoleChecks {
         try await wait("remove Gallery") { !c.software.reviewing }
         let after = Storefront.saved(
             in: store.library, bundle: Resources.shops,
-            includeGallery: !c.defaults.bool(forKey: "galleryRemoved"))
+            includeGallery: !c.defaults.bool(forKey: store.galleryRemovedKey))
         try require(!after.1 && !after.0.contains(where: \.official), "Removed Gallery reappeared")
+        store.showWishlist()
+        try require(store.wishes.allSatisfy { $0.listing == nil }, "Removed shop still available")
+        try await snapshot("unavailable")
+        store.back()
         store.perform(.manage, pad: false)
         store.perform(.add, pad: false)
         try await wait("GitHub URL") { inputField(in: window.attachedSheet?.contentView) != nil }
@@ -149,10 +167,26 @@ extension ConsoleChecks {
         try await shopSheet(window, "Check Shop", .alertFirstButtonReturn)
         try await shopSheet(window, "Add Shop", .alertSecondButtonReturn, timeout: 80)
         try await wait("re-add Gallery", timeout: 45) { !c.software.reviewing }
-        guard let shop = store.current, shop.official, shop.reviewed == GameGallery.seed,
-            shop.catalog?.manifestDigest == catalog.manifestDigest, !c.defaults.bool(forKey: "galleryRemoved")
+        let removed = c.defaults.bool(forKey: store.galleryRemovedKey)
+        guard !removed, let shop = store.current, shop.official, shop.reviewed == GameGallery.seed,
+            shop.catalog?.manifestDigest == catalog.manifestDigest
         else { throw CartridgeError("Live catalog is different. Review the current commit before testing.") }
         print("PASS remove, persisted opt-out, add by URL, identity review, signed-in preference", login)
+        try require(store.wishes.allSatisfy { $0.listing != nil }, "Added shop didn't restore saved listings")
+        let controller = CommandLine.arguments.contains("--shop-controller")
+        if controller {
+            store.perform(.manage, pad: false)
+            try require(!store.padEnabled, "Shipped or re-added gallery enabled pad installs")
+            store.perform(.permissions, pad: false)
+            try await shopSheet(window, "Allow Controller Installs", .alertFirstButtonReturn, timeout: 60)
+            try await wait("decline pad permission") { !c.software.reviewing }
+            try require(!store.padEnabled, "Cancel enabled installation")
+            store.perform(.permissions, pad: false)
+            try await shopSheet(window, "Allow Controller Installs", .alertSecondButtonReturn, timeout: 60)
+            try await wait("enable pad permission") { !c.software.reviewing }
+            try require(store.padEnabled, "Unable to opt in")
+            try await snapshot("pad-enabled")
+        }
         store.browse(shop.id)
         await store.artJob?.value
         for (i, entry) in catalog.entries.enumerated() {
@@ -181,18 +215,25 @@ extension ConsoleChecks {
                     try require(!store.installed(item), "Declined installation was published")
                     print("PASS declined installation")
                 }
-                store.perform(.install, pad: false)
-                let consent = "I reviewed and trust this GitHub repository URL"
-                try await wait("Review pin", timeout: 60) {
-                    shopButton(consent, in: window.attachedSheet?.contentView) != nil
+                if controller && i == 0 {
+                    try await confirmLivePackage(host, item: item)
+                } else {
+                    if controller {
+                        try require(!store.approvedForPad, "Controller approval spread to another package")
+                    }
+                    store.perform(.install, pad: false)
+                    let consent = "I reviewed and trust this GitHub repository URL"
+                    try await wait("Review pin", timeout: 60) {
+                        shopButton(consent, in: window.attachedSheet?.contentView) != nil
+                    }
+                    guard let checkbox = shopButton(consent, in: window.attachedSheet?.contentView),
+                        let button = shopButton("Install Game", in: window.attachedSheet?.contentView),
+                        !button.isEnabled, checkbox.state == .off
+                    else { throw CartridgeError("Installation pre-approved") }
+                    checkbox.performClick(nil)
+                    try require(button.isEnabled, "Approval missing")
+                    try await shopSheet(window, "Install Game", .alertFirstButtonReturn)
                 }
-                guard let checkbox = shopButton(consent, in: window.attachedSheet?.contentView),
-                    let button = shopButton("Install Game", in: window.attachedSheet?.contentView),
-                    !button.isEnabled, checkbox.state == .off
-                else { throw CartridgeError("Installation pre-approved") }
-                checkbox.performClick(nil)
-                try require(button.isEnabled, "Approval missing")
-                try await shopSheet(window, "Install Game", .alertFirstButtonReturn)
                 try await wait("installed " + id, timeout: 180) {
                     !c.software.reviewing || shopButton("OK", in: window.attachedSheet?.contentView) != nil
                 }
@@ -204,6 +245,10 @@ extension ConsoleChecks {
             store.perform(.play, pad: false)
             let game = try await playing(c, id: id)
             try await webWait(game.view, "document.readyState === 'complete'")
+            if i == 0 {
+                try await pause(0.8)
+                try await ConsoleChecks.snapshot(game.view, "shops-live-launched")
+            }
             _ = try await js(game.view, "window.resumeProbe = 73")
             c.openShops()
             store.browse(shop.id)
@@ -213,6 +258,7 @@ extension ConsoleChecks {
             store.perform(.play, pad: true)
             try await webWait(game.view, "!TeleOS.suspended && window.resumeProbe === 73")
             try require(c.state == .playing && c.session === game, "Resume replaced the live session")
+            if i == 0 { try await ConsoleChecks.snapshot(game.view, "shops-live-resumed") }
             c.closeGame()
             try await wait("game closed") { c.session == nil && c.atHome }
             c.usingPad = false
@@ -221,6 +267,71 @@ extension ConsoleChecks {
             print("PASS installed listing, launch, suspend, browse, resume and close", id)
         }
         try await snapshot("owned")
+    }
+
+    private static func confirmLivePackage(_ host: ConsoleWindow, item: ShopEntry) async throws {
+        let c = host.console
+        let store = c.shops
+        guard let window = host.window, store.current?.reviewed == GameGallery.seed,
+            !store.approvedForPad, store.controllerReview != nil, !store.installed(item),
+            store.selected?.id == item.id, item.id == store.catalog?.entries.first?.id
+        else { throw CartridgeError("Pad approval scope changed") }
+        store.perform(.approve, pad: false)
+        let trust = "I reviewed and trust this GitHub repository URL"
+        let action = "Approve for Controller"
+        try await wait("review exact pin", timeout: 60) {
+            shopButton(action, in: window.attachedSheet?.contentView) != nil
+        }
+        guard let check = shopButton(trust, in: window.attachedSheet?.contentView),
+            let button = shopButton(action, in: window.attachedSheet?.contentView),
+            !button.isEnabled, check.state == .off
+        else { throw CartridgeError("Pad pre-approved") }
+        try await pause(0.2)
+        if let sheet = window.attachedSheet?.contentView { try capture(sheet, "shops-live-approval") }
+        check.performClick(nil)
+        try require(button.isEnabled, "Checkbox disabled")
+        try await shopSheet(window, action, .alertFirstButtonReturn)
+        try await wait("pin approved") { !c.software.reviewing }
+        try require(store.approvedForPad && !store.installed(item), "Approval installed the game")
+        c.navigationPriority = NavigationPriority()
+        c.usingPad = true
+        c.displayMode(fullscreen: true)
+        store.message = nil
+        try require(store.focusedAction.map { store.actions[$0].action } == .install, "Install locked")
+        try await pause(0.25)
+        try capture(host.homeView, "shops-live-approved")
+        func openPrompt() async throws {
+            try await tap(1, c)
+            try await wait("controller prompt") { store.controllerPrompt?.armed == true }
+            try require(!host.canCapture && store.controllerPrompt?.choseInstall == false, "Unsafe prompt")
+        }
+        try await openPrompt()
+        try capture(host.homeView, "shops-live-controller")
+        try await tap(3, c)
+        try capture(host.homeView, "shops-live-sources")
+        try await tap(3, c)
+        try await tap(0, c)
+        try require(!c.software.reviewing && !store.installed(item), "Decline failed")
+        try await pause(0.2)
+        try capture(host.homeView, "shops-live-declined")
+        try await openPrompt()
+        try await tap(15, c)
+        try await tap(1, c)
+        try require(c.installing && store.controllerPrompt?.working == true, "Controller didn't confirm")
+        try await tap(0, c)
+        try await wait("controller cancellation", timeout: 90) { !c.software.reviewing }
+        try require(!store.installed(item), "Installation survived cancellation")
+        try await openPrompt()
+        try await tap(15, c)
+        try capture(host.homeView, "shops-live-confirm")
+        try await tap(1, c)
+        try await wait("controller installation", timeout: 180) { !c.software.reviewing }
+        try require(store.installed(item), "Controller install failed: \(store.message ?? "check the source")")
+        c.displayMode(fullscreen: false)
+        c.usingPad = false
+        print(
+            "PASS desktop opt-in, approval for one pin, fullscreen pad decline, cancellation, confirmation and activation"
+        )
     }
 }
 #endif

@@ -103,6 +103,7 @@ final class Application: NSObject, NSApplicationDelegate, NSMenuItemValidation {
         if terminating { return .terminateLater }
         console.shops.stopNetwork()
         console.shops.invalidateConsent()
+        console.audio.enabled = false
         if console.browsingShops { console.shops.leave() }
         guard console.session != nil || console.gallery.writing || console.shops.saveJob != nil else {
             return .terminateNow

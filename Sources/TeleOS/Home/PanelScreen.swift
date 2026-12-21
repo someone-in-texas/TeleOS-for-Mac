@@ -63,7 +63,7 @@ struct PanelScreen: View {
         return false
     }
     private var panelWidth: CGFloat {
-        if case .teleOSLog = console.panel { return 1000 }
+        if case .teleOSLog = console.panel { return 1032 }
         return 710
     }
     private var rowGap: CGFloat {
@@ -232,54 +232,57 @@ struct PanelScreen: View {
                 }
             }
         case .teleOSLog:
-            VStack(alignment: .leading, spacing: 11 * l.s) {
+            VStack(alignment: .leading, spacing: 5 * l.s) {
                 release(
-                    Resources.versionLabel,
-                    "Find free games in the TeleOS Game Gallery. Open a listing to see previews or play an installed game."
+                    Resources.version, Resources.build,
+                    "Save a wishlist, hear shop music and approve installs for your controller.")
+                release(
+                    "1.11.0", "18",
+                    "Preview free games in the TeleOS Game Gallery or play your installed copy."
                 )
                 release(
-                    "Version 1.10.0  ·  Build 17",
+                    "1.10.0", "17",
                     "Open Shops to browse while a game is suspended. Review new games in a window.")
                 release(
-                    "Version 1.9.1  ·  Build 16",
+                    "1.9.1", "16",
                     "Comet Run racers lean into the course. Rings and fences pass smoothly out of view.")
                 release(
-                    "Version 1.9.0  ·  Build 15",
+                    "1.9.0", "15",
                     "Shop authors can validate a catalog and its game and controller listings offline.")
                 release(
-                    "Version 1.8.0  ·  Build 14",
+                    "1.8.0", "14",
                     "Fly Comet Run 4 through seven new landscapes with your existing pilot.")
                 release(
-                    "Version 1.7.0  ·  Build 13",
+                    "1.7.0", "13",
                     "Games and controllers can alert you only when a new version is ready.")
                 release(
-                    "Version 1.6.0  ·  Build 12",
+                    "1.6.0", "12",
                     "Check Mac power on Home and change shortcuts in Keyboard & Mouse.")
                 release(
-                    "Version 1.5.0  ·  Build 11",
+                    "1.5.0", "11",
                     "Add games and controllers from GitHub and review updates in Settings.")
                 release(
-                    "Version 1.4.0  ·  Build 10",
+                    "1.4.0", "10",
                     "Player 1 leads Home. Screenshots chime. Comet Run gains night races.")
                 release(
-                    "Version 1.3.0  ·  Build 9",
+                    "1.3.0", "9",
                     "Capture screenshots, try filters, sort games and add controller profiles.")
-                release("Version 1.2.1  ·  Build 8", "Player lights stay in order. Press A to open All Games.")
+                release("1.2.1", "8", "Player lights stay in order. Press A to open All Games.")
                 release(
-                    "Version 1.2.0  ·  Build 7", "Switch Pro lights, sleep, game rumble and low battery alerts.")
+                    "1.2.0", "7", "Switch Pro lights, sleep, game rumble and low battery alerts.")
                 release(
-                    "Version 1.1.1  ·  Build 6", "Unplayed games glow gold at the left of Home until you play them."
+                    "1.1.1", "6", "Unplayed games glow gold at the left of Home until you play them."
                 )
                 release(
-                    "Version 1.1.0  ·  Build 5", "A blue dot marks updated games. Comet Run adds a solo campaign.")
+                    "1.1.0", "5", "A blue dot marks updated games. Comet Run adds a solo campaign.")
                 release(
-                    "Version 1.0.3  ·  Build 4",
+                    "1.0.3", "4",
                     "Read release notes in Settings. Home now dims unavailable game logs.")
                 release(
-                    "Version 1.0.2  ·  Build 3", "Power puts supported controllers to sleep before TeleOS quits.")
-                release("Version 1.0.1  ·  Build 2", "Change player order from Home while a game is suspended.")
+                    "1.0.2", "3", "Power puts supported controllers to sleep before TeleOS quits.")
+                release("1.0.1", "2", "Change player order from Home while a game is suspended.")
                 release(
-                    "Version 1.0.0  ·  Build 1", "Play local games, resume from Home and track play time by day.")
+                    "1.0.0", "1", "Play local games, resume from Home and track play time by day.")
             }
         case .help:
             VStack(alignment: .leading, spacing: 15 * l.s) {
@@ -290,13 +293,13 @@ struct PanelScreen: View {
                     "Suspend or resume with \(console.shortcuts[.home].map { $0.display + ", " } ?? "")⌘ Return or Home. On a pad without Home, press Menu and View together. Escape stays available to the game."
                 )
                 note(
-                    "Press Capture or ⇧⌘S in a game or on any TeleOS menu. Choose Gallery or press V on Home to view screenshots and save filtered copies."
+                    "Take a screenshot with Capture or ⇧⌘S. Press V on Home to view it in Gallery. Capture is off in Shops and during reviews."
                 )
                 note(
                     "For AirPlay, choose Screen Mirroring in Control Center. Switch display modes with the mouse\(console.shortcuts[.fullScreen].map { " or " + $0.display } ?? ""). Import games or controllers in windowed mode."
                 )
                 note(
-                    "Browse Shops while a game is suspended. Use the shoulders for previews. Change shortcuts in Settings → Keyboard & Mouse."
+                    "In Shops, press X or I to save a game. Use the shoulders for previews. Press Y or M on the shop selector for music."
                 )
             }
         case .closeGame(let target, _):
@@ -308,11 +311,14 @@ struct PanelScreen: View {
         }
     }
 
-    private func release(_ version: String, _ change: String) -> some View {
+    private func release(_ version: String, _ build: String, _ change: String) -> some View {
         HStack(alignment: .firstTextBaseline, spacing: 18 * l.s) {
-            Text(version).font(l.font(19, .semibold)).foregroundStyle(Color.ice)
-                .lineLimit(1).minimumScaleFactor(0.9).frame(width: 210 * l.s, alignment: .leading)
-            Text(change).font(l.font(18)).foregroundStyle(Color.mist).lineLimit(2).minimumScaleFactor(0.9)
+            Text("Version \(version)").font(l.font(18, .semibold)).foregroundStyle(Color.ice)
+                .monospacedDigit().lineLimit(1).minimumScaleFactor(0.9)
+                .frame(width: 136 * l.s, alignment: .leading)
+            Text("Build \(build)").font(l.font(17, .medium)).foregroundStyle(Color.mist)
+                .monospacedDigit().lineLimit(1).frame(width: 78 * l.s, alignment: .leading)
+            Text(change).font(l.font(18)).lineLimit(1).minimumScaleFactor(0.9)
         }
         .accessibilityElement(children: .combine)
     }
@@ -393,7 +399,7 @@ struct PanelScreen: View {
         let text = [level, status].filter { !$0.isEmpty }.joined(separator: " · ")
         return HStack(spacing: l.s * 6) {
             Image(systemName: battery.level == nil ? "bolt.fill" : "battery.\(fill)percent")
-            Text(text).lineLimit(1).minimumScaleFactor(0.78)
+            Text(text).monospacedDigit().lineLimit(1).minimumScaleFactor(0.78)
         }
         .font(l.font(16, .semibold))
         .foregroundStyle(charging ? Color.mint : battery.needsCharge ? Color.orange : Color.mist)
@@ -432,7 +438,7 @@ struct PanelScreen: View {
                         }
                         if let detail = item.detail {
                             HStack(spacing: 12 * l.s) {
-                                Text(detail).font(l.font(16, .medium)).foregroundStyle(Color.mist)
+                                Text(detail).font(l.font(17, .medium)).foregroundStyle(Color.mist)
                                     .lineLimit(1).minimumScaleFactor(0.78)
                                 if item.controller?.canRumble == true { rumbleIndicator }
                             }
@@ -443,7 +449,8 @@ struct PanelScreen: View {
                         if (item.desktopOnly || !item.enabled) && item.value == nil {
                             Image(systemName: "macwindow").font(l.font(19))
                         } else if let value = item.value {
-                            Text(value).font(l.font(17, .semibold)).lineLimit(1).minimumScaleFactor(0.69)
+                            Text(value).font(l.font(18, .semibold)).monospacedDigit().lineLimit(1)
+                                .minimumScaleFactor(0.69)
                                 .foregroundStyle(active ? Color.ice : Color.mist)
                         } else {
                             Image(systemName: "chevron.right").font(l.font(15, .bold)).opacity(0.6)
@@ -468,7 +475,7 @@ struct PanelScreen: View {
                 } label: {
                     Image(systemName: "minus.circle.fill").font(l.font(25))
                 }.accessibilityLabel("Quieter").buttonStyle(.plain)
-                Text(item.value ?? "").font(l.font(18, .semibold)).frame(minWidth: 60 * l.s)
+                Text(item.value ?? "").font(l.font(18, .semibold)).monospacedDigit().frame(minWidth: 60 * l.s)
                 Button {
                     adjust(1)
                 } label: {

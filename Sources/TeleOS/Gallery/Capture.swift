@@ -40,7 +40,8 @@ extension ConsoleWindow {
     var canCapture: Bool {
         guard let window, console.testing || window.isKeyWindow, window.attachedSheet == nil,
             !window.isMiniaturized, !console.changingMode, !console.poweringOff, !console.installing,
-            !console.software.reviewing, !console.browsingShops
+            !console.software.reviewing, !console.browsingShops,
+            console.state != .home || ProcessInfo.processInfo.systemUptime >= console.shops.captureAfter
         else { return false }
         return console.state == .home || console.state == .playing
     }
@@ -61,6 +62,7 @@ extension ConsoleWindow {
         // foreground state above can attach a cartridge ID to a capture.
         guard console.state == .home else { return }
         let log = console.reader
+        let shopGeneration = console.shops.serial
         let label = log != nil ? "Developer Log" : console.panel?.captureLabel ?? "Home"
         let origin = PhotoOrigin(screen: label, version: Resources.version)
         homeView.layoutSubtreeIfNeeded()
@@ -69,7 +71,8 @@ extension ConsoleWindow {
             captureNotice.isHidden = true
             console.gallery.capture(origin: origin, at: date) { [self] in
                 @MainActor func stillHere() -> Bool {
-                    canCapture && console.state == .home && console.reader === log
+                    canCapture && console.shops.serial == shopGeneration && console.state == .home
+                        && console.reader === log
                         && (log != nil || (console.panel?.captureLabel ?? "Home") == label)
                         && homeView.bounds == area
                 }

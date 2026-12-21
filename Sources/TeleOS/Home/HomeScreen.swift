@@ -50,8 +50,12 @@ struct HomeScreen: View {
                         VStack(spacing: 20 * l.s) {
                             ProgressView().controlSize(.large)
                             Text(progress).font(l.font(28, .semibold))
-                            Text("Keep TeleOS open until the installation finishes.")
-                                .font(l.font(20)).foregroundStyle(Color.mist)
+                            Text(
+                                console.shops.controllerPrompt == nil
+                                    ? "Keep TeleOS open until the installation finishes."
+                                    : "Press B or Esc to cancel before installation finishes."
+                            )
+                            .font(l.font(20)).foregroundStyle(Color.mist)
                         }.padding(32 * l.s).background(
                             .black.opacity(0.58), in: RoundedRectangle(cornerRadius: 27 * l.s))
                     } else if let message = console.shutdownMessage {
@@ -66,6 +70,7 @@ struct HomeScreen: View {
                         transitionScreen(l)
                     } else if case .shops = console.panel {
                         ShopScreen(console: console, store: console.shops, l: l)
+                            .transition(.identity)
                     } else if case .gallery = console.panel {
                         GalleryScreen(console: console, gallery: console.gallery, l: l)
                     } else if case .stats = console.panel {
@@ -366,7 +371,7 @@ struct HomeScreen: View {
                         .frame(width: 79 * l.s, height: 79 * l.s)
                         .scaleEffect(active ? 1.06 : 1)
                         .shadow(color: Color.night.opacity(0.55), radius: l.s * 9, y: l.s * 3)
-                        Text(full ? "Windowed" : item.name).font(l.font(18, .semibold))
+                        Text(full ? "Windowed" : item.name).font(l.font(20, .semibold))
                             .shadow(color: .black, radius: 5 * l.s)
                     }
                     .frame(width: 143 * l.s).contentShape(Rectangle())
@@ -420,7 +425,7 @@ struct HomeScreen: View {
                     HStack(spacing: 11 * l.s) {
                         Image(systemName: HomeTool.allGames.icon).font(.system(size: l.s * 18))
                         Text(HomeTool.allGames.name)
-                        Text("\(console.games.count)").font(l.font(16, .bold))
+                        Text("\(console.games.count)").font(l.font(16, .bold)).monospacedDigit()
                             .padding(.horizontal, 9 * l.s).padding(.vertical, 1.5 * l.s)
                             .background(.white.opacity(0.16), in: Capsule())
                     }
@@ -625,7 +630,11 @@ private struct Legend: View {
     var body: some View {
         Button(action: action) {
             HStack(spacing: 10 * l.s) {
-                Text(key).font(l.font(18, .bold)).foregroundStyle(Color.night)
+                Text(key)
+                    .font(
+                        key == "I" ? .system(size: 18 * l.s, weight: .bold, design: .monospaced) : l.font(18, .bold)
+                    )
+                    .foregroundStyle(Color.night)
                     .frame(width: (pad ? 29 : 36) * l.s, height: 29 * l.s)
                     .background(.white.opacity(0.93), in: RoundedRectangle(cornerRadius: (pad ? 15 : 7) * l.s))
                 Text(label)

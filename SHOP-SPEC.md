@@ -180,6 +180,29 @@ Update the icon in the game or profile repository’s default branch. Keep the s
 
 Private caches under the Mac user’s Caches directory separate libraries and sources. The preview store limits each source to 128 MiB and 256 files. The Home screen schedules a local read without waiting for disk or GitHub. With automatic checks enabled, a daily pass can refresh two stale catalogs and up to four covers from the first collection of a recently used shop. Up to two entries load together. Opening a detail page loads its screenshots and plain-text log on demand. Manual refresh uses **⌘R**. Closing the shop or starting a game cancels outstanding preview work.
 
+## Design a theme
+
+Choose a recognizable logo, background, text color and accent for the native layout. Use the [example theme](Shops/Orbit%20Arcade/TeleOS-Shop.xml) for a small catalog and the [official theme](Shops/Game%20Gallery/TeleOS-Shop.xml) for a wide illustration. The logo fits inside a square. A background fills the viewport from the center. Leave the title area on the left uncluttered and place essential information in the listing. Test portrait art and a narrow window. The console can adjust dark colors to preserve contrast. High contrast, Reduce Motion, the native focus outline and permission dialogs belong to TeleOS.
+
+Music is optional. Keep the end of the loop seamless and the level comfortable next to Home. TeleOS fades between tracks, applies the Home music level and remembers the player’s mute choice per shop. A shop without usable music stays quiet. Missing optional fields use system defaults. Invalid supplied files fail validation and a failed refresh preserves the last usable snapshot.
+
+The [media limits](#paths-media-and-bounds) apply before rendering. Use captions that describe what the player can try. The detail view preserves the full screenshot at its natural aspect ratio. Only the small thumbnail is cropped. Export gameplay to the edge of the source image, without letterboxing or a frame.
+
+## Controller installation
+
+Installation starts in a normal window with a keyboard or mouse. The player can choose **Manage Shops → Pad installs** for one verified GitHub shop. This leaves the list of approved packages empty. On a compatible, pinned listing without an external access step, **Approve for Pad** opens a second review. A catalog cannot opt in or declare an approval.
+
+* The preference follows the verified shop source, numeric GitHub identities and branch. Approval also binds the catalog and package revisions, owner, repository, package kind, ID, version, selected folder, manifest, network access and any release tag. A changed revision requires a fresh desktop review. Reopening the exact accepted snapshot preserves its approvals.
+* An approved controller action starts a separate TeleOS confirmation with **Cancel** selected. Only the initiating controller can select **Install** and confirm. A held button cannot approve. **X** shows the full sources. Leaving, switching input or losing that connection cancels the request.
+* The installer checks the live catalog, source, staged files, device connection and permissions again before activation. It never installs during a suspended session or a pending screenshot. A private or unavailable source must pass the same checks again.
+* **Revoke approval** removes one grant. **Revoke pad** removes the whole shop’s grants. Source changes, software updates, external access and new approvals always require desktop input. These controls apply equally to the official shop.
+
+## Wishlist
+
+**X** or **I** saves or removes a listing from a shelf or its details. From the shop selector it opens the private list. The list stores up to 1,024 bookmarks per library, including the display name and source fingerprints. Opening it uses local catalogs only. A removed listing remains visible as unavailable until it returns or the player removes it.
+
+An identical GitHub source, subdirectory and package kind can appear in multiple shops as one wish. Verified owner and package identities must still agree. The original shop takes precedence while available. A folder listing stays with its own shop. A wishlist match can never change installation permissions, pins or update sources.
+
 ## Paths, media and bounds
 
 * Resolve theme and folder paths relative to the shop. Resolve listing images relative to their package manifest, even when a game’s web root is `site/`. Match filenames and case exactly. Use ordinary relative names with forward slashes, at most 1,024 UTF-8 bytes, 64 components and 255 bytes per component.
@@ -202,7 +225,9 @@ The format number controls compatibility. The catalog version controls catalog c
 
 `ShopCatalog(at:)` builds a read-only snapshot. For a GitHub entry, supply a separately verified `GitHubRelease` and its exact staged folder to `resolving(_:at:)`. The caller must verify the remote owner, repository, branch, ancestry, tag when applicable, and staged commit. The catalog checks the listing against the reviewed source and the full local package, including the manifest digest. A package’s own upstream link cannot redirect that review.
 
-`ShopSubscription` holds the accepted snapshot in memory. Call `refresh` with a fully staged candidate. Source, owner, branch, shop ID or policy changes require fresh review. Verify a new or changed pin on an existing listing before switching. On validation failure, unavailable files, an ineligible revision or failed source review, keep the last valid catalog, its media and visit history. A failed fetch should leave that snapshot in use.
+For a `version` shop, raise the catalog version whenever the XML, the shop’s own theme files or bundled listing metadata and previews change. TeleOS keeps the accepted catalog available for browsing if the live files change without a new version. It pauses installations from that changed catalog until you publish the new version or restore the original files. Changes to unrelated files and [cover updates in an independent repository](#refresh-cover-art-without-republishing-a-shop) need no new catalog version.
+
+`ShopSubscription` holds the accepted snapshot in memory. Call `refresh` with a fully staged candidate. Source, owner, branch, shop ID or policy changes require fresh review. Verify a new or changed pin on an existing listing before switching. On validation failure, unavailable files, an ineligible revision or failed source review, keep the last valid catalog, its media and visit history. A failed fetch leaves that snapshot in use. A missing cached snapshot can be restored from the exact accepted commit after verifying the source and ancestry. An unrelated README commit under the version policy cannot silently replace it. A cached local manifest is sufficient for browsing. Installation also checks the live manifest.
 
 Removing a source releases its cached media when the prior snapshot is discarded. The subscription keeps the source’s kind, known ID, pin and revision evidence to catch conflicts if it reappears later. After 4,096 distinct historical sources, accepting another requires a fresh catalog review.
 

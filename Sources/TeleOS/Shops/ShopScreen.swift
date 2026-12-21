@@ -9,23 +9,38 @@ struct ShopScreen: View {
     @ObservedObject var store: ShopStore
     let l: Layout
     @Environment(\.accessibilityReduceMotion) var systemReduced
+    @Environment(\.colorSchemeContrast) var contrast
+    var theme: ShopCatalog.Theme? {
+        store.page == .wishlist || store.page == .manage ? nil : store.catalog?.theme
+    }
+    var palette: ShopPalette { ShopPalette(theme, highContrast: contrast == .increased) }
     var reduced: Bool { console.reducedMotion || systemReduced }
     var pad: Bool { console.usingPad }
     var backdrop: Bool { store.page == .selector || store.page == .browse }
-    var accent: Color { Color(red: 0.44, green: 0.96, blue: 0.87) }
-    var paper: Color { Color(red: 0.96, green: 0.98, blue: 1) }
+    var accent: Color { palette.accent.color }
+    var paper: Color { palette.text.color }
     var ink: Color { Color(red: 0.024, green: 0.063, blue: 0.14) }
     var muted: Color { Color(red: 0.77, green: 0.85, blue: 0.94) }
     var source: Storefront? { store.current }
     var space: CGFloat { min(1.16, max(1, l.w / l.s / 1440)) }
     var panelWidth: CGFloat { 1272 * space }
 
-    var body: some View {
+    @ViewBuilder var body: some View {
+        if let prompt = store.controllerPrompt {
+            ShopConsentScreen(prompt: prompt, l: l)
+                .task(id: prompt.id) { await store.presented(prompt.id) }
+        } else {
+            content
+        }
+    }
+
+    var content: some View {
         ZStack {
             sky
             ZStack {
                 switch store.page {
                 case .selector: selector
+                case .wishlist: favorites
                 case .browse: browse
                 case .detail: detail
                 case .picture: viewer
@@ -53,8 +68,21 @@ struct ShopScreen: View {
             LinearGradient(
                 colors: [Color(red: 0.06, green: 0.24, blue: 0.32), ink],
                 startPoint: .topTrailing, endPoint: .bottomLeading)
-            if let art = store.catalog?.theme?.background {
+            if let art = theme?.background {
                 bitmap(art, width: l.w, height: l.h, fit: false)
+                if source?.official == true, source?.reviewed == GameGallery.seed, backdrop, !reduced,
+                    !console.software.reviewing, contrast != .increased
+                {
+                    GalleryLights().frame(width: l.w, height: l.h)
+                }
+                if source?.official != true && source?.sample != true {
+                    // Curators may use pure white images. Protect text, even in the
+                    // middle of the screen, without covering the entire painting.
+                    LinearGradient(
+                        colors: [ink.opacity(0.65), ink.opacity(0.66), ink.opacity(0.22)],
+                        startPoint: .leading, endPoint: .trailing)
+                }
+                if contrast == .increased { ink.opacity(0.58) }
             }
             LinearGradient(
                 colors: [ink.opacity(0.86), ink.opacity(0.1)], startPoint: .leading, endPoint: .trailing)
@@ -95,7 +123,9 @@ struct ShopScreen: View {
                 .padding(.horizontal, 21).frame(height: 48)
                 .foregroundStyle(filled ? ink : paper)
                 .background(filled ? accent : ink.opacity(0.76), in: Capsule())
-                .overlay(Capsule().stroke(.white.opacity(filled ? 0 : 0.33), lineWidth: 1.3))
+                .overlay(
+                    RoundedRectangle(cornerRadius: 24, style: .circular)
+                        .strokeBorder(.white.opacity(filled ? 0 : 0.33), lineWidth: 1.3))
         }.buttonStyle(.plain)
     }
 
@@ -103,7 +133,7 @@ struct ShopScreen: View {
         Button(action: action) {
             Image(systemName: name).font(type(21, .bold)).frame(width: 46, height: 46)
                 .background(ink.opacity(0.78), in: Circle())
-                .overlay(Circle().stroke(.white.opacity(0.32)))
+                .overlay(Circle().strokeBorder(.white.opacity(0.32)))
         }.buttonStyle(.plain).accessibilityLabel(label).help(label)
     }
 
@@ -129,6 +159,8 @@ struct ShopScreen: View {
                 Rectangle().fill(.white.opacity(0.27)).frame(width: 1.5, height: 26).padding(.horizontal, 4)
                 if store.page == .manage {
                     Text("Manage Shops").font(type(24, .semibold))
+                } else if store.page == .wishlist {
+                    Label("Wishlist", systemImage: "heart.fill").font(type(24, .semibold))
                 } else if let source {
                     badge(source.catalog?.theme?.logo, size: 39)
                     Text(verbatim: source.name).font(type(24, .bold)).lineLimit(1).minimumScaleFactor(0.68)
@@ -136,6 +168,21 @@ struct ShopScreen: View {
                 }
             }
             Spacer(minLength: 12)
+            if theme?.music != nil {
+                let on = store.music != nil && console.music > 0
+                icon(
+                    on ? "speaker.wave.2.fill" : "speaker.slash.fill",
+                    on ? "Mute this shop" : "Hear this shop’s music"
+                ) {
+                    store.toggleMusic()
+                }
+            }
+            if store.page == .browse || store.page == .detail, let selected = store.selected {
+                let saved = store.saved(selected)
+                icon(saved ? "heart.fill" : "heart", saved ? "Remove from wishlist" : "Add to wishlist") {
+                    store.toggleWish()
+                }.foregroundStyle(saved ? accent : paper)
+            }
             if let source, store.page == .browse {
                 if store.refreshing.contains(source.id) {
                     pill("Cancel refresh", symbol: "xmark", perform: { store.perform(.refresh, pad: false) })
@@ -146,6 +193,7 @@ struct ShopScreen: View {
                 }
             }
             if store.page == .selector {
+                pill("Wishlist", symbol: "heart") { store.showWishlist() }
                 pill("Manage Shops", symbol: "slider.horizontal.3", filled: store.cursor == store.shops.count) {
                     store.perform(.manage, pad: false)
                 }
@@ -160,8 +208,12 @@ struct ShopScreen: View {
             store.handle(input, fromController: false)
         } label: {
             HStack(spacing: 9) {
-                Text(key).font(type(17, .heavy)).foregroundStyle(ink)
-                    .padding(.horizontal, 8).frame(minWidth: 29, minHeight: 29).background(paper, in: Capsule())
+                Text(key).font(
+                    key == "I" ? .system(size: 18, weight: .bold, design: .monospaced) : type(17, .heavy)
+                )
+                .foregroundStyle(ink)
+                .padding(.horizontal, 8).frame(minWidth: pad ? 29 : 36, minHeight: 29)
+                .background(paper, in: RoundedRectangle(cornerRadius: pad ? 15 : 7))
                 Text(title).font(type(19, .semibold))
             }.frame(minHeight: 42)
         }.buttonStyle(.plain).accessibilityLabel(title)
@@ -192,6 +244,8 @@ struct ShopScreen: View {
                     } else {
                         Text("TeleOS").font(type(21, .bold))
                     }
+                } else if store.page == .wishlist {
+                    Text("Private · Available offline")
                 } else if store.page == .detail, let item = store.selected {
                     if let error = store.errors[store.key(item)] {
                         Label(error, systemImage: "wifi.slash").foregroundStyle(Color.amber)
@@ -199,6 +253,8 @@ struct ShopScreen: View {
                         Text("Installed TeleOS " + Resources.version)
                     } else if let reason = store.detailButtons.compactMap({ store.restriction($0.action) }).first {
                         Label(reason, systemImage: "lock.fill")
+                    } else if store.approvedForPad {
+                        Label("Approved for controller", systemImage: "gamecontroller.fill")
                     } else if store.working.contains(store.key(item)) {
                         Text("Loading previews…")
                     } else if let version = item.package?.info.version {
@@ -206,6 +262,9 @@ struct ShopScreen: View {
                     }
                 }
                 Spacer(minLength: 6)
+                if store.page == .browse || store.page == .detail, let item = store.selected {
+                    hint(pad ? "X" : "I", store.saved(item) ? "Remove from wishlist" : "Save", .details)
+                }
                 if store.page == .browse {
                     if store.rows.count > 1 { hint("↑↓", "Collection", .down) }
                     if store.row?.entries.count ?? 0 > 1 { hint("←→", "Listing", .right) }
@@ -213,7 +272,13 @@ struct ShopScreen: View {
                         hint(pad ? "Y" : "⌫", store.refreshing.contains(source.id) ? "Cancel" : "Retry", .close)
                     }
                 } else if store.page == .selector {
-                    hint(pad ? "X" : "I", "Manage", .details)
+                    if store.catalog?.theme?.music != nil {
+                        hint(pad ? "Y" : "M", "Music", .close)
+                    }
+                    hint(pad ? "X" : "I", "Wishlist", .details)
+                } else if store.page == .wishlist, !store.wishlist.items.isEmpty {
+                    hint("↑↓", "Item", .down)
+                    hint(pad ? "X" : "I", "Remove", .details)
                 } else if store.page == .detail || store.page == .picture {
                     if store.pictures.count > 1 { hint(pad ? "L R" : "[ ]", "Preview", .next) }
                 } else if store.page == .manage {
@@ -222,7 +287,9 @@ struct ShopScreen: View {
                     hint("←→", "Page", .next)
                 }
                 hint(pad ? "B" : "Esc", store.page == .selector ? "Home" : "Back", .back)
-                if store.page != .manage || store.focusedAction != nil {
+                if (store.page != .manage || store.focusedAction != nil)
+                    && (store.page != .wishlist || !store.wishlist.items.isEmpty)
+                {
                     hint(pad ? "A" : "↵", selectLabel, .select)
                 }
             }
@@ -232,6 +299,7 @@ struct ShopScreen: View {
     var selectLabel: String {
         switch store.page {
         case .selector: return store.cursor == store.shops.count ? "Manage" : "Open"
+        case .wishlist: return "Details"
         case .browse: return store.selected == nil ? "Refresh" : "Details"
         case .picture: return "Close preview"
         case .text: return "Done"

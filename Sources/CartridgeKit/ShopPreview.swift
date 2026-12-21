@@ -38,7 +38,7 @@ public struct ShopPreview: Sendable {
 
     // An entry may start without an expected ID. Restoring a subscription
     // fills in the first verified ID. Both spellings refer to the same card.
-    private static func boundKey(_ entry: ShopEntry, id: String) -> String {
+    static func boundKey(_ entry: ShopEntry, id: String) -> String {
         var bound = entry
         bound.expectedID = entry.expectedID ?? id
         return bound.previewKey

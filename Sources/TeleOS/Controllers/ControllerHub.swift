@@ -72,6 +72,7 @@ final class ControllerHub: NSObject, ObservableObject {
     var powerOutputs: PowerOutputs?
 
     private final class Device {
+        let connection = UUID()
         let name: String
         let gc: GCController?
         let model: SwitchPad?
@@ -93,6 +94,24 @@ final class ControllerHub: NSObject, ObservableObject {
             self.switchLayout = switchLayout
             self.rumble = rumble
         }
+    }
+
+    /// A seat and a device name can be reused after a disconnect. The
+    /// connection token lasts only as long as this exact device instance.
+    func connection(for player: Int) -> UUID? {
+        guard slots.seats.indices.contains(player), let key = slots.seats[player] else { return nil }
+        return devices[key]?.connection
+    }
+
+    func isConfirmPress(_ player: Int) -> Bool {
+        guard active, slots.seats.indices.contains(player), let key = slots.seats[player],
+            let device = devices[key]
+        else { return false }
+        var state = device.gate.state
+        let confirm = device.switchLayout ? 1 : 0
+        guard state.down(confirm) else { return false }
+        state.buttons[confirm] = 0
+        return state.centered
     }
 
     var frames: [GamepadFrame?] {

@@ -185,6 +185,9 @@ extension Console {
                 hub.releaseInputs()
                 let outcome = try await installer.install(
                     release, updating: item, confirmedNativeBuild: confirmed, pin: pin,
+                    authorize: { [shops] in
+                        if let item, let pin { try await shops.checkPinnedUpdate(item, pin: pin) }
+                    },
                     progress: { [weak self] text in
                         Task { @MainActor [weak self] in
                             if let self, self.installing { self.software.installing = text }

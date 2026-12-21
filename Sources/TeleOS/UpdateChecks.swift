@@ -3,6 +3,103 @@ import AppKit
 import CartridgeKit
 
 extension ConsoleChecks {
+    private static func checkLibraryUpdatePreferences(
+        _ c: Console, direct: UpdateInventory, installed: GitHubRelease, next: GitHubRelease, pin: ShopPin,
+        observations: [String: UpdateObservation]
+    ) throws {
+        let suite = "TeleOS.LibraryUpdates." + UUID().uuidString
+        guard c.testing, let defaults = UserDefaults(suiteName: suite), let item = direct.packages.first else {
+            throw CartridgeError("Expected a disposable library and update settings")
+        }
+        defer { defaults.removePersistentDomain(forName: suite) }
+        let portable = c.personal.appendingPathComponent("Portable")
+        let linked = c.personal.appendingPathComponent("Linked")
+        for root in [portable, linked] {
+            try FileManager.default.createDirectory(at: root, withIntermediateDirectories: false)
+        }
+        // An unpinned notice has the same fields as 1.9.1. Build a legacy
+        // snapshot with an observed tag, a hidden release and a muted package.
+        let fixture = SoftwareUpdates(defaults: defaults, personal: c.personal)
+        fixture.replace(with: direct)
+        try fixture.record(next, for: item)
+        fixture.toggleVersion(item)
+        fixture.toggleMute(item)
+        let seed = LibraryUpdatePreferences(defaults: defaults, personal: c.personal)
+        for name in ["githubAvailable", "githubReminders"] {
+            guard let data = defaults.data(forKey: seed.key(name)) else {
+                throw CartridgeError("Missing legacy settings fixture")
+            }
+            defaults.set(data, forKey: name)
+        }
+        defaults.set(try JSONEncoder().encode(observations), forKey: "githubObservations")
+        let receipt = InstallReceipt(installed)
+        let original = try JSONEncoder().encode([item.id: receipt])
+        let checked = Date(timeIntervalSinceReferenceDate: 50)
+        defaults.set(original, forKey: "githubReceipts")
+        defaults.set(checked, forKey: "githubLastChecked")
+        defaults.set([item.id: portable.path], forKey: "githubRecovery")
+
+        let first = SoftwareUpdates(defaults: defaults, personal: portable)
+        first.replace(with: direct)
+        var portableRecords = LibraryUpdatePreferences(defaults: defaults, personal: portable)
+        try require(
+            portableRecords.receipts?[item.id] == receipt && first.muted(item) && first.hidden(item)
+                && first.backup(item)?.path == portable.path && first.lastCheck == checked
+                && defaults.data(forKey: portableRecords.key("githubObservations"))
+                    == defaults.data(forKey: "githubObservations"),
+            "The first library lost existing update records during migration")
+        let second = SoftwareUpdates(defaults: defaults, personal: linked)
+        second.replace(with: direct)
+        var linkedRecords = LibraryUpdatePreferences(defaults: defaults, personal: linked)
+        try require(
+            linkedRecords.receipts?.isEmpty == true && !second.muted(item) && second.version(item) == nil
+                && second.backup(item) == nil && second.lastCheck == nil
+                && defaults.object(forKey: linkedRecords.key("githubObservations")) == nil,
+            "A second library inherited the first library’s history")
+        try second.record(next, for: item)
+        try require(second.count == 1, "A hidden release in another library suppressed a new reminder")
+        second.unavailable(item, error: GitHubUnavailable())
+        let resumed = SoftwareUpdates(defaults: defaults, personal: portable)
+        resumed.replace(with: direct)
+        try require(resumed.hidden(item) && resumed.muted(item), "Another library erased a saved reminder")
+
+        let curated = InstallReceipt(installed, pin: pin)
+        let independent = InstallReceipt(next)
+        try require(
+            portableRecords.store(curated, for: item.id) && linkedRecords.store(independent, for: item.id),
+            "Missing install records")
+        let reopened = LibraryUpdatePreferences(defaults: defaults, personal: portable.appendingPathComponent("."))
+        let other = LibraryUpdatePreferences(defaults: defaults, personal: linked)
+        let installedGame = try InstalledPackage(
+            folder: item.folder, kind: item.kind, receipt: reopened.receipts?[item.id])
+        try require(
+            installedGame.pin == pin && other.receipts?[item.id] == independent
+                && defaults.data(forKey: "githubReceipts") == original,
+            "A second installation of the same ID changed the original channel or legacy records")
+
+        let registry = portableRecords.key("githubReceipts")
+        guard let bytes = defaults.data(forKey: registry),
+            var ledger = try JSONSerialization.jsonObject(with: bytes) as? [String: Any],
+            var records = ledger["records"] as? [String: [String: Any]],
+            records[item.id]?.removeValue(forKey: "pin") != nil
+        else { throw CartridgeError("Missing pinned ledger fixture") }
+        ledger["records"] = records
+        let stripped = try JSONSerialization.data(withJSONObject: ledger)
+        defaults.set(stripped, forKey: registry)
+        let damaged = SoftwareUpdates(defaults: defaults, personal: portable)
+        damaged.replace(with: direct)
+        try require(
+            !damaged.receiptsValid && damaged.packages.isEmpty && defaults.data(forKey: registry) == stripped,
+            "A removed pin silently reverted to branch updates")
+        defaults.removeObject(forKey: registry)
+        try require(
+            !SoftwareUpdates(defaults: defaults, personal: portable).receiptsValid
+                && SoftwareUpdates(defaults: defaults, personal: linked).receiptsValid,
+            "A missing registry was recreated or damaged an unrelated library")
+        print(
+            "PASS legacy update migration and isolated receipts, reminders, history and recovery across libraries")
+    }
+
     private static func checkShopReminders(
         _ c: Console, game: Cartridge, direct: UpdateInventory, next: GitHubRelease
     ) throws {
@@ -48,7 +145,7 @@ extension ConsoleChecks {
         guard let malformed else { throw CartridgeError("Missing receipt fixture") }
         let invalid = try JSONSerialization.data(withJSONObject: malformed)
         defaults.set(invalid, forKey: "githubReceipts")
-        let blocked = SoftwareUpdates(defaults: defaults)
+        let blocked = SoftwareUpdates(defaults: defaults, personal: c.personal)
         blocked.replace(with: direct)
         try require(
             !blocked.receiptsValid && blocked.packages.isEmpty && blocked.message != nil
@@ -56,14 +153,18 @@ extension ConsoleChecks {
             "An unreadable pin lost installation records or switched to direct updates")
 
         defaults.set(bytes, forKey: "githubReceipts")
+        let scope = LibraryUpdatePreferences(defaults: defaults, personal: c.personal)
+        guard let records = scope.receipts, records == ledger else {
+            throw CartridgeError("Missing receipt history")
+        }
         let inventory = UpdateInventory(
             checkout: nil, installed: nil, systemVersion: "Test", games: [game], controllers: c.hub.catalog,
-            receipts: ledger)
+            receipts: records)
         guard let item = inventory.packages.first, item.pin == pin else {
             throw CartridgeError("Missing pinned game")
         }
         func restart() -> SoftwareUpdates {
-            let updates = SoftwareUpdates(defaults: defaults)
+            let updates = SoftwareUpdates(defaults: defaults, personal: c.personal)
             updates.console = c
             updates.shopsChanged()
             updates.replace(with: inventory)
@@ -102,12 +203,15 @@ extension ConsoleChecks {
             tag: PublishedTag(name: "v1.1", commit: next.revision.commit))
         try restored.record(tagged, for: item, afterAccessReview: true)
         let evidence = try JSONDecoder().decode(
-            [String: UpdateObservation].self, from: defaults.data(forKey: "githubObservations") ?? Data())
+            [String: UpdateObservation].self, from: defaults.data(forKey: scope.key("githubObservations")) ?? Data()
+        )
         store.shops = [current]
         try require(
             evidence[key]?.applies(to: item) == true && restart().count == 0,
             "A gated check lost its tag history or allowed an update outside the shop")
         print("PASS damaged receipt protection, shop startup order, pin changes, removal and access review")
+        try checkLibraryUpdatePreferences(
+            c, direct: direct, installed: old, next: next, pin: pin, observations: evidence)
     }
 
     static func checkUpdates(_ host: ConsoleWindow) async throws {
@@ -144,7 +248,7 @@ extension ConsoleChecks {
         try require(software.count == 0 && item.updatePolicy == .version, "Same version raised a badge")
         let future = "9999.1"
         try software.record(try release("1.1", minimum: future), for: item)
-        let locked = SoftwareUpdates(defaults: c.defaults)
+        let locked = SoftwareUpdates(defaults: c.defaults, personal: c.personal)
         locked.replace(with: list)
         let action = c.packageActions(for: item.id).first { $0.id == "install" }
         try require(
@@ -185,7 +289,7 @@ extension ConsoleChecks {
         try require(c.panel?.captureLabel == "Updates", "A settings screenshot leaked the selected package")
         try choose("hide")
         try require(software.count == 0 && software.hidden(item), "A hidden version still appears")
-        let restored = SoftwareUpdates(defaults: c.defaults)
+        let restored = SoftwareUpdates(defaults: c.defaults, personal: c.personal)
         restored.replace(with: list)
         try restored.record(try release("1.1.0+docs"), for: item)
         try require(restored.count == 0 && restored.hidden(item), "Hidden version lost on restart")

@@ -71,6 +71,10 @@ public struct ControllerCatalog: Equatable, Sendable {
     /// Import only the manifest we validated. Companions, links and programs
     /// from the selected folder never enter the library. No replacements.
     public func install(_ selection: URL) throws -> ControllerProfile {
+        try install(selection, pinned: false)
+    }
+
+    func install(_ selection: URL, pinned: Bool) throws -> ControllerProfile {
         let data = try ControllerProfile.read(selection)
         let profile = try ControllerProfile(data: data, bundled: false)
         let fresh = ControllerCatalog(bundled: bundled, personal: personal)
@@ -85,6 +89,8 @@ public struct ControllerCatalog: Equatable, Sendable {
         try fm.createDirectory(at: staging, withIntermediateDirectories: false)
         defer { try? fm.removeItem(at: staging) }
         try data.write(to: staging.appendingPathComponent("Controller.xml"), options: .withoutOverwriting)
+        if pinned { try ShopPinMarker.mark(staging, checkout: false) }
+        try Task.checkCancellation()
         try fm.moveItem(at: staging, to: destination)
         return profile
     }

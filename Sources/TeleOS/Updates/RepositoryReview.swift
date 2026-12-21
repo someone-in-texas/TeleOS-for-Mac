@@ -11,11 +11,14 @@ final class RepositoryReview: NSObject {
     let consent: NSButton
     let address: NSTextField
 
-    init(_ release: GitHubRelease, updating old: InstalledPackage?, pin: ShopPin? = nil) {
+    init(
+        _ release: GitHubRelease, updating old: InstalledPackage?, pin: ShopPin? = nil,
+        controllerShop: ShopRevision? = nil
+    ) {
         let kind = release.info.kind
         let revision = release.revision
-        let heading: String
-        let action: String
+        var heading: String
+        var action: String
         var risk: String
         switch kind {
         case .game:
@@ -65,6 +68,15 @@ final class RepositoryReview: NSObject {
                 risk += " This checks a branch. It may include work in progress."
             }
             details += "\nFuture alerts  \(next)"
+        }
+        if let controllerShop, pin != nil, kind != .system, old == nil {
+            heading = "Approve this version for controller installation?"
+            action = "Approve for Controller"
+            risk =
+                "This saves approval without installing. Anyone with a controller can then install this exact version. "
+                + risk
+            details +=
+                "\nShop  \(controllerShop.revision.source.url)\nCatalog  \(controllerShop.revision.branch)  ·  \(controllerShop.revision.short)"
         }
         alert.messageText = heading
         alert.informativeText = risk

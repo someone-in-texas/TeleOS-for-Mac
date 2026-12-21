@@ -13,7 +13,7 @@ struct ShopObjects {
 
     init(
         _ fixture: UpdateFixture, policy: String = "version", version: String = "1.0", manifest: String? = nil,
-        mode: String = "100755"
+        mode: String = "100755", readme: String = "Overview"
     )
         throws
     {
@@ -48,7 +48,7 @@ struct ShopObjects {
         let game = try folder([("100644 cartridge.xml", blob(fixture.game())), ("40000 site", page)])
         tree = try folder([
             ("100644 .gitignore", blob("Ignored")), ("40000 Local Game", game),
-            ("100644 TeleOS-Shop.xml", blob(xml)), ("100644 café.md", blob("")),
+            ("100644 README.md", blob(readme)), ("100644 TeleOS-Shop.xml", blob(xml)), ("100644 café.md", blob("")),
             (mode + " review.command", blob("#!/bin/sh\nexit 1\n")),
         ])
         let header = "Example <test@example.invalid> 1760000000 +0000"
@@ -58,11 +58,17 @@ struct ShopObjects {
 
     func transport(
         owner: Int = 52, previous: String? = nil, mode: String = "100644", size: Int = 100, tag: String = "v1.0",
-        release: ShopObjects? = nil
+        release: ShopObjects? = nil, retained: ShopObjects? = nil, diverged: Bool = false
     ) -> ShopTransfer {
         let source = fixture.source
-        let published = release ?? self
-        let ancestor = release?.commit ?? previous ?? ""
+        let commit = self.commit
+        let tree = self.tree
+        let objects = fixture.checkout.appendingPathComponent(".git/objects")
+        let retainedCommit = retained?.commit
+        let other = (
+            commit: release?.commit ?? retainedCommit ?? commit, tree: release?.tree ?? retained?.tree ?? tree
+        )
+        let ancestor = release?.commit ?? retainedCommit ?? previous ?? ""
         let client = GitHubClient(
             http: { request, _ in
                 let url = try #require(request.url)
@@ -79,15 +85,15 @@ struct ShopObjects {
                 case prefix + "/git/ref/heads/main":
                     if let validator = request.value(forHTTPHeaderField: "If-None-Match") {
                         #expect(validator == "\"test-branch\"")
-                        return .notModified
+                        if retainedCommit == nil || retainedCommit == commit { return .notModified }
                     }
                     text = #"{"ref":"refs/heads/main","object":{"type":"commit","sha":"\#(commit)"}}"#
                     return .body(Data(text.utf8), etag: "\"test-branch\"")
-                case prefix + "/git/commits/" + commit, prefix + "/git/commits/" + published.commit:
+                case prefix + "/git/commits/" + commit, prefix + "/git/commits/" + other.commit:
                     let sha = url.lastPathComponent
-                    let root = sha == commit ? tree : published.tree
+                    let root = sha == commit ? tree : other.tree
                     text = #"{"sha":"\#(sha)","tree":{"sha":"\#(root)"}}"#
-                case prefix + "/git/trees/" + tree, prefix + "/git/trees/" + published.tree:
+                case prefix + "/git/trees/" + tree, prefix + "/git/trees/" + other.tree:
                     let root = url.lastPathComponent
                     #expect(url.query == "recursive=1")
                     text = """
@@ -96,7 +102,8 @@ struct ShopObjects {
                         """
                 case prefix + "/compare/" + commit + "..." + ancestor:
                     text = """
-                        {"status":"behind","behind_by":1,"ahead_by":0,"base_commit":{"sha":"\(commit)"},
+                        {"status":"\(diverged ? "diverged" : "behind")","behind_by":1,"ahead_by":0,
+                        "base_commit":{"sha":"\(commit)"},
                         "merge_base_commit":{"sha":"\(ancestor)"}}
                         """
                 case prefix + "/releases":
@@ -104,7 +111,7 @@ struct ShopObjects {
                         [{"tag_name":"\(tag)","draft":false,"prerelease":false,"published_at":"2026-01-01T00:00:00Z"}]
                         """
                 case prefix + "/git/ref/tags/" + tag:
-                    text = #"{"ref":"refs/tags/\#(tag)","object":{"type":"commit","sha":"\#(published.commit)"}}"#
+                    text = #"{"ref":"refs/tags/\#(tag)","object":{"type":"commit","sha":"\#(other.commit)"}}"#
                 default:
                     throw CartridgeError("Unexpected catalog fixture request.")
                 }
@@ -112,12 +119,12 @@ struct ShopObjects {
             }, token: "fixture")
         var result = ShopTransfer(cache: cache, client: client)
         result.transfer = { destination, requested, _ in
-            #expect(requested.source == source && [commit, published.commit].contains(requested.commit))
-            let objects = fixture.checkout.appendingPathComponent(".git/objects")
-            for bucket in try fixture.fm.contentsOfDirectory(at: objects, includingPropertiesForKeys: nil)
+            #expect(requested.source == source && [commit, other.commit].contains(requested.commit))
+            let fm = FileManager.default
+            for bucket in try fm.contentsOfDirectory(at: objects, includingPropertiesForKeys: nil)
             where bucket.lastPathComponent.count == 2 {
                 let path = ".git/objects/" + bucket.lastPathComponent
-                try fixture.fm.copyItem(at: bucket, to: destination.root.appendingPathComponent(path))
+                try fm.copyItem(at: bucket, to: destination.root.appendingPathComponent(path))
             }
         }
         return result
@@ -269,5 +276,96 @@ struct ShopTransferTests {
         let parent = accepted.catalog.root.deletingLastPathComponent().deletingLastPathComponent()
         #expect(try f.fm.contentsOfDirectory(atPath: parent.path).count == 1)
         #expect(try ShopTransfer.cached(accepted.revision, in: data.cache).updatePolicy == .release)
+    }
+}
+
+struct ShopRecoveryTests {
+    private func evict(_ original: ShopObjects) async throws -> ShopRegistration {
+        let result = try await original.transport().fetch(source: original.fixture.source)
+        let shop = try ShopSubscription(result.catalog, reviewed: result.revision)
+        let registration = ShopRegistration(shop, checked: Date(), etag: result.etag)
+        let saved = try JSONDecoder().decode(ShopRegistration.self, from: JSONEncoder().encode(registration))
+        try ShopTransfer.prune(result.revision, in: original.cache)
+        #expect(throws: CartridgeError.self) { try saved.reopen(in: original.cache) }
+        return saved
+    }
+
+    @Test func aReadmeOnlyTipRebuildsTheExactAcceptedTree() async throws {
+        let f = try UpdateFixture()
+        defer { f.finish() }
+        _ = try f.start()
+        let original = try ShopObjects(f, readme: "Accepted")
+        let saved = try await evict(original)
+        let reviewed = try #require(saved.record.reviewed)
+        let head = try ShopObjects(f, readme: "Unreleased")
+        let result = try await head.transport(retained: original).fetch(
+            source: f.source, previous: reviewed, policy: saved.record.policy,
+            etag: saved.etag, recovering: saved.record)
+        #expect(result.revision == reviewed && result.etag == nil)
+        let shop = try saved.record.recovering(result.catalog, reviewed: result.revision)
+        #expect(shop.arrivals.isEmpty && shop.catalog.entries.first?.packageID == "example.demo")
+        let reopened = try saved.reopen(in: original.cache)
+        let file = reopened.catalog.root.appendingPathComponent("README.md")
+        #expect(try String(contentsOf: file, encoding: .utf8) == "Accepted")
+        let namespace = reopened.catalog.root.deletingLastPathComponent().deletingLastPathComponent()
+        #expect(try f.fm.contentsOfDirectory(atPath: namespace.path).count == 1)
+    }
+
+    @Test func newerEligibleCatalogDoesNotNeedTheEvictedTree() async throws {
+        let f = try UpdateFixture()
+        defer { f.finish() }
+        _ = try f.start()
+        let original = try ShopObjects(f, version: "1.9")
+        let saved = try await evict(original)
+        let head = try ShopObjects(f, version: "1.10")
+        var transfer = head.transport(retained: original)
+        let export = transfer.transfer
+        let expected = head.commit
+        transfer.transfer = { destination, requested, client in
+            #expect(requested.commit == expected)
+            try export(destination, requested, client)
+        }
+        let result = try await transfer.fetch(
+            source: f.source, previous: saved.record.reviewed, etag: saved.etag, recovering: saved.record)
+        let updated = try saved.record.recovering(result.catalog, reviewed: result.revision)
+        #expect(result.revision.revision.commit == head.commit && updated.catalog.version == "1.10")
+        #expect(result.revision.validator(result.etag) != nil)
+        #expect(throws: CartridgeError.self) { try saved.reopen(in: original.cache) }
+    }
+
+    @Test func recoveryRequiresCurrentOwnershipAncestryAndTheExactOriginalFiles() async throws {
+        let f = try UpdateFixture()
+        defer { f.finish() }
+        _ = try f.start()
+        let original = try ShopObjects(f)
+        let saved = try await evict(original)
+        let head = try ShopObjects(f, readme: "New head")
+        for var invalid in [
+            head.transport(owner: 53, retained: original), head.transport(retained: original, diverged: true),
+        ] {
+            invalid.transfer = { _, _, _ in Issue.record("Unverified source reached the transfer.") }
+            await #expect(throws: CartridgeError.self) {
+                try await invalid.fetch(source: f.source, previous: saved.record.reviewed, recovering: saved.record)
+            }
+        }
+
+        let changed = try ShopObjects(f, policy: "commit")
+        await #expect(throws: CartridgeError.self) {
+            try await changed.transport(retained: original).fetch(
+                source: f.source, previous: saved.record.reviewed, recovering: saved.record)
+        }
+
+        var missing = head.transport(retained: original)
+        let export = missing.transfer
+        let unavailable = original.commit
+        missing.transfer = { destination, requested, client in
+            // Only the new tip is available, despite the two manifests being identical.
+            if requested.commit == unavailable { throw GitHubUnavailable() }
+            try export(destination, requested, client)
+        }
+        await #expect(throws: CartridgeError.self) {
+            try await missing.fetch(source: f.source, previous: saved.record.reviewed, recovering: saved.record)
+        }
+        #expect(throws: CartridgeError.self) { try saved.reopen(in: original.cache) }
     }
 }

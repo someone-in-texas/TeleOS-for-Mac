@@ -77,6 +77,8 @@ The app refuses duplicate IDs in one library. The ID owns the save store, play h
 
 ## Listing a game in a shop
 
+Use distinct screenshots from actual play. Fill the source frame, let TeleOS fit it to the preview and write a short caption for each one. The [default-branch cover](SHOP-SPEC.md#refresh-cover-art-without-republishing-a-shop) can change without a shop edit. Each pinned game keeps its own screenshots and executable. A wishlist entry, age recommendation or controller approval cannot change the game’s network policy.
+
 Keep the title, developer, description, genre, player limits and controls in their usual fields. Add a single optional [`shopListing`](SHOP-SPEC.md#describe-an-item-in-its-package) directly inside `cartridge`. The [Orbit Relay example](Shops/Orbit%20Arcade/packages/Orbit%20Relay/cartridge.xml) includes two screenshots and age guidance. A separate listing icon affects only the shop. If omitted, the regular cover is used.
 
 Place listing images relative to `cartridge.xml`. You can keep them outside the runtime directory. Shop validation checks all of these files and the regular cover against the [shop media limits](SHOP-SPEC.md#paths-media-and-bounds), including 4 MiB per image. A preview never requires the game to start.

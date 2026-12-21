@@ -2,6 +2,29 @@ import CartridgeKit
 import Foundation
 
 extension Storefront {
+    struct UnpublishedChange: LocalizedError {
+        var errorDescription: String? {
+            "The shop changed. Its publisher needs to release a newer catalog version."
+        }
+    }
+
+    /// Linked GitHub packages refresh independently of catalog releases.
+    /// Local media, package declarations and theme bytes belong to the shop.
+    func matchesCatalog(_ candidate: ShopCatalog) -> Bool {
+        guard let catalog, catalog.manifestDigest == candidate.manifestDigest,
+            catalog.theme?.background == candidate.theme?.background, catalog.theme?.logo == candidate.theme?.logo,
+            catalog.theme?.music == candidate.theme?.music, catalog.entries.count == candidate.entries.count
+        else { return false }
+        for (saved, live) in zip(catalog.entries, candidate.entries) {
+            if case .folder = saved.source {
+                guard saved.package?.info == live.package?.info, saved.package?.icon == live.package?.icon,
+                    saved.package?.screenshots == live.package?.screenshots
+                else { return false }
+            }
+        }
+        return true
+    }
+
     static func saved(in library: ShopLibrary, bundle: URL, includeGallery: Bool = true) -> ([Storefront], Bool) {
         var list = [Storefront]()
         var failed = false
@@ -51,7 +74,8 @@ extension Storefront {
             let result = try await transfer.fetch(
                 source: previous.revision.source, previous: previous, policy: record.policy,
                 etag: registration.etag,
-                reusing: previous == GameGallery.seed ? subscription : nil
+                reusing: previous == GameGallery.seed ? subscription : nil,
+                recovering: subscription == nil ? record : nil
             )
             candidate = result.catalog
             remote = result.revision
@@ -64,6 +88,7 @@ extension Storefront {
         try Task.checkCancellation()
         if let shop = subscription, shop.reviewed == remote, shop.catalog.manifestDigest == candidate.manifestDigest
         {
+            guard matchesCatalog(candidate) else { throw UnpublishedChange() }
             return Storefront(shop, sample: sample, checked: Date(), etag: etag)
         }
         // An existing source changing its pin must first prove the same
@@ -88,6 +113,7 @@ extension Storefront {
                 if let remote, remote != shop.reviewed {
                     try? ShopTransfer.prune(remote, in: library.catalogs())
                 }
+                guard matchesCatalog(candidate) else { throw UnpublishedChange() }
             }
         } else {
             replacement = try record.recovering(candidate, reviewed: remote)
@@ -104,7 +130,7 @@ extension ShopStore {
         guard firstLoad == nil else { return }
         let library = library
         let bundle = Resources.shops
-        let includeGallery = !defaults.bool(forKey: "galleryRemoved")
+        let includeGallery = !defaults.bool(forKey: galleryRemovedKey)
         firstLoad = Task { [weak self] in
             let (saved, failed) = await Task.detached(priority: .utility) {
                 Storefront.saved(in: library, bundle: bundle, includeGallery: includeGallery)
@@ -116,6 +142,7 @@ extension ShopStore {
             if current == nil { source = saved.first?.id ?? "" }
             cursor = saved.firstIndex { $0.id == self.source } ?? 0
             loading = false
+            if active { console?.updateAudio() }
             console?.software.shopsChanged()
             console?.objectWillChange.send()
             warm()
@@ -269,7 +296,14 @@ extension ShopStore {
                 }
                 shops[i] = next
                 if changed {
-                    serial += 1
+                    invalidateConsent()
+                    // Rehydrating an evicted snapshot of the exact same commit
+                    // restores the UI, but the player hasn't changed their trust.
+                    let recovered = existing.catalog == nil && existing.reviewed == updated.reviewed
+                    if !recovered, let remote = existing.reviewed, controllerAccess.enabled(for: remote) {
+                        controllerAccess.forgetReviews(for: remote)
+                        savePermissions()
+                    }
                     previews = previews.filter { !$0.key.hasPrefix(id + "/") }
                     errors = errors.filter { !$0.key.hasPrefix(id + "/") }
                     console.software.shopsChanged()
@@ -302,7 +336,9 @@ extension ShopStore {
                 }
             } catch {
                 guard !Task.isCancelled, let i = shops.firstIndex(where: { $0.id == id }) else { return }
-                let text = existing.reviewed == nil ? "Check this shop’s local folder." : Self.failure(error)
+                let text =
+                    (error as? Storefront.UnpublishedChange)?.localizedDescription
+                    ?? (existing.reviewed == nil ? "Check this shop’s local folder." : Self.failure(error))
                 shops[i].error = text
                 if manual {
                     tell(text)
@@ -424,6 +460,17 @@ extension ShopStore {
         }
     }
 
+    /// A refreshed unpinned package may have fewer pictures than the cached
+    /// release. Keep the nearest still, or return to details if none remain.
+    func reconcilePictures(_ count: Int, item: ShopEntry, shop: String) {
+        guard source == shop, focus.item == item.id else { return }
+        if photo >= count { photo = max(0, count - 1) }
+        if count == 0, page == .picture {
+            page = .detail
+            changedPage()
+        }
+    }
+
     func adopt(_ card: ShopPreview, item: ShopEntry, shop: String) {
         guard let index = shops.firstIndex(where: { $0.id == shop }),
             var sub = shops[index].subscription,
@@ -441,6 +488,7 @@ extension ShopStore {
             shops[index].sync()
             errors[id] = nil
             previews[id] = fresh
+            reconcilePictures(fresh.screenshots.count, item: item, shop: shop)
             if !shops[index].sample { persist() }
             rememberAction()
         } catch {

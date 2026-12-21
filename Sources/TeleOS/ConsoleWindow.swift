@@ -227,6 +227,7 @@ final class ConsoleWindow: NSWindowController, NSWindowDelegate {
         console.stats.track(nil)
     }
     func windowDidMiniaturize(_ notification: Notification) {
+        console.shops.invalidateConsent()
         if console.state == .playing { console.home() }
         console.updateAudio()
     }
@@ -240,6 +241,7 @@ final class ConsoleWindow: NSWindowController, NSWindowDelegate {
         return true
     }
     func windowWillClose(_ notification: Notification) {
+        console.shops.invalidateConsent()
         powerProvider?.stop()
         powerProvider = nil
         if let monitor {
@@ -251,13 +253,20 @@ final class ConsoleWindow: NSWindowController, NSWindowDelegate {
 
     private func installMonitor() {
         monitor = NSEvent.addLocalMonitorForEvents(matching: [
-            .keyDown, .keyUp, .mouseMoved, .leftMouseDown, .rightMouseDown, .scrollWheel,
+            .keyDown, .keyUp, .mouseMoved, .leftMouseDown, .rightMouseDown, .otherMouseDown, .scrollWheel,
         ]) {
             [weak self] event in
             guard let self, let window = self.window, NSApp.isActive, window.isKeyWindow,
                 window.attachedSheet == nil, NSApp.modalWindow == nil,
                 event.window == window
             else { return event }
+            if self.console.shops.controllerPrompt != nil {
+                if event.type == .keyDown { self.keyBlock.insert(event.keyCode) }
+                if event.type != .mouseMoved && event.type != .keyUp {
+                    self.console.shops.cancelControllerConsent()
+                }
+                return nil
+            }
             if self.console.installing { return nil }
             switch event.type {
             case .mouseMoved, .leftMouseDown, .rightMouseDown, .scrollWheel:
@@ -337,6 +346,11 @@ final class ConsoleWindow: NSWindowController, NSWindowDelegate {
     }
 
     func routeKey(_ event: NSEvent) -> Bool {
+        if event.type == .keyDown, event.window == window, console.shops.controllerPrompt != nil {
+            keyBlock.insert(event.keyCode)
+            console.shops.cancelControllerConsent()
+            return true
+        }
         guard event.type == .keyDown, event.window == window, acceptsCommands, !editingText else { return false }
         let code = event.keyCode
         if event.isARepeat {
@@ -386,6 +400,9 @@ final class ConsoleWindow: NSWindowController, NSWindowDelegate {
                 switch event.charactersIgnoringModifiers?.lowercased() {
                 case "p" where console.panel == nil:
                     if !event.isARepeat { console.requestPowerOff() }
+                    return true
+                case "m" where console.browsingShops:
+                    if !event.isARepeat { console.shops.toggleMusic() }
                     return true
                 case "i": action = .details
                 case "[": action = .previous

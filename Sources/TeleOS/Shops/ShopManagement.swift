@@ -160,9 +160,9 @@ extension ShopStore {
         guard await persist(next).value else { return }
         serial += 1
         shops = next
-        if shop.gallerySource { defaults.removeObject(forKey: "galleryRemoved") }
+        if shop.gallerySource { defaults.removeObject(forKey: galleryRemovedKey) }
         source = shop.id
-        defaults.set(source, forKey: "lastShop")
+        defaults.set(source, forKey: lastShopKey)
         console?.software.shopsChanged()
         selector()
         tell("Shop added")
@@ -170,17 +170,21 @@ extension ShopStore {
 
     func remove(_ previous: Storefront) async {
         guard !previous.sample, previous.id == source else { return }
-        serial += 1
+        invalidateConsent()
+        if let remote = previous.reviewed {
+            controllerAccess.revoke(remote)
+            savePermissions()
+        }
         stopNetwork()
         let next = shops.filter { $0.id != previous.id }
         guard await persist(next, pruning: previous.reviewed).value else { return }
         shops = next
-        if previous.gallerySource { defaults.set(true, forKey: "galleryRemoved") }
+        if previous.gallerySource { defaults.set(true, forKey: galleryRemovedKey) }
         visited[previous.id] = nil
         previews = previews.filter { !$0.key.hasPrefix(previous.id + "/") }
         errors = errors.filter { !$0.key.hasPrefix(previous.id + "/") }
         source = shops.first?.id ?? ""
-        defaults.set(source, forKey: "lastShop")
+        defaults.set(source, forKey: lastShopKey)
         console?.software.shopsChanged()
         selector()
         tell("Shop removed. Installed packages are unchanged.")

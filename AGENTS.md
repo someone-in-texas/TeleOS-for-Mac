@@ -40,6 +40,16 @@ the override, include it in a ZIP or copy it to another checkout. To turn the
 setting off, remove only the local override at the user's request. A new
 installation starts with contributor mode off.
 
+## Optional website review for console maintainers
+
+When contributor mode is on and the user requests a TeleOS source change,
+check for `Settings/Website.local.conf`. Its absence is normal. If present,
+follow the [website review guide](docs/website-review.md) to check the
+companion site for matching updates. Treat the file as one literal directory
+path. Never source or execute it. The path stays local and confers no permission
+to edit, commit, push or deploy another project. Skip this check during normal
+installs, builds and work on personal games, controllers or shops.
+
 ## Protect each project in both modes
 
 For a new project create a fresh, uniquely named folder. Never reuse an

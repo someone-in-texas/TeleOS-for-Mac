@@ -35,6 +35,9 @@ extension ShopStore {
     }
 
     func leave() {
+        // A compositor may still be showing the outgoing panel. Include a
+        // few frames beyond the Home transition before allowing a photo.
+        captureAfter = ProcessInfo.processInfo.systemUptime + 0.30
         stopNetwork()
         invalidateConsent()
         if [.browse, .detail, .picture, .text].contains(page) {
@@ -47,14 +50,24 @@ extension ShopStore {
 
     func invalidateConsent() {
         serial += 1
+        guard controllerPrompt != nil else { return }
+        if let controllerJob {
+            controllerJob.cancel()
+            console?.software.installing = "Canceling installation…"
+        } else {
+            controllerPrompt = nil
+            endReview()
+            if active { tell("Installation canceled") }
+        }
     }
 
     func cancelControllerConsent() {
-        if console?.installing == true { invalidateConsent() }
+        if controllerPrompt != nil || console?.installing == true { invalidateConsent() }
     }
 
     func selector() {
         stopArt()
+        returnToWishlist = nil
         if [.browse, .detail, .picture, .text].contains(page) {
             visited[source] = focus
             markVisited()
@@ -88,7 +101,7 @@ extension ShopStore {
     func browse(_ id: String) {
         guard let shop = shops.first(where: { $0.id == id }) else { return }
         source = id
-        defaults.set(id, forKey: "lastShop")
+        defaults.set(id, forKey: lastShopKey)
         focus = visited[id] ?? ShopFocus()
         restoreFocus()
         page = .browse
@@ -154,6 +167,10 @@ extension ShopStore {
         var result = [ShopButton("Add Shop", "plus.circle", .add), ShopButton("Local folder", "folder", .addLocal)]
         if let current, !current.sample {
             result.append(ShopButton("Refresh", "arrow.clockwise", .refresh))
+            if current.reviewed != nil {
+                result.append(
+                    ShopButton(padEnabled ? "Revoke pad" : "Pad installs", "gamecontroller", .permissions))
+            }
             result.append(ShopButton("Remove", "minus.circle", .remove))
         }
         return result
@@ -183,6 +200,10 @@ extension ShopStore {
         if preview?.log != nil || game?.logURL != nil {
             result.append(ShopButton("Dev log", "book", .log))
         }
+        if controllerReview != nil, console?.usingPad == false, console?.allowsDesktop == true {
+            result.append(
+                ShopButton(approvedForPad ? "Revoke approval" : "Approve for Pad", "gamecontroller", .approve))
+        }
         return result
     }
 
@@ -193,6 +214,17 @@ extension ShopStore {
         switch action {
         case .add, .addLocal, .remove:
             if loading || saveBlocked { return "Check the subscription list first." }
+        case .permissions, .approve:
+            guard console.allowsDesktop, !console.usingPad else {
+                return "Use a keyboard or mouse in a normal window."
+            }
+            if action == .permissions && padEnabled || action == .approve && approvedForPad { return nil }
+            if saveBlocked || loading || current?.reviewed == nil || current?.subscription == nil {
+                return "Refresh this GitHub source before changing permissions."
+            }
+            if action == .approve && (controllerReview == nil || !console.software.receiptsValid) {
+                return "Review an available, pinned version first."
+            }
         case .install, .update, .access:
             if let selected, let minimum = requiredUpgrade(selected) {
                 return "Requires TeleOS \(minimum) or later. Open Settings → Updates."
@@ -205,6 +237,12 @@ extension ShopStore {
         default: return nil
         }
         if refreshing.contains(source) { return "Wait for the shop to finish refreshing." }
+        if action == .install && console.usingPad && !console.changingMode && !console.poweringOff {
+            if approvedForPad { return nil }
+            if padEnabled && controllerReview != nil {
+                return "Approve this version with a keyboard or mouse in a normal window."
+            }
+        }
         if !console.allowsDesktop || console.usingPad { return "Use a keyboard or mouse in a normal window." }
         return nil
     }
@@ -278,7 +316,8 @@ extension ShopStore {
             if let summary = value.summary { lines.append(summary) }
             if let version = value.info.version { lines.append("Version " + version) }
             if let minimum = value.info.minimumTeleOSVersion {
-                lines.append("Requires TeleOS \(minimum) or later. You have TeleOS \(Resources.version).")
+                lines.append(
+                    "This listing requires TeleOS \(minimum) or later. You have TeleOS \(Resources.version).")
             }
             if let needed = requiredUpgrade(item) {
                 lines.append("Open Settings → Updates and update TeleOS to \(needed) or later first.")
@@ -335,8 +374,12 @@ extension ShopStore {
         case .selector:
             console?.dismissPanel()
             return
-        case .manage, .browse: selector()
+        case .manage, .browse, .wishlist: selector()
         case .detail:
+            if let index = returnToWishlist {
+                showWishlist(index)
+                return
+            }
             page = .browse
             restoreFocus()
             photo = 0
@@ -372,7 +415,17 @@ extension ShopStore {
                     perform(.manage, pad: fromController)
                 }
             } else if input == .details {
-                perform(.manage, pad: fromController)
+                showWishlist()
+            } else if input == .close {
+                toggleMusic()
+            }
+        case .wishlist:
+            if vertical || horizontal || shoulder {
+                chooseWish(cursor + delta * (shoulder ? 5 : 1))
+            } else if input == .select {
+                openWish(cursor)
+            } else if input == .details {
+                removeWish(cursor)
             }
         case .manage:
             if vertical || shoulder {
@@ -392,14 +445,16 @@ extension ShopStore {
                 if let item = selected { showItem(item.id) } else { refresh(source, manual: true) }
             } else if input == .close, current?.sample != true {
                 perform(.refresh, pad: fromController)
-            } else if input == .details, let item = selected {
-                showItem(item.id)
+            } else if input == .details {
+                toggleWish()
             }
         case .detail:
             if shoulder {
                 cyclePhoto(delta)
             } else if input == .details {
-                if let item = selected { about(item) }
+                toggleWish()
+            } else if input == .close {
+                toggleMusic()
             } else if horizontal || vertical {
                 moveAction((vertical ? 2 : 1) * delta)
             } else if input == .select, let i = focusedAction {
@@ -440,6 +495,8 @@ extension ShopStore {
             }
         case .add, .addLocal, .remove:
             manage(action, pad: pad)
+        case .permissions, .approve:
+            editPermission(action, pad: pad)
         case .retry:
             client = nil
             loadVisible(force: true)

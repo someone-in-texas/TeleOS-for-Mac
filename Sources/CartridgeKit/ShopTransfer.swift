@@ -18,9 +18,15 @@ public struct ShopTransfer: Sendable {
 
     public func fetch(
         source: GitHubSource, previous: ShopRevision? = nil, policy: UpdatePolicy = .version, etag: String? = nil,
-        reusing accepted: ShopSubscription? = nil
+        reusing accepted: ShopSubscription? = nil, recovering record: ShopSubscription.Record? = nil
     ) async throws -> (catalog: ShopCatalog, revision: ShopRevision, etag: String?) {
         try Task.checkCancellation()
+        if let record {
+            try record.validate()
+            guard accepted == nil, previous != nil, record.reviewed == previous, record.policy == policy else {
+                throw CartridgeError("Check the original shop subscription before recovering its catalog.")
+            }
+        }
         let first = try await client.shopRevision(source: source, previous: previous, policy: policy, etag: etag)
         guard source.matches(first.revision.revision.source), previous?.accepts(first.revision) != false else {
             throw CartridgeError("The shop source changed. Review the owner and repository again.")
@@ -33,7 +39,8 @@ public struct ShopTransfer: Sendable {
         {
             return (accepted.catalog, first.revision, first.etag)
         }
-        return try await Self.worker.stage(self, first, discover: previous == nil && policy != .release)
+        return try await Self.worker.stage(
+            self, first, discover: previous == nil && policy != .release, recovering: record)
     }
 
     public static func cached(_ revision: ShopRevision, in cache: URL) throws -> ShopCatalog {
@@ -63,31 +70,46 @@ public struct ShopTransfer: Sendable {
     private static let worker = Worker()
 
     private actor Worker {
-        func stage(_ transfer: ShopTransfer, _ first: (revision: ShopRevision, etag: String?), discover: Bool)
-            async throws -> (catalog: ShopCatalog, revision: ShopRevision, etag: String?)
-        {
+        func stage(
+            _ transfer: ShopTransfer, _ first: (revision: ShopRevision, etag: String?), discover: Bool,
+            recovering record: ShopSubscription.Record?
+        ) async throws -> (catalog: ShopCatalog, revision: ShopRevision, etag: String?) {
             let changed = CartridgeError("The published shop differs from the reviewed source or identity.")
             var selected = first
             var expectedID: String?
-            // At most a development tip and the corresponding published release.
+            // At most the current tip and one published or previously accepted revision.
             for _ in 0..<2 {
                 try Task.checkCancellation()
                 let reviewed = selected.revision
+                let catalog: ShopCatalog
+                var work: URL?
+                defer { if let work { try? FileManager.default.removeItem(at: work) } }
                 if let existing = try? ShopTransfer.cached(reviewed, in: transfer.cache) {
-                    guard expectedID == nil || expectedID == existing.id else { throw changed }
-                    return (existing, reviewed, selected.etag)
+                    catalog = existing
+                } else {
+                    try Task.checkCancellation()
+                    try ShopSnapshot.preflight(await transfer.client.shopTree(reviewed.revision))
+                    try Task.checkCancellation()
+                    let box = try ShopTransfer.location(reviewed, cache: transfer.cache, create: true)
+                    let folder = box.deletingLastPathComponent().appendingPathComponent(
+                        UUID().uuidString, isDirectory: true)
+                    guard mkdir(folder.path, 0o700) == 0 else { throw ShopSnapshot.invalid }
+                    work = folder
+                    let staged = folder.appendingPathComponent("snapshot", isDirectory: true)
+                    catalog = try transfer.export(reviewed, under: folder, to: staged)
                 }
-                try Task.checkCancellation()
-                try ShopSnapshot.preflight(await transfer.client.shopTree(reviewed.revision))
-                try Task.checkCancellation()
-                let box = try ShopTransfer.location(reviewed, cache: transfer.cache, create: true)
-                let work = box.deletingLastPathComponent().appendingPathComponent(
-                    UUID().uuidString, isDirectory: true)
-                guard mkdir(work.path, 0o700) == 0 else { throw ShopSnapshot.invalid }
-                defer { try? FileManager.default.removeItem(at: work) }
-                let staged = work.appendingPathComponent("snapshot", isDirectory: true)
-                let catalog = try transfer.export(reviewed, under: work, to: staged)
                 guard expectedID == nil || expectedID == catalog.id else { throw changed }
+                if let record, record.policy == .version, let approved = record.reviewed {
+                    if reviewed == approved {
+                        _ = try record.restoring(catalog)
+                    } else if try !record.offers(catalog, reviewed: reviewed) {
+                        // shopRevision already verified ownership, visibility and
+                        // ancestry. A README-only tip cannot replace an evicted
+                        // snapshot. Rebuild the exact accepted tree without the tip's ETag.
+                        selected = (approved, nil)
+                        continue
+                    }
+                }
                 if discover && reviewed.tag == nil && catalog.updatePolicy == .release {
                     // Never substitute a development tip or its ETag for a
                     // release. Reuse these files only if the exact commit agrees.
@@ -97,8 +119,10 @@ public struct ShopTransfer: Sendable {
                     guard reviewed.accepts(selected.revision), selected.revision.tag != nil else { throw changed }
                     if reviewed.revision.commit != selected.revision.revision.commit { continue }
                 }
+                guard let work else { return (catalog, reviewed, selected.etag) }
                 _ = try ShopSubscription(catalog, reviewed: selected.revision)
-                let result = try transfer.store(staged, as: selected.revision)
+                let result = try transfer.store(
+                    work.appendingPathComponent("snapshot", isDirectory: true), as: selected.revision)
                 return (result, selected.revision, selected.etag)
             }
             throw changed

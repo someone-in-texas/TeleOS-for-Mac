@@ -2,7 +2,7 @@
 
 [Official website · teleos.games](https://teleos.games/)
 
-Turn a Mac into a living-room console. Pick a game, play solo or with friends, and press Home to suspend and resume. Comet Run and two controller profiles are included.
+Turn a Mac into a living-room console. Pick a game, play solo or with friends, and press Home to suspend and resume. Comet Run and two controller profiles are included. [Shops](#browse-shops) brings four free games to the TeleOS Game Gallery. See [what’s new in TeleOS 2.0](docs/releases/v2.0.0.md).
 
 [**How to install**](#how-to-install) · [Make Your First Game](#make-your-first-game)
 
@@ -87,7 +87,9 @@ Open **Settings → Updates → Check Now**. You can opt into daily checks and, 
 
 Open a game or controller in Updates to see what triggers an alert. Authors can choose [newer versions, published GitHub releases or every commit](docs/UPDATES.md#package-update-policies). With version alerts, a README edit stays quiet. The installation review shows any change to future alerts.
 
-Close any suspended game first. Use a mouse or keyboard in windowed mode to install. Review the exact GitHub address and commit each time. A TeleOS update asks again before building native code and restarting. The built-in game and controllers update with TeleOS. Independent projects follow their own GitHub origins, including forks. A shared folder can supply an optional `<repository>` URL. You can keep playing offline if a repository is unavailable.
+Console maintainers can end a commit message with [`TeleOS-Update: quiet`](docs/UPDATES.md) on its own line after a blank line. This skips a new reminder for that commit, regardless of which files changed. Earlier offers stay available.
+
+Close any suspended game first. Use a mouse or keyboard in windowed mode to install updates. Review the exact GitHub address and commit each time. A TeleOS update asks again before building native code and restarting. The built-in game and controllers update with TeleOS. Independent projects follow their own GitHub origins, including forks. A shared folder can supply an optional `<repository>` URL. You can keep playing offline if a repository is unavailable.
 
 ![Settings shows an available update for an example game](docs/images/updates.jpg)
 
@@ -165,7 +167,7 @@ Select a title to **Play**, **Go To** its Home cover, read its **Developer Log**
 
 ## Gallery
 
-Press **Capture** on a controller or **⇧⌘S** while playing or browsing TeleOS. Each press saves the contents of the foreground game or TeleOS screen. Home, All Games, Settings, Gallery and the developer log reader all record **TeleOS** and the screen name, even with a game selected or suspended. During play, screenshots identify the running game's ID, title and version when supplied. A confirmation appears after the file is saved.
+Press **Capture** on a controller or **⇧⌘S** while playing or browsing TeleOS. Each press saves the foreground game or TeleOS screen. TeleOS pauses capture in Shops and during software reviews. Home, All Games, Settings, Gallery and the developer log reader all record **TeleOS** and the screen name, even with a game selected or suspended. During play, screenshots identify the running game's ID, title and version when supplied. A confirmation appears after the file is saved.
 
 ![Gallery sorted by game with a filtered copy and TeleOS menu screenshots](docs/images/gallery.jpg)
 
@@ -223,9 +225,11 @@ TeleOS asks each supported Bluetooth Switch Pro Controller and HORIPAD to sleep.
 
 ## On a TV
 
+![The TeleOS Game Gallery on a TV with two white concept controllers on a coffee table](docs/images/game-night.jpg)
+
 In macOS Control Center, choose **Screen Mirroring**, select the AirPlay display and put TeleOS in full screen. Home scales to the window with room around the edges. **TV scaling** enlarges compatible game interfaces. Games can also manage their own resolution.
 
-Use **Settings** for automatic full-screen startup, quieter music, menu sounds or reduced motion. The speaker at the top of Home toggles the music. Reduce Motion in TeleOS or macOS stops the stars, the light traveling along the rings and the soft changes in the aurora and clouds.
+The controllers pictured here illustrate the design. Pair your own [supported controllers](#controllers) with the Mac. Use **Settings** for automatic full-screen startup, quieter music, menu sounds or reduced motion. The speaker at the top of Home toggles the music. Reduce Motion in TeleOS or macOS stops the stars, the light traveling along the rings and the soft changes in the aurora and clouds.
 
 In full screen, **Add Game**, **Import Controller**, **Show in Finder**, pairing and other desktop actions are unavailable. Gallery and screenshot capture work in either display mode. Game file pickers and downloads are unavailable. Normal in-game saving, wake, player lights, testing and Change Order remain available. Switch back with the mouse or ⌃⌘F to manage files.
 
@@ -277,13 +281,29 @@ The [TeleOS Game Gallery](https://github.com/someone-in-texas/TeleOS-Game-Galler
 
 ![The TeleOS Game Gallery with the Official seal alongside Orbit Arcade](docs/images/game-gallery.jpg)
 
+On a shelf or in details, press **X** or **I** to add or remove a favorite. Press it on the shop selector to open your **Wishlist**. A heart marks saved items. A new arrival means a listing appeared since your last visit. A new cover or a rearranged shelf leaves the marker alone.
+
+![Private offline wishlist with Orbit Relay and Orbit Pad](docs/images/wishlist.jpg)
+
+Use **Y** or **M** on the selector, or click its speaker, to mute music for just that shop. **Settings → Home music** sets the overall level. The Gallery has its own theme, [Starlane](docs/ART.md#teleos-game-gallery). Reduce Motion keeps the station still.
+
 You can remove the Gallery and add it back with its [repository address](https://github.com/someone-in-texas/TeleOS-Game-Gallery). For a complete offline shop, try **Orbit Arcade**. To add another shop, open **Manage Shops** in a normal window. Use **Add Shop** with a GitHub repository address, or choose **Local folder**. Check the owner, address and shop ID before accepting. For a private repository, sign in separately and opt into GitHub CLI in **Settings → Updates**. Never enter credentials into a URL.
 
 You can still view an installed game. Select **Play** or **Resume** to open your copy. When an update is available through the same source, review it before installing. If the new package needs a newer TeleOS, you can keep using your current copy. Choose **Settings → Updates** to upgrade TeleOS first. New arrivals in a shop are separate from software updates.
 
-Use the keyboard or mouse in a normal window to manage sources or install. Close any suspended game first and wait for screenshots to finish saving. Check the exact repository, version, commit and access in the review. Local listings install a separate copy. Removing a subscription leaves installed games, profiles, saves and authoring folders alone.
+Use a keyboard or mouse in a normal window to manage sources, install by default or approve an update. Close any suspended game first and wait for screenshots to finish saving. Check the exact repository, version, commit and access in the review. Local listings install a separate copy. Removing a subscription leaves installed games, profiles, saves and authoring folders alone.
 
 **⌘R** checks the selected shop. With automatic checks enabled, TeleOS refreshes a small number of stale shops and featured covers in the background after Home appears. Open a listing for its screenshots. The last verified catalog and cached previews remain available offline. See [updates and privacy](docs/UPDATES.md).
+
+### Install with a controller
+
+Controller installs start **off** for every shop. Enabling them lets anyone with a connected pad install versions you have approved, including in full screen. Games run code on your Mac. Only approve a source you trust.
+
+1. Use the mouse or keyboard in a normal window. In **Manage Shops**, choose a verified GitHub shop, select **Pad installs** and review the permission. This alone approves no games.
+2. Open a free, pinned game or controller profile that has no external access step. Choose **Approve for Pad**. Review the exact package, commit and access it needs.
+3. With a controller, select **Install**. The prompt starts on **Cancel**. Use **X** to inspect the sources, **B** to back out or move right and press **A** again to confirm. A disconnected pad cancels the request.
+
+Choose **Revoke approval** on an item or **Revoke pad** in Manage Shops to withdraw access. New versions, updates, access checks and shop changes need a desktop review. See [how approval works](SHOP-SPEC.md#controller-installation).
 
 ### Make a shop catalog
 
@@ -316,6 +336,8 @@ Time starts when a game loads and includes its own title screen and menus. TeleO
 Game saves use a separate persistent WebKit store for each cartridge ID. Keep that ID stable across updates. Browser saves and TeleOS saves are independent. When a game offers file export, you can use it in windowed mode to back up or transfer progress.
 
 ## More
+
+Maintaining the website too? Set an [optional local site path](docs/website-review.md) for an agent to check the guides and screenshots when changing TeleOS.
 
 [Cartridge specification](CARTRIDGE-SPEC.md) · [Controller specification](CONTROLLER-SPEC.md) · [Shop specification](SHOP-SPEC.md) · [Tests and hardware checks](docs/TESTING.md) · [Artwork and music](docs/ART.md)
 

@@ -52,6 +52,8 @@ extension ConsoleChecks {
         }
         c.openShops()
         try await checkIncludedShop(host)
+        try await checkShopPermissions(host)
+        try await checkShopPresentation(host)
         store.browse(sample.id)
         store.showItem(store.focus.item)
         try await picture("example")
@@ -215,6 +217,23 @@ extension ConsoleChecks {
         try require(store.installed(store.selected!), "Duplicate installation offered in the other shop")
         store.selector()
         store.browse(second.id)
+        let photo = root.appendingPathComponent("packages/Orbit Relay/orbit.jpg")
+        let savedPhoto = try Data(contentsOf: photo)
+        try Data(contentsOf: photo.deletingLastPathComponent().appendingPathComponent("relay.jpg")).write(to: photo)
+        store.refresh(second.id, manual: true)
+        await store.refreshJobs[second.id]?.value
+        try require(
+            store.current?.error == Storefront.UnpublishedChange().localizedDescription
+                && store.selected?.package?.screenshots.first == savedPhoto,
+            "An unversioned preview change was reported as current")
+        try savedPhoto.write(to: photo)
+        let changed = original.replacingOccurrences(of: "Night Market", with: "Market")
+        try changed.write(to: xml, atomically: true, encoding: .utf8)
+        store.refresh(second.id, manual: true)
+        await store.refreshJobs[second.id]?.value
+        try require(
+            store.current?.error == Storefront.UnpublishedChange().localizedDescription
+                && store.current?.name == "Night Market", "Changed XML needs a new catalog version")
         try Data("bad refresh".utf8).write(to: xml)
         store.refresh(second.id, manual: true)
         await store.refreshJobs[second.id]?.value
@@ -311,9 +330,40 @@ extension ConsoleChecks {
         try capture(host.homeView, "shops-upgrade-installed")
         store.perform(.picture, pad: false)
         try require(store.page == .picture && store.pictures.count == 1, "Missing single preview")
-        store.back()
+        guard let item = store.selected else { throw CartridgeError("No selected game") }
+        store.photo = 5
+        store.reconcilePictures(0, item: item, shop: "another shop")
+        try require(store.page == .picture && store.photo == 5, "Unrelated shop changed the selected photo")
+        store.reconcilePictures(1, item: item, shop: shop.id)
+        try require(store.page == .picture && store.photo == 0, "Lost the last remaining preview")
+        store.reconcilePictures(0, item: item, shop: shop.id)
+        try require(store.page == .detail && store.photo == 0, "Empty picture viewer after a refresh")
         store.perform(.update, pad: false)
         try require(!c.software.reviewing && !c.installing, "Incompatible update entered the installer")
+        guard let installed = store.package(item), installed.pin == nil else {
+            throw CartridgeError("Expected a directly installed copy")
+        }
+        let offered = try GitHubRelease(
+            repositoryID: 42, ownerID: 7,
+            revision: GitRevision(source: repo, branch: "main", commit: String(repeating: "b", count: 40)),
+            info: ReleaseInfo(
+                kind: .game, data: Data(xml.replacingOccurrences(of: ">1.0</version>", with: ">2.2</version>").utf8)
+            ))
+        c.usingPad = false
+        try c.software.record(offered, for: installed)
+        try require(
+            store.update(item) == "2.2" && store.requiredUpgrade(item) == nil
+                && store.restriction(.update) == nil,
+            "A separate shop revision blocked a compatible direct offer")
+        guard let decision = store.decision(updating: true, pad: false) else {
+            throw CartridgeError("Missing direct offer")
+        }
+        try store.authorize(decision)
+        try c.software.record(offer, for: installed)
+        try require(
+            store.requiredUpgrade(item) == "99" && (try? store.authorize(decision)) == nil,
+            "Accepted an incompatible direct offer")
+        print("PASS independent minimum versions and changed screenshot counts during browsing")
         store.perform(.play, pad: true)
         let playingOld = try await playing(c, id: sample.id)
         try require(playingOld.game.version == "1.0", "Replaced the working game")

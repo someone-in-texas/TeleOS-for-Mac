@@ -80,6 +80,12 @@ A no-dependency game can begin with these two files. Implement the game in `site
 
 If the request is for a new controller, apply the same project boundaries to a new `MyControllers/<name>/Controller.xml`. Read [the controller spec](../CONTROLLER-SPEC.md). A local mapping must use a supported data-driven driver. Do not patch TeleOS to add a protocol during an ordinary mapping request.
 
+## Prepare a shop listing
+
+If the author wants to feature an existing game in a shop, keep changes inside its own folder. Follow the [listing format](../SHOP-SPEC.md#describe-an-item-in-its-package). Choose an icon and a few real screenshots showing different moments. Check the full image for empty edges. Add concise captions, an age recommendation if the author has one and any input or network requirements. Avoid claims about support you have not tested. Only set [a minimum console version](../SHOP-SPEC.md#require-a-teleos-version) if the game depends on it.
+
+The shop can refresh a cover from the game’s default branch. Reviewed builds keep their own screenshots and software. Check the media license and [submission requirements](../SHOP-SPEC.md#submit-a-free-listing-to-the-game-gallery) with the author. Publishing the game, submitting a listing and changing a shop are separate decisions.
+
 ## Share only when the author wants to
 
 For independent GitHub packages, [version alerts](UPDATES.md#package-update-policies) keep development edits quiet. Raise the version with each playable release. A fresh branch install can still include work in progress. For an exact build, publish a stable release after the author's approval or distribute a reviewed, pinned snapshot.

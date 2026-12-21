@@ -1,6 +1,7 @@
 .build/
 .swiftpm/
 /Settings/Contributor.local.conf
+/Settings/Website.local.conf
 /MyCartridges/*
 !/MyCartridges/.gitkeep
 /MyControllers/*

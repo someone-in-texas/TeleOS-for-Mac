@@ -40,7 +40,8 @@ extension ShopScreen {
                     Spacer()
                     if store.shops.count > 3 {
                         Text("\(min(store.cursor + 1, store.shops.count)) / \(store.shops.count)").font(
-                            type(20, .bold))
+                            type(20, .bold)
+                        ).monospacedDigit()
                         icon("chevron.left", "Previous shop") { store.handle(.left, fromController: false) }
                         icon("chevron.right", "Next shop") { store.handle(.right, fromController: false) }
                     }
@@ -134,6 +135,7 @@ extension ShopScreen {
                             }
                         } label: {
                             Text("Collection \(store.rowIndex + 1) of \(rows.count)").font(type(20, .bold))
+                                .monospacedDigit()
                         }.menuStyle(.borderlessButton).fixedSize().controlSize(.large)
                             .padding(.horizontal, 19).frame(height: 44)
                             .background(ink.opacity(0.80), in: Capsule())
@@ -177,16 +179,20 @@ extension ShopScreen {
     func featured(_ item: ShopEntry) -> some View {
         VStack(alignment: .leading, spacing: 8) {
             HStack(spacing: 13) {
-                if let developer = item.package?.developer {
+                let facts = store.facts(item)
+                let repeated = !facts.isEmpty && item.package?.developer == store.title(item)
+                if repeated {
+                    Text(verbatim: facts).lineLimit(1)
+                } else if let developer = item.package?.developer {
                     Text(verbatim: developer).lineLimit(1)
                 } else if case .repository(let source) = item.source {
                     Text(verbatim: source.slug).lineLimit(1)
                 } else {
                     Text(item.kind.label)
                 }
-                if !store.facts(item).isEmpty {
+                if !repeated && !facts.isEmpty {
                     Circle().fill(muted).frame(width: 5, height: 5)
-                    Text(verbatim: store.facts(item)).foregroundStyle(muted).lineLimit(1)
+                    Text(verbatim: facts).foregroundStyle(muted).lineLimit(1)
                 }
                 if let state = store.status(item) {
                     Label(state, systemImage: statusSymbol(item))
@@ -197,8 +203,8 @@ extension ShopScreen {
             .font(type(20, .bold)).foregroundStyle(accent).minimumScaleFactor(0.75)
             Text(verbatim: store.title(item)).font(type(56, .bold)).tracking(-1)
                 .lineLimit(1).minimumScaleFactor(0.6)
-            Text(verbatim: store.caption(item)).font(type(24)).lineSpacing(3)
-                .lineLimit(3).fixedSize(horizontal: false, vertical: true).foregroundStyle(paper.opacity(0.94))
+            ShopExcerpt(text: store.caption(item), size: 24, width: 790, lines: 3)
+                .foregroundStyle(paper.opacity(0.94))
         }.shadow(color: .black.opacity(0.40), radius: 8, y: 3)
     }
 
@@ -249,6 +255,10 @@ extension ShopScreen {
                     .overlay(focusBorder(active, radius: 22))
                     .shadow(color: .black.opacity(0.32), radius: 13, y: 5)
                 HStack(spacing: 8) {
+                    if store.saved(item) {
+                        Image(systemName: "heart.fill").font(type(17, .bold)).foregroundStyle(accent)
+                            .accessibilityLabel("In wishlist")
+                    }
                     if state != nil {
                         Image(systemName: statusSymbol(item)).font(type(19, .bold)).foregroundStyle(
                             statusColor(item)

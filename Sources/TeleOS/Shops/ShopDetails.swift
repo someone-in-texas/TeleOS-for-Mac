@@ -5,35 +5,42 @@ extension ShopScreen {
     @ViewBuilder var detail: some View {
         if let item = store.selected {
             HStack(alignment: .top, spacing: 47) {
-                VStack(alignment: .leading, spacing: 15) {
+                VStack(alignment: .leading, spacing: store.detailButtons.count > 4 ? 11 : 15) {
                     HStack(spacing: 23) {
                         cover(item, size: 116).clipShape(RoundedRectangle(cornerRadius: 21))
                         VStack(alignment: .leading, spacing: 6) {
                             Text(verbatim: store.title(item)).font(type(39, .bold)).lineLimit(2).minimumScaleFactor(
                                 0.66)
                             if let name = item.package?.developer {
-                                Text(verbatim: name).font(type(21, .semibold)).foregroundStyle(muted).lineLimit(1)
+                                Text(verbatim: "By " + name).font(type(21, .semibold)).foregroundStyle(muted)
+                                    .lineLimit(1)
                             }
                         }
                     }
                     HStack(spacing: 12) {
+                        let facts = store.facts(item)
                         if let next = store.update(item), let installed = store.package(item) {
-                            Text("Installed \(installed.displayVersion)  →  \(next)").foregroundStyle(Color.amber)
+                            Text("Installed \(installed.displayVersion)  →  \(next)").monospacedDigit()
+                                .foregroundStyle(Color.amber)
                         } else if let state = store.status(item) {
                             Text(verbatim: state).foregroundStyle(store.update(item) != nil ? Color.amber : accent)
                         }
-                        Text(verbatim: store.facts(item)).foregroundStyle(muted)
+                        if !facts.isEmpty {
+                            if store.status(item) != nil {
+                                Rectangle().fill(muted.opacity(0.55)).frame(width: 1.5, height: 18)
+                            }
+                            Text(verbatim: facts).font(type(20, .semibold)).foregroundStyle(muted)
+                        }
                     }.font(type(20, .bold)).lineLimit(2).minimumScaleFactor(0.79)
                     // Keep the controls and version requirement in view.
                     // About always has the full text, including long summaries.
-                    Text(verbatim: store.caption(item)).font(type(23)).lineSpacing(4)
-                        .lineLimit(store.detailButtons.count > 4 ? 3 : 5).layoutPriority(-1)
+                    ShopExcerpt(
+                        text: store.caption(item), size: 23, width: panelWidth * 0.41,
+                        lines: store.detailButtons.count > 4 ? 3 : 5
+                    ).layoutPriority(-1)
                     if let minimum = store.requiredUpgrade(item) {
-                        let action =
-                            store.installed(item)
-                            ? "This update" : "This \(item.kind == .game ? "game" : "profile")"
                         Label(
-                            "\(action) requires TeleOS \(minimum) or later. Update TeleOS in Settings → Updates.",
+                            "Requires TeleOS \(minimum) or later. Open Settings\u{00a0}→\u{00a0}Updates.",
                             systemImage: "lock.fill"
                         )
                         .font(type(20, .bold)).foregroundStyle(Color.amber).lineLimit(3)
@@ -257,6 +264,13 @@ extension ShopScreen {
                         if let error = source.error {
                             Text(verbatim: error).foregroundStyle(Color.amber).lineLimit(2)
                         }
+                        if source.reviewed != nil {
+                            Label(
+                                store.padEnabled
+                                    ? "Controller installs on for approved versions" : "Controller installs off",
+                                systemImage: "gamecontroller"
+                            ).font(type(20, .bold)).foregroundStyle(accent)
+                        }
                         if store.refreshing.contains(source.id) { ProgressView("Checking shop…") }
                         Text(
                             source.sample
@@ -269,7 +283,9 @@ extension ShopScreen {
             }.frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
             Text(
                 console.allowsDesktop && !pad
-                    ? "Review a GitHub repository or choose a local shop folder."
+                    ? (source?.reviewed != nil
+                        ? "Allow controller installations from this shop only after reviewing the source."
+                        : "Review a GitHub repository or choose a local shop folder.")
                     : "Use a keyboard or mouse in a normal window to change sources."
             )
             .font(type(20, .semibold)).foregroundStyle(muted)

@@ -163,7 +163,9 @@ struct ShopPinTests {
             await #expect(throws: CartridgeError.self) { try await client.candidate(for: old, pin: bad) }
             await #expect(throws: CartridgeError.self) { try await update.install(second, updating: old, pin: bad) }
         }
-        let direct = try InstalledPackage(folder: result.folder, kind: .game)
+        // An independent clone without a shop receipt still follows its own origin.
+        let direct = try InstalledPackage(folder: f.checkout, kind: .game)
+        #expect(direct.pin == nil && direct.source == f.source)
         await #expect(throws: CartridgeError.self) { try await client.candidate(for: direct, pin: next) }
         await #expect(throws: CartridgeError.self) { try await update.install(second, updating: direct, pin: next) }
         let reviewed = try await client.candidate(for: old, pin: next)
@@ -174,9 +176,56 @@ struct ShopPinTests {
         #expect(accepted.receipt.pin == next)
         #expect(try clone.revision(requireClean: true) == second.revision)
         #expect(try clone.git(["for-each-ref", "refs/remotes"]).isEmpty)
+        #expect(throws: CartridgeError.self) { try InstalledPackage(folder: accepted.folder, kind: .game) }
         #expect(throws: CartridgeError.self) {
             try InstalledPackage(folder: accepted.folder, kind: .game, receipt: result.receipt)
         }
+    }
+
+    @Test(arguments: [false, true])
+    func movedGameCannotLoseItsPinnedChannel(_ subtree: Bool) async throws {
+        let f = try UpdateFixture()
+        defer { f.finish() }
+        let repo = try f.start()
+        let path = subtree ? "Games/One" : nil
+        let prefix = path.map { $0 + "/" } ?? ""
+        let xml = f.game(repository: "https://github.com/other/Upstream")
+        try f.write(xml, "cartridge.xml")
+        if subtree { try f.write(xml, prefix + "cartridge.xml") }
+        try f.write("Playable", prefix + "site/index.html")
+        let release = try f.commit(repo)
+        let pin = try ShopPin(shopKey: key, commit: release.revision.commit, subdirectory: path)
+        let install = try installer(f, release, folder: path)
+        // A marker collision must abort activation without publishing the folder.
+        await #expect(throws: CartridgeError.self) {
+            try await install.install(
+                release, pin: pin,
+                authorize: {
+                    let stages = try f.fm.contentsOfDirectory(
+                        at: install.gamesFolder, includingPropertiesForKeys: nil)
+                    for stage in stages where stage.lastPathComponent.hasPrefix(".TeleOS-") {
+                        let folder = stage.appendingPathComponent(subtree ? "source" : "package", isDirectory: true)
+                        try ShopPinMarker.mark(folder, checkout: !subtree)
+                    }
+                })
+        }
+        #expect(try f.fm.contentsOfDirectory(atPath: install.gamesFolder.path) == ["Test Game"])
+        let result = try await install.install(release, pin: pin)
+        let moved = f.root.appendingPathComponent("Moved Game", isDirectory: true)
+        try f.fm.moveItem(at: result.folder, to: moved)
+        let game = try Cartridge(at: moved.appendingPathComponent("cartridge.xml"))
+        #expect(game.id == release.info.id)
+        if !subtree {
+            #expect(try Data(contentsOf: moved.appendingPathComponent(".git/teleos-shop-pin")).isEmpty)
+        }
+        let inventory = UpdateInventory(
+            checkout: nil, installed: nil, systemVersion: "", games: [game], controllers: f.catalog, receipts: [:])
+        #expect(inventory.packages.isEmpty && inventory.issues.count == 1)
+        #expect(throws: CartridgeError.self) {
+            try InstalledPackage(folder: moved, kind: .game, receipt: InstallReceipt(release))
+        }
+        let restored = try InstalledPackage(folder: moved, kind: .game, receipt: result.receipt)
+        #expect(restored.pin == pin && restored.source == f.source)
     }
 
     @Test func historicalReleasePinStillDetectsARetargetedTag() async throws {
@@ -325,6 +374,18 @@ struct ShopPinTests {
         await #expect(throws: CartridgeError.self) {
             try await update.client.candidate(for: restored, pin: nextPin)
         }
+        await #expect(throws: CartridgeError.self) {
+            try await update.install(
+                next, updating: old, pin: nextPin,
+                authorize: {
+                    let folders = try f.fm.contentsOfDirectory(
+                        at: update.gamesFolder, includingPropertiesForKeys: nil)
+                    for staged in folders where staged.lastPathComponent.hasPrefix(".TeleOS-") {
+                        try f.write("Unexpected", "source/.git/HEAD", under: staged)
+                    }
+                })
+        }
+        #expect(try String(contentsOf: folder.appendingPathComponent("site/index.html"), encoding: .utf8) == "1")
         let replaced = try await update.install(next, updating: old, pin: nextPin)
         let previous = try #require(replaced.backup)
         #expect(try String(contentsOf: previous.appendingPathComponent("site/index.html"), encoding: .utf8) == "1")
@@ -421,6 +482,66 @@ struct ShopPinTests {
         #expect(try f.fm.contentsOfDirectory(atPath: games.path) == ["Test Game"])
     }
 
+    @Test(
+        arguments: [false, true],
+        ["site/index.html", "site/game.js", "site/ignored.js", "new.js", ".assets/data.js"])
+    func rejectChangedGameFilesAfterApproval(_ subtree: Bool, _ path: String) async throws {
+        let f = try UpdateFixture()
+        defer { f.finish() }
+        let repo = try f.start()
+        let folder = subtree ? "Packages/Game" : nil
+        let prefix = folder.map { $0 + "/" } ?? ""
+        try f.write(f.game(), "cartridge.xml")
+        if subtree { try f.write(f.game(), prefix + "cartridge.xml") }
+        try f.write("site/ignored.js\n", prefix + ".gitignore")
+        for name in ["site/index.html", "site/game.js", ".assets/data.js"] {
+            try f.write("First", prefix + name)
+        }
+        let release = try f.commit(repo)
+        let pin = try ShopPin(shopKey: key, commit: release.revision.commit, subdirectory: folder)
+        let install = try installer(f, release, folder: folder)
+        let games = install.gamesFolder
+        await #expect(throws: CartridgeError.self) {
+            try await install.install(
+                release, pin: pin,
+                authorize: {
+                    let folders = try f.fm.contentsOfDirectory(at: games, includingPropertiesForKeys: nil)
+                    for staged in folders where staged.lastPathComponent.hasPrefix(".TeleOS-") {
+                        try f.write("Other", (subtree ? "source/" : "package/") + path, under: staged)
+                    }
+                })
+        }
+        #expect(try f.fm.contentsOfDirectory(atPath: games.path) == ["Test Game"])
+        // Tracked dotfiles are valid in a Git game and must survive an unchanged transfer.
+        let accepted = try await install.install(release, pin: pin)
+        let hidden = accepted.folder.appendingPathComponent(".assets/data.js")
+        #expect(try String(contentsOf: hidden, encoding: .utf8) == "First")
+    }
+
+    @Test func rejectCleanCloneOnADifferentBranchAtActivation() async throws {
+        let f = try UpdateFixture()
+        defer { f.finish() }
+        let repo = try f.start()
+        try f.write(f.game(), "cartridge.xml")
+        try f.write("Ready", "site/index.html")
+        let release = try f.commit(repo)
+        let install = try installer(f, release)
+        let games = install.gamesFolder
+        await #expect(throws: CartridgeError.self) {
+            try await install.install(
+                release,
+                authorize: {
+                    let folders = try f.fm.contentsOfDirectory(at: games, includingPropertiesForKeys: nil)
+                    for staged in folders where staged.lastPathComponent.hasPrefix(".TeleOS-") {
+                        let stagedRepo = GitCheckout(staged.appendingPathComponent("package"))
+                        try stagedRepo.git(["branch", "-m", "other"])
+                        #expect(try stagedRepo.revision(requireClean: true).branch == "other")
+                    }
+                })
+        }
+        #expect(try f.fm.contentsOfDirectory(atPath: games.path) == ["Test Game"])
+    }
+
     @Test func recheckSourceAndRevocationBeforePublishingXML() async throws {
         let f = try UpdateFixture()
         defer { f.finish() }
@@ -440,6 +561,11 @@ struct ShopPinTests {
         #expect(f.catalog.profiles.isEmpty)
         let result = try await importer.install(release, pin: pin)
         #expect(try f.fm.contentsOfDirectory(atPath: result.folder.path) == ["Controller.xml"])
+        #expect(throws: CartridgeError.self) { try InstalledPackage(folder: result.folder, kind: .controller) }
+        #expect(throws: CartridgeError.self) {
+            try InstalledPackage(
+                folder: result.folder, kind: .controller, receipt: InstallReceipt(release, xmlOnly: true))
+        }
         let installed = try InstalledPackage(folder: result.folder, kind: .controller, receipt: result.receipt)
         #expect(installed.pin == pin && installed.source == f.source && result.receipt.xmlOnly)
     }

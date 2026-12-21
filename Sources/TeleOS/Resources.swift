@@ -78,15 +78,16 @@ enum Resources {
 
     static let updateNotice = Notification.Name("com.someoneintexas.TeleOS.updateMarked")
     static let version: String = buildInfo.version
+    static let build: String = buildInfo.build
     static let versionLabel: String = buildInfo.label
-    private static let buildInfo: (version: String, label: String) = {
+    private static let buildInfo: (version: String, build: String, label: String) = {
         var info = Bundle.main.infoDictionary
         if !bundled, let data = try? Data(contentsOf: root.appendingPathComponent("Info.plist")) {
             info = try? PropertyListSerialization.propertyList(from: data, format: nil) as? [String: Any]
         }
         guard let version = info?["CFBundleShortVersionString"] as? String,
             let build = info?["CFBundleVersion"] as? String
-        else { return ("Development", "Development build") }
-        return (version, "Version \(version)  ·  Build \(build)")
+        else { return ("Development", "—", "Development build") }
+        return (version, build, "Version \(version)  ·  Build \(build)")
     }()
 }

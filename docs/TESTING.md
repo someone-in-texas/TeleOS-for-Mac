@@ -99,6 +99,13 @@ done
 * `PORTABLE=1 scripts/smoke.sh --offscreen --library` verifies the resource paths and launches only the trusted bundled Orbit Relay example in an isolated game session. It pauses, suspends, resumes, checks a six-turn finish and replays without adding a game to the library. Inspect `.build/previews/orbit-relay.png` for three right-pointing arrows and a beam reaching the moon.
 * To check ignore rules, copy only `.gitignore` and `MyShops/.gitkeep` to an empty disposable repository. Commit those files there. Initialize a separate repository at `MyShops/Projects/Test/` inside that copy, add a test manifest there and put a marker under `MyShops/Subscriptions/`. The disposable parent’s `git status --porcelain --untracked-files=all` should be empty. Its `git ls-files --stage MyShops` should list only a regular `.gitkeep`.
 
+### Check the storefront
+
+* Use **⌘B** while playing, change shop, open a listing and return to the same running document. Check a tall or bright background, a long title, contrast, motion reduction, muted Home, a muted shop and a catalog with no music. Return to Home and to the game. Check for silence after quitting. The audio test uses a simulated player for the fades and a real decoder without speaker output.
+* Save a wish, quit and reopen offline. Verify duplicate listings share a wish, removal shows **Unavailable** and restoring the source brings it back. Change the shelf order or cover without an arrival. Add a source and confirm only the new item is marked. Check that an evicted catalog recovers at the exact accepted commit.
+* Keep installation disabled by default. In an isolated library, test a keyboard review, mismatched source, removed pin, changed permissions, changing display mode, disconnect, a held A, a second controller, Cancel, withdrawal during transfer and final approval. Confirm the suspended game and pending capture restrictions. A stale local catalog may still be read but must never authorize a withdrawn download.
+* Inspect `shops-example.png`, `shops-upgrade-installed.png`, `shops-wishes.png`, `small-release-notes.png` and `tv-release-notes.png`. Check the image edges, version columns, last line, buttons, keyboard labels and enlarged preview. The app’s screenshot command is disabled while browsing or reviewing software. The test host captures its own disposable surfaces directly.
+
 ### Opt-in live Gallery check
 
 After `make check`, use the isolated debug app below for an integration run. This contacts the public Gallery and upstream sources, accepts only the exact reviewed launch set in disposable storage and runs those games in WebKit. Inspect the pins first. Keep this separate from the offline suite. Append `--shop-browse-only` to stop after the cache checks. Append `--shop-login` only to use an existing GitHub CLI login for a higher API quota. The check stores no GitHub credentials or account preference in your normal installation.
@@ -106,6 +113,8 @@ After `make check`, use the isolated debug app below for an integration run. Thi
 ```sh
 "build/TeleOS Checks.app/Contents/MacOS/TeleOS" --smoke --offscreen --shop-live
 ```
+
+Use **`--shop-edges`** for every detail and enlarged preview, and **`--shop-controller`** to include a desktop permission sheet, exact package approval, declined confirmation and confirmed installation from a simulated gamepad. Use disposable data only. The latter run requires installation, so omit `--shop-browse-only`.
 
 Confirm startup cover loading, 14 captioned stills reopened offline, removal and re-addition by URL, a canceled install, a personal Comet Run in a library without the built-in copy and all four game launches. Open Shops during play and resume the same document. Review the captures in `.build/previews/` privately.
 

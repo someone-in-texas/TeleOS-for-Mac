@@ -55,12 +55,12 @@ struct ShopRow: Identifiable {
 }
 
 enum ShopPage: Equatable {
-    case selector, manage, browse, detail, picture, text
+    case selector, manage, browse, detail, picture, text, wishlist
 }
 
 enum ShopAction: Equatable {
     case browse(String)
-    case manage, refresh, add, addLocal, remove, switchShop
+    case manage, refresh, add, addLocal, remove, switchShop, permissions, approve
     case play, install, update, picture, info, log, access, retry
 }
 
@@ -100,6 +100,18 @@ final class ShopStore: ObservableObject {
     @Published var loading = true
     @Published var refreshing = Set<String>()
     @Published var working = Set<String>()
+    @Published var mutedShops: Set<String>
+    let lastShopKey: String
+    let mutedKey: String
+    let galleryRemovedKey: String
+    let controllerKey: String
+    let wishlistKey: String
+    @Published var controllerAccess: ShopControllerAccess
+    @Published var controllerPrompt: ControllerPrompt?
+    var inputPlayer: Int?
+    var controllerJob: Task<Void, Never>?
+    @Published var wishlist: ShopWishlist
+    var returnToWishlist: Int?
     @Published var errors: [String: String] = [:]
     @Published var previews: [String: ShopPreview] = [:]
     var visited: [String: ShopFocus] = [:]
@@ -111,6 +123,7 @@ final class ShopStore: ObservableObject {
     var saveSequence = 0
     var artGeneration = 0
     var serial = 0
+    var captureAfter: TimeInterval = 0
     var messageSerial = 0
     var saveBlocked = false
     var lastWarm: Date?
@@ -121,12 +134,48 @@ final class ShopStore: ObservableObject {
         self.testing = testing
         self.defaults = defaults
         let base = testing ? personal : FileManager.default.urls(for: .cachesDirectory, in: .userDomainMask)[0]
+        let scope = ReleaseInfo.hash(Data(personal.standardizedFileURL.resolvingSymlinksInPath().path.utf8))
         let cache = base.appendingPathComponent("com.someoneintexas.TeleOS/Shops", isDirectory: true)
-            .appendingPathComponent(ReleaseInfo.hash(Data(personal.path.utf8)), isDirectory: true)
+            .appendingPathComponent(scope, isDirectory: true)
         library = ShopLibrary(personal: personal, cache: cache)
-        source = defaults.string(forKey: "lastShop") ?? ""
+        lastShopKey = "lastShop." + scope
+        mutedKey = "mutedShops." + scope
+        galleryRemovedKey = "galleryRemoved." + scope
+        source = defaults.string(forKey: lastShopKey) ?? ""
+        mutedShops = Set(defaults.stringArray(forKey: mutedKey) ?? [])
+        controllerKey = "shopController." + scope
+        wishlistKey = "wishlist." + scope
+        controllerAccess =
+            defaults.data(forKey: controllerKey).flatMap {
+                try? JSONDecoder().decode(ShopControllerAccess.self, from: $0)
+            }
+            ?? ShopControllerAccess()
+        wishlist =
+            defaults.data(forKey: wishlistKey).flatMap { try? JSONDecoder().decode(ShopWishlist.self, from: $0) }
+            ?? ShopWishlist()
         images.totalCostLimit = 70 * 1_048_576
         images.countLimit = 64
+    }
+
+    var music: Data? {
+        guard page != .wishlist, page != .manage, !mutedShops.contains(source), controllerPrompt == nil else {
+            return nil
+        }
+        return catalog?.theme?.music
+    }
+
+    func toggleMusic() {
+        guard let console, active, console.atHome, !console.software.reviewing, page != .wishlist, page != .manage,
+            catalog?.theme?.music != nil
+        else { return }
+        guard console.music > 0 else {
+            tell("Music is muted on Home. Raise the volume in Settings to hear this shop.")
+            return
+        }
+        if !mutedShops.insert(source).inserted { mutedShops.remove(source) }
+        defaults.set(mutedShops.sorted(), forKey: mutedKey)
+        console.updateAudio()
+        tell(music == nil ? "Music off for this shop" : "Music on for this shop")
     }
 
     var active: Bool { console?.browsingShops == true }
@@ -197,7 +246,13 @@ final class ShopStore: ObservableObject {
     func requiredUpgrade(_ entry: ShopEntry) -> String? {
         if installed(entry) {
             guard update(entry) != nil else { return nil }
-            if let item = package(entry), let need = console?.software.requiredUpgrade(item) { return need }
+            // A verified direct offer can differ from the shop's curated
+            // version. No minimum on that offer means the update is compatible.
+            if let item = package(entry), item.pin == nil,
+                let software = console?.software, software.display(item) != nil
+            {
+                return software.requiredUpgrade(item)
+            }
         }
         guard let info = entry.package?.info, info.requiresUpgrade(from: Resources.version) else { return nil }
         return info.minimumTeleOSVersion

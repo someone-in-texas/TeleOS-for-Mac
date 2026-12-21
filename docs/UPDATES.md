@@ -43,6 +43,20 @@ A shop version controls its shelves. Each listed package has its own revision. T
 
 On Home, automatic checks can revisit up to two stale catalog sources and the first four listings of a featured shelf per pass. Checks are normally daily. Disabling automatic checks stops background GitHub work. Opening a shop or a detail page loads the requested information, and **⌘R** requests a fresh check. Screenshots and developer notes load on demand. Private access always uses the existing GitHub CLI opt-in. A network error never grants permission to install from stale evidence.
 
+### Keep each installation separate
+
+TeleOS keeps GitHub installation records, curated pins, reminders and recovery paths per library. The first library opened after a 1.9.1 upgrade receives a copy of the previous shared records because that release did not record a library path. The original records remain intact. A second checkout or portable library starts independently. Check the source shown in Settings if you use several installations or change a library’s location. A damaged registry or missing expected pin pauses installation for review.
+
+Keep the original library and its settings together. A new pinned installation leaves an empty marker in `.git/teleos-shop-pin` for a checkout or a directory extended attribute for an exported game or controller. An export needs a volume that supports extended attributes. The marker stops a copy with a missing receipt from switching to direct updates. It carries no permissions. Older copies and transfers that strip this metadata lack that safeguard. If a receipt is missing, use the original library and restore its records from backup before updating. Check the source with the shop publisher if recovery is unavailable.
+
+The [wishlist](../SHOP-SPEC.md#wishlist), saved shop selection, theme mute and controller permissions are local to that library. Removing a shop revokes its controller permissions. A bookmarked listing can outlive its catalog. Neither choice changes the GitHub update channel of an installed package.
+
+### Review an installation
+
+A cached catalog can open offline. To install from a shop or take its pinned update, the console checks the current shop and package again before transfer and activation. A removed listing, a changed access rule, an unavailable GitHub revision or altered staging files stop the installation. Refresh the original shop and check the source. A local folder listing makes an independent copy.
+
+[Controller installs](../README.md#install-with-a-controller) are optional. They work only for an individually reviewed, pinned game or mapping. They never apply to updates, TeleOS builds or adding a source. A game may run code with network access when opened. A controller profile can change button assignments. Revoke permissions in a window with the keyboard or mouse.
+
 ## Package update policies
 
 Open an item in **Settings → Updates** to see its source, installed version and alert rule. Independent authors can set `updatePolicy` in the [cartridge](../CARTRIDGE-SPEC.md#choose-when-players-hear-about-an-update) or [controller](../CONTROLLER-SPEC.md#update-policy) manifest. This leaves the native TeleOS updater and bundled software on their existing path.
