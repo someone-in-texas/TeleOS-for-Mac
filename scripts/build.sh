@@ -40,7 +40,7 @@ gallery="Shops/Game Gallery"
 folders=(Shops "$gallery" "$gallery/assets")
 files=("$gallery"/{TeleOS-Shop.xml,NOTICE}
        "$gallery/assets"/{rings.webp,starlane.mp3,teleos.png}
-       "$gallery/assets"/{lantern-isles,comet-run,splitstone,sustain}.webp
+       "$gallery/assets"/{soccer-breaker,lantern-isles,comet-run,splitstone,sustain}.webp
        "$gallery/assets"/sustain-{piano,station,motel,lake}.webp)
 # Keep the offline fixture available to QA without adding an extra shop
 # or example packages to installations, including ordinary debug builds.

@@ -10,7 +10,57 @@ struct ShopConsentScreen: View {
     private let ink = Color(red: 0.025, green: 0.067, blue: 0.15)
 
     var body: some View {
-        let review = prompt.review
+        if let game = prompt.decision.trustedGame {
+            gameConfirmation(game)
+        } else if let review = prompt.review {
+            approvedVersion(review)
+        }
+    }
+
+    private func gameConfirmation(_ game: ShopGameOffer) -> some View {
+        let updating = prompt.decision.update
+        let shape = RoundedRectangle(cornerRadius: 34, style: .continuous)
+        return ZStack {
+            Color.night.opacity(0.34)
+            VStack(spacing: 30) {
+                HStack {
+                    Label(prompt.shopName, systemImage: "safari.fill")
+                        .lineLimit(1).truncationMode(.middle).foregroundStyle(accent)
+                    Spacer(minLength: 24)
+                    Label("Player \(prompt.player + 1)", systemImage: "gamecontroller.fill")
+                }.font(.system(size: 22, weight: .semibold, design: .rounded))
+                Divider()
+                VStack(spacing: 12) {
+                    Image(systemName: updating ? "arrow.triangle.2.circlepath" : "arrow.down.circle.fill")
+                        .font(.system(size: 60, weight: .medium)).foregroundStyle(accent)
+                    Text(verbatim: (updating ? "Update " : "Install ") + game.info.title + "?")
+                        .font(.system(size: 48, weight: .bold, design: .rounded))
+                        .lineLimit(2).minimumScaleFactor(0.65).multilineTextAlignment(.center)
+                    HStack(spacing: 16) {
+                        if let version = game.info.version {
+                            let prior = game.previous?.version.map { "v" + $0 + "  →  " } ?? ""
+                            Text(verbatim: prior + "v" + version).lineLimit(1).monospacedDigit()
+                            Text("·")
+                        }
+                        Text(game.info.allowsHTTPS ? "Requests HTTPS access" : "Plays offline")
+                    }.foregroundStyle(Color.mist)
+                }
+                HStack(spacing: 24) {
+                    choice("Cancel", active: !prompt.choseInstall)
+                    choice(prompt.decision.button, active: prompt.choseInstall)
+                }.padding(.top, 8)
+                Text("← →   Choose        B   Back        A   Select").foregroundStyle(Color.mist)
+            }
+            .font(.system(size: 21, weight: .semibold, design: .rounded)).foregroundStyle(.white)
+            .padding(40).frame(width: 820)
+            .background(ink.opacity(0.94), in: shape)
+            .overlay(shape.stroke(.white.opacity(0.22), lineWidth: 1.5))
+            .shadow(color: .black.opacity(0.28), radius: 36, y: 16)
+            .scaleEffect(l.s).frame(width: l.w, height: l.h)
+        }.frame(width: l.w, height: l.h).clipped().allowsHitTesting(false)
+    }
+
+    private func approvedVersion(_ review: ShopControllerAccess.Review) -> some View {
         let revision = review.receipt.revision
         return ZStack {
             ink

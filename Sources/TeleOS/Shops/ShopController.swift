@@ -4,7 +4,8 @@ import CartridgeKit
 struct ControllerPrompt {
     let id = UUID()
     let decision: ShopDecision
-    let review: ShopControllerAccess.Review
+    let review: ShopControllerAccess.Review?
+    let shopName: String
     let title: String
     let player: Int
     let connection: UUID
@@ -16,6 +17,7 @@ struct ControllerPrompt {
     /// The summary can shorten a branch or a deeply nested folder. Give
     /// every value an unabridged, read-only page before confirmation.
     var lines: [String] {
+        guard let review else { return [] }
         let package = review.receipt
         let shop = review.shop
         var fields = [
@@ -72,7 +74,7 @@ extension ShopStore {
         }
         controllerAccess = ShopControllerAccess()
         defaults.removeObject(forKey: controllerKey)
-        tell("Couldn’t save permissions. Controller installs are off.")
+        tell("Couldn’t save individual controller approvals.")
         return false
     }
 
@@ -90,7 +92,7 @@ extension ShopStore {
         if action == .permissions && padEnabled {
             invalidateConsent()
             controllerAccess.revoke(remote)
-            if savePermissions() { tell("Controller installs off. All approvals for this shop were removed.") }
+            if savePermissions() { tell("Individual approvals for this shop were removed.") }
             return
         }
         if let approval, controllerAccess.allows(approval) {
@@ -161,7 +163,7 @@ extension ShopStore {
 
                         Anyone with a controller can install versions you approve here, even in fullscreen. Games run code and may use the network. Mappings can change your controls.
 
-                        You’ll still review each exact version in a window first. Updates and changes to permissions always need a keyboard or mouse. Turn this off in Manage Shops to clear every approval for this shop.
+                        Review each exact version in a window first. This permission covers new installs only. Shop trust for games is a separate choice.
                         """
                     alert.addButton(withTitle: "Cancel")
                     alert.addButton(withTitle: "Allow Controller Installs")
@@ -182,9 +184,9 @@ extension ShopStore {
     func beginControllerInstall(_ action: ShopAction, decision: ShopDecision) {
         guard let console, let player = inputPlayer, console.hub.isConfirmPress(player),
             let connection = console.hub.connection(for: player),
-            console.usingPad, action == .install, decision.controller, !decision.update,
-            controllerPrompt == nil, controllerJob == nil, let item = selected,
-            let review = controllerReview, approvedForPad, restriction(.install) == nil
+            console.usingPad, decision.controller, action == (decision.update ? .update : .install),
+            controllerPrompt == nil, controllerJob == nil, let item = selected, let shop = current,
+            decision.trustedGame != nil || (!decision.update && approvedForPad), restriction(action) == nil
         else {
             tell(restriction(action) ?? "Review this version with a keyboard or mouse in a normal window.")
             return
@@ -194,7 +196,8 @@ extension ShopStore {
         console.software.reviewing = true
         console.hub.releaseInputs()
         controllerPrompt = ControllerPrompt(
-            decision: decision, review: review, title: title(item), player: player, connection: connection)
+            decision: decision, review: decision.trustedGame == nil ? controllerReview : nil,
+            shopName: shop.name, title: title(item), player: player, connection: connection)
         guard (try? authorize(decision)) != nil else {
             cancelControllerConsent()
             return
@@ -228,7 +231,7 @@ extension ShopStore {
             cancelControllerConsent()
             return
         }
-        if input == .details {
+        if input == .details, prompt.review != nil {
             controllerPrompt?.choseInstall = false
             controllerPrompt?.detailsPage = prompt.detailsPage == nil ? 0 : nil
             console.hub.releaseInputs()
@@ -243,21 +246,23 @@ extension ShopStore {
             return
         }
         if input == .left || input == .right {
+            guard prompt.choseInstall != (input == .right) else { return }
             controllerPrompt?.choseInstall = input == .right
             console.hub.releaseInputs()
             console.audio.play(.move)
+            if console.menuHaptics { console.hub.pulse(.tick, player: player, connection: prompt.connection) }
             return
         }
         guard input == .select, console.hub.isConfirmPress(player) else { return }
-        guard prompt.choseInstall, canUseNetwork, let item = selected, let package = item.release,
-            let pin = prompt.review.receipt.pin
+        guard prompt.choseInstall, let item = selected,
+            canUseNetwork || (current?.reviewed == nil && item.release == nil)
         else {
             cancelControllerConsent()
             return
         }
         controllerPrompt?.working = true
         console.hub.releaseInputs()
-        console.software.installing = "Verifying the shop and approved version…"
+        console.software.installing = prompt.decision.progress ?? "Verifying the shop and approved version…"
         controllerJob = Task {
             defer {
                 controllerJob = nil
@@ -266,12 +271,18 @@ extension ShopStore {
             }
             do {
                 try authorize(prompt.decision)
+                if let game = prompt.decision.trustedGame {
+                    try await installTrustedGame(game, decision: prompt.decision)
+                    return
+                }
+                guard let review = prompt.review, let package = item.release, let pin = review.receipt.pin
+                else { throw CancellationError() }
                 let login = console.software.useLogin
                 let base = try await Task.detached(priority: .userInitiated) {
                     try GitHubClient(useGitHubCLI: login)
                 }.value
                 try authorize(prompt.decision)
-                let client = GameGallery.recognizes(prompt.review.shop) ? base.requiringPublicSources() : base
+                let client = GameGallery.recognizes(review.shop) ? base.requiringPublicSources() : base
                 try await activate(client, release: package, pin: pin, previous: nil, decision: prompt.decision)
             } catch is CancellationError {
                 tell("Installation canceled")
@@ -279,19 +290,25 @@ extension ShopStore {
                 tell(
                     Task.isCancelled
                         ? "Installation canceled"
-                        : "Couldn’t install. Refresh this shop and check the version in a window.")
+                        : "Couldn’t install. Refresh the shop and check the listing.")
             }
         }
     }
 
     func authorizeController(_ decision: ShopDecision) throws {
         guard let console, console.software.reviewing, console.usingPad, console.hub.active,
-            let prompt = controllerPrompt, decision == prompt.decision, !decision.update,
-            console.hub.connection(for: prompt.player) == prompt.connection,
-            controllerReview == prompt.review, approvedForPad, !loading, !refreshing.contains(source),
+            let prompt = controllerPrompt, decision == prompt.decision,
+            console.hub.connection(for: prompt.player) == prompt.connection, !loading, !refreshing.contains(source)
+        else { throw CancellationError() }
+        if decision.trustedGame != nil {
+            // authorize(_:) already rechecked the saved trust and exact offer.
+            guard prompt.review == nil else { throw CancellationError() }
+            return
+        }
+        guard !decision.update, let review = prompt.review, controllerReview == review, approvedForPad,
             let saved = defaults.data(forKey: controllerKey),
             let grants = try? JSONDecoder().decode(ShopControllerAccess.self, from: saved),
-            grants.allows(prompt.review)
+            grants.allows(review)
         else { throw CancellationError() }
     }
 }

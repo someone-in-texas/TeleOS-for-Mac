@@ -34,9 +34,15 @@ extension ShopScreen {
                     if let count = shop.catalog?.entries.count {
                         Text(count == 1 ? "1 listing" : "\(count) listings").font(type(21)).foregroundStyle(muted)
                     }
-                    if !store.arrivals.isEmpty {
-                        Label("New arrivals", systemImage: "sparkles").font(type(20, .bold)).foregroundStyle(accent)
+                    if store.unread(shop) {
+                        Label(
+                            shop.subscription?.hasArrivals == true ? "New arrivals" : "Unread",
+                            systemImage: "sparkles"
+                        )
+                        .font(type(20, .bold)).foregroundStyle(accent)
                     }
+                    Spacer(minLength: 8)
+                    notificationControls(shop)
                 }
                 Spacer()
                 HStack {
@@ -70,6 +76,27 @@ extension ShopScreen {
         }.frame(width: panelWidth, height: 545, alignment: .topLeading).position(x: 720, y: 410)
     }
 
+    @ViewBuilder private func notificationControls(_ shop: Storefront) -> some View {
+        let enabled = store.notificationsEnabled
+        let unread = store.unread(shop)
+        pill(
+            "Get notified about updates", symbol: enabled ? "bell.fill" : "bell.slash",
+            filled: store.focusedSelectorAction == .notifications, state: enabled, width: 384
+        ) { store.toggleNotifications() }
+        .accessibilityLabel("Get notified about updates")
+        .accessibilityValue(enabled ? "On" : "Off")
+        .accessibilityHint("Show new arrivals from this shop on Home.")
+        .accessibilityAddTraits(store.focusedSelectorAction == .notifications ? .isSelected : [])
+        .onHover { over in if over && console.pointerNavigation { store.selectorFocus = .notifications } }
+
+        pill(
+            unread ? "Mark as read" : "Mark as unread", symbol: unread ? "envelope.open" : "envelope.badge",
+            filled: store.focusedSelectorAction == .unread, width: 228
+        ) { store.toggleUnread() }
+        .accessibilityAddTraits(store.focusedSelectorAction == .unread ? .isSelected : [])
+        .onHover { over in if over && console.pointerNavigation { store.selectorFocus = .unread } }
+    }
+
     func shopCard(_ shop: Storefront, _ index: Int) -> some View {
         let active = store.focusedSelectorAction == nil && index == store.cursor
         let width = (panelWidth - 56) / 3
@@ -81,14 +108,21 @@ extension ShopScreen {
                 badge(shop.catalog?.theme?.logo, size: 72)
                 VStack(alignment: .leading, spacing: 8) {
                     Text(verbatim: shop.name).font(type(25, .bold)).lineLimit(2).minimumScaleFactor(0.72)
-                    if shop.official {
-                        Label("Official", systemImage: "checkmark.seal.fill")
-                            .font(type(18, .bold)).foregroundStyle(accent)
-                    } else {
-                        Text(verbatim: shop.source).font(type(17, .semibold)).foregroundStyle(muted).lineLimit(1)
+                    HStack(spacing: 8) {
+                        if shop.official {
+                            Label("Official", systemImage: "checkmark.seal.fill")
+                                .font(type(18, .bold)).foregroundStyle(accent)
+                        } else {
+                            Text(verbatim: shop.source).font(type(17, .semibold)).foregroundStyle(muted).lineLimit(
+                                1)
+                        }
+                        Spacer(minLength: 0)
+                        if store.unread(shop) {
+                            Image(systemName: "sparkles").font(type(19, .bold)).foregroundStyle(accent)
+                                .accessibilityLabel("Unread")
+                        }
                     }
                 }
-                Spacer(minLength: 0)
             }
             .padding(.horizontal, 23).frame(width: width, height: 142)
             .background {

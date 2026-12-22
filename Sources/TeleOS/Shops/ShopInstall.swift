@@ -12,6 +12,7 @@ struct ShopDecision: Sendable, Equatable {
     let update: Bool
     let fullscreen: Bool
     let controller: Bool
+    let trustedGame: ShopGameOffer?
 }
 
 extension Storefront {
@@ -44,14 +45,14 @@ extension Storefront {
     }
 
     /// Compare before normal update filtering. Even a same-version change to
-    /// a pin or access requirement needs fresh desktop review.
+    /// a pin or access requirement invalidates the current confirmation.
     func checkCatalog(_ latest: ShopCatalog, revision: ShopRevision) throws {
         guard let reviewed, reviewed.accepts(revision) else {
             throw CartridgeError("Check the original shop source and owner.")
         }
         if matchesCatalog(latest), reviewed == revision || registration.record.policy == .version { return }
         guard try registration.record.offers(latest, reviewed: revision) else { throw UnpublishedChange() }
-        throw CartridgeError("The shop changed. Refresh it and review the new version in a window.")
+        throw CartridgeError("The shop changed. Refresh it and review the new version.")
     }
 }
 
@@ -82,7 +83,8 @@ extension ShopStore {
         guard let selected, let catalog, let console else { return nil }
         return ShopDecision(
             serial: serial, shop: source, entry: selected.previewKey, revision: current?.reviewed,
-            digest: catalog.manifestDigest, update: updating, fullscreen: console.isFullscreen, controller: pad)
+            digest: catalog.manifestDigest, update: updating, fullscreen: console.isFullscreen, controller: pad,
+            trustedGame: trustedOffer(updating: updating))
     }
 
     func authorize(_ receipt: ShopDecision) throws {
@@ -96,6 +98,11 @@ extension ShopStore {
             let item = selected, item.kind != .system, installed(item) == receipt.update
         else { throw CancellationError() }
         if case .repository = item.source, !console.software.receiptsValid { throw CancellationError() }
+        if let offer = receipt.trustedGame {
+            guard !refreshing.contains(source), trustedOffer(updating: receipt.update) == offer else {
+                throw CancellationError()
+            }
+        }
         // A direct update can target a different revision than this listing.
         // The installer validates the exact fresh release before activation.
         if receipt.update {
@@ -117,9 +124,11 @@ extension ShopStore {
     func checkActivation(_ decision: ShopDecision, release: GitHubRelease, pin: ShopPin?) async throws {
         try authorize(decision)
         guard let shop = current, let console else { throw CancellationError() }
+        if let offer = decision.trustedGame { try offer.verify(release, pin: pin) }
         if decision.controller {
             guard let prompt = controllerPrompt, prompt.working, prompt.choseInstall,
-                selected?.release == release, pin != nil, pin == prompt.review.receipt.pin
+                decision.trustedGame != nil
+                    || (selected?.release == release && pin != nil && pin == prompt.review?.receipt.pin)
             else { throw CancellationError() }
         }
         try await shop.verifyCatalog(in: library, login: console.software.useLogin)
@@ -151,6 +160,10 @@ extension ShopStore {
         }
         if let problem = restriction(action) {
             tell(problem)
+            return
+        }
+        if let offer = receipt.trustedGame, action == .install || action == .update {
+            confirmTrustedGame(offer, decision: receipt, in: window)
             return
         }
         let old = action == .update ? package(item) : nil
@@ -278,21 +291,23 @@ extension ShopStore {
         let installer = GitHubInstaller(
             client: client, personal: console.personal, games: console.games,
             controllers: console.hub.catalog, teleOSVersion: Resources.version)
-        console.software.installing = "Preparing \(release.info.title)…"
+        console.software.installing = decision.progress ?? "Preparing \(release.info.title)…"
         console.updateAudio()
         let result = try await installer.install(
             release, updating: previous, pin: pin,
             authorize: { try await self.checkActivation(decision, release: release, pin: pin) },
             progress: { [weak console] text in
                 Task { @MainActor [weak console] in
-                    if console?.installing == true { console?.software.installing = text }
+                    if console?.installing == true && decision.trustedGame == nil {
+                        console?.software.installing = text
+                    }
                 }
             })
         console.software.installed(result, release: release)
         installed(release.info, previous: previous)
     }
 
-    private func installed(_ info: ReleaseInfo, previous: InstalledPackage?) {
+    func installed(_ info: ReleaseInfo, previous: InstalledPackage?) {
         guard let console else { return }
         if info.kind == .game {
             console.usePersonalCopy(of: previous)

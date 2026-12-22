@@ -149,7 +149,7 @@ Use a plain public HTTPS address with no credentials, port, query, escapes or fr
 
 The [official shop](https://github.com/someone-in-texas/TeleOS-Game-Gallery) currently features games made by the TeleOS development team only. All official games are free. There is no purchase, account or age verification step. The team follows a [maintenance checklist](https://github.com/someone-in-texas/TeleOS-Game-Gallery/blob/main/MAINTAINERS.md) for source identity, reviewed revisions, media rights, installation, access and playability.
 
-The [included snapshot](Shops/Game%20Gallery/TeleOS-Shop.xml) has four public sources. It carries the theme, catalog, credits, four fallback covers and four screenshots of Sustain. The other three listings load selected images from their reviewed repositories. A game already bundled with the console remains playable from its listing. The nested package path allows another build to install just that game.
+The [bundled snapshot](Shops/Game%20Gallery/TeleOS-Shop.xml) contains the theme, catalog, credits, fallback covers and four screenshots of Sustain. The other listings load selected images from their reviewed repositories. A game already bundled with the console remains playable from its listing. The nested package path allows another build to install just that game.
 
 TeleOS verifies the included bytes and the [console’s source definition](Sources/CartridgeKit/GameGallery.swift). Refreshing or adding the Gallery checks the public GitHub address, numeric owner and repository IDs, branch and accepted history. A changed owner or recreated repository fails verification. The last good catalog remains available. Copying the XML, publisher name or artwork never gives another shop the official seal or permission to install.
 
@@ -212,12 +212,20 @@ The [media limits](#paths-media-and-bounds) apply before rendering. Use captions
 
 ## Controller installation
 
-Installation starts in a normal window with a keyboard or mouse. The player can choose **Manage Shops → Pad installs** for one verified GitHub shop. This leaves the list of approved packages empty. On a compatible, pinned listing without an external access step, **Approve for Pad** opens a second review. A catalog cannot opt in or declare an approval.
+### Trust a shop for games
 
-* The preference follows the verified shop source, numeric GitHub identities and branch. Approval also binds the catalog and package revisions, owner, repository, package kind, ID, version, selected folder, manifest, network access and any release tag. A changed revision requires a fresh desktop review. Reopening the exact accepted snapshot preserves its approvals.
-* An approved controller action starts a separate TeleOS confirmation with **Cancel** selected. Only the initiating controller can select **Install** and confirm. A held button cannot approve. **X** shows the full sources. Leaving, switching input or losing that connection cancels the request.
-* The installer checks the live catalog, source, staged files, device connection and permissions again before activation. It never installs during a suspended session or a pending screenshot. A private or unavailable source must pass the same checks again.
-* **Revoke approval** removes one grant. **Revoke pad** removes the whole shop’s grants. Source changes, software updates, external access and new approvals always require desktop input. These controls apply equally to the official shop.
+The verified TeleOS Game Gallery starts trusted. Every manual addition, including a local folder or a previously removed Gallery, starts with **Trust this shop for game installs and updates** unchecked. Choosing it requires a separate warning and **Trust Shop** confirmation. Use **Settings → Manage Shops** with a keyboard or mouse in a normal window to grant or withdraw trust later. Revocation works offline.
+
+* Trust is a player preference for one library, source, catalog ID and update policy. GitHub sources bind the repository address, numeric owner and repository IDs and branch. Local sources bind the selected folder path. Consider who can change the files there. Only the verified Gallery identity qualifies for the default. XML, artwork, cached previews and names cannot grant permission.
+* Trust covers present and future game listings without an external access step. Games run code when opened and may use HTTPS. Anyone holding a controller can select **Install** or **Update** on an eligible game. The native confirmation displays the game, version and network access. It starts on **Cancel**. Move right and press **A** on the initiating controller to proceed. **About** still shows the source.
+* Each confirmation binds the displayed game, catalog and installed copy. The installer checks the live catalog, exact package, source history, permissions and staged files before activation. A held button, another controller, switching input, changing display mode or losing the connection cannot approve it. Close any suspended game and let pending screenshots finish first.
+* A pinned update follows the original shop and subdirectory. An unpinned GitHub listing keeps its developer channel and needs a matching installation receipt and version offer. Local folder games install as independent copies. Trust never overrides compatibility, an external access step, a changed source or local edits. Manual imports, controller profiles, system builds and Settings updates keep their own reviews.
+
+### Approve one version
+
+For a verified GitHub shop, **Pad installs** can grant narrower access. It starts with an empty list. Choose **Approve for Pad** on a compatible pinned game or mapping without an external step and review its exact source in a window. This permission binds both revisions, identities, package kind, ID, version, path, manifest, network access and any release tag. A new revision needs fresh approval. **X** shows the full sources on the controller confirmation.
+
+**Revoke approval** removes one grant. **Revoke pad** clears these individual grants. They are independent of game trust and cover new installations only. Removing a shop clears both permissions without deleting installed packages or saves.
 
 ## Wishlist
 
@@ -254,3 +262,5 @@ For a `version` shop, raise the catalog version whenever the XML, the shop’s o
 Removing a source releases its cached media when the prior snapshot is discarded. The subscription keeps the source’s kind, known ID, pin and revision evidence to catch conflicts if it reappears later. After 4,096 distinct historical sources, accepting another requires a fresh catalog review.
 
 `collectionRevision` is a digest of the sorted, distinct package kinds and sources across the shop. Reordering, repeated placements, renamed shelves, artwork, version changes and pin changes alone leave it unchanged. `arrivals` lists sources added since `markVisited()` in current display order. The initial catalog starts visited. Removing an entry alone creates no arrival. A catalog refresh never sets an installed software badge or a game’s unread dot.
+
+TeleOS remembers **Get notified about updates** for each shop in the player’s library. It starts on. Turning it off hides that shop’s automatic arrival alerts on Home. The **New arrivals** shelf and software update checks still work. **Mark as unread** sets a one-time Home reminder without changing which listings are new. A visit or **Mark as read** clears the reminder. The shop manifest cannot set these preferences.

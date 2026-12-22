@@ -7,7 +7,7 @@ public enum GameGallery {
     public static let folder = "Game Gallery"
     public static let seed: ShopRevision = {
         let source = try! GitHubSource(address)
-        let commit = "68b0440d763733f66d3e31f004d6ea4168243fb9"
+        let commit = "b787ae33de420c4ab0c47ee071278cb2bbbc7076"
         let revision = try! GitRevision(source: source, branch: "main", commit: commit)
         return try! ShopRevision(ownerID: 225_304_264, repositoryID: 1_504_715_970, revision: revision)
     }()
@@ -35,18 +35,21 @@ public enum GameGallery {
         else { throw CartridgeError("Check the Game Gallery source and its free, pinned listings.") }
     }
 
-    /// The first review build saved a registration for its bundled Gallery
-    /// without a disk snapshot. Carry forward only that exact release. Other
-    /// subscriptions, including newer versions, keep their own source.
+    /// Bundled registrations can lack an on-disk snapshot. Migrate only
+    /// exact previous seeds. A newer subscription keeps its own source.
     public static func restore(_ record: ShopSubscription.Record, in shops: URL) throws -> ShopSubscription? {
         if record.reviewed == seed {
             return try record.restoring(bundled(in: shops).catalog)
         }
-        guard recognizes(record.reviewed),
-            record.reviewed?.revision.commit == "8fc13f4f562d5efe2e1ae9e27205c29733e0fff3",
-            record.digest == "d2bf3b8644411cae91eb0fe1abe5a0ab747e095c093adb5e01844bfbe0d026f8",
-            record.version == "1.0.0"
-        else { return nil }
+        guard let previous = record.reviewed, recognizes(previous) else { return nil }
+        switch (record.version, previous.revision.commit, record.digest) {
+        case ("1.0.0", "8fc13f4f562d5efe2e1ae9e27205c29733e0fff3",
+            "d2bf3b8644411cae91eb0fe1abe5a0ab747e095c093adb5e01844bfbe0d026f8"),
+            ("1.1.0", "68b0440d763733f66d3e31f004d6ea4168243fb9",
+            "85b35475c021d7ad96bdcddb387c5af02f51aa1ac8dff93d5c31a6c077f58ef1"):
+            break
+        default: return nil
+        }
         return try record.recovering(bundled(in: shops).catalog, reviewed: seed)
     }
 
@@ -59,8 +62,8 @@ public enum GameGallery {
             [entry.presentation.artwork].compactMap { $0 } + entry.presentation.images
         }
         let media = ReleaseInfo.hash(Data(artwork.map(ReleaseInfo.hash).joined().utf8))
-        guard catalog.manifestDigest == "85b35475c021d7ad96bdcddb387c5af02f51aa1ac8dff93d5c31a6c077f58ef1",
-            media == "6a9ab5ecf23afb8d58f54850e51cd5bf07cc24bfa81d5661c261d082fdce403b",
+        guard catalog.manifestDigest == "b318853b366a370960ce736dd330f2c5038328df0bacd34b69f634efacecc857",
+            media == "97ffd491434736637d8252b3c843313fa12e13a7212365b6b76edd459ccec800",
             let theme = catalog.theme, let logo = theme.logo, let backdrop = theme.background,
             let music = theme.music,
             ReleaseInfo.hash(logo) == "d2c0677fd6867a87bf7128c8b41b92875c9a6c649b0b4f62bf869419729fa6c5",

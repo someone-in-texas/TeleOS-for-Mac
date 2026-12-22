@@ -54,7 +54,14 @@ extension ShopScreen {
                         Label(access.purpose.title, systemImage: "safari").font(type(18, .bold)).foregroundStyle(
                             Color.amber)
                     }
-                    if case .repository(let repo) = item.source {
+                    if item.kind == .game, store.trusted, item.access == nil {
+                        if let info = item.package?.info {
+                            Label(
+                                info.allowsHTTPS ? "Requests HTTPS access" : "Plays offline",
+                                systemImage: info.allowsHTTPS ? "network" : "gamecontroller")
+                                .lineLimit(1).font(type(18, .semibold)).foregroundStyle(muted)
+                        }
+                    } else if case .repository(let repo) = item.source {
                         Label(repo.slug, systemImage: "link").lineLimit(1).font(type(18, .semibold))
                             .foregroundStyle(muted)
                     } else if case .folder = item.source {
@@ -264,10 +271,15 @@ extension ShopScreen {
                         if let error = source.error {
                             Text(verbatim: error).foregroundStyle(Color.amber).lineLimit(2)
                         }
-                        if source.reviewed != nil {
+                        if !source.sample {
                             Label(
-                                store.padEnabled
-                                    ? "Controller installs on for approved versions" : "Controller installs off",
+                                store.trusted ? "Trusted for game installs and updates" : "Review each game’s source",
+                                systemImage: store.trusted ? "checkmark.shield.fill" : "shield"
+                            ).font(type(20, .bold)).foregroundStyle(accent)
+                        }
+                        if source.reviewed != nil && store.padEnabled {
+                            Label(
+                                "Individual controller approvals enabled",
                                 systemImage: "gamecontroller"
                             ).font(type(20, .bold)).foregroundStyle(accent)
                         }
@@ -283,13 +295,13 @@ extension ShopScreen {
             }.frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
             Text(
                 console.allowsDesktop && !pad
-                    ? (source?.reviewed != nil
-                        ? "Allow controller installations from this shop only after reviewing the source."
+                    ? (source?.sample == false
+                        ? "Trust a shop to install and update games with a controller. You’ll still confirm each download."
                         : "Review a GitHub repository or choose a local shop folder.")
                     : "Use a keyboard or mouse in a normal window to change sources."
             )
             .font(type(20, .semibold)).foregroundStyle(muted)
-            HStack(spacing: 18) {
+            HStack(spacing: 12) {
                 ForEach(Array(store.manageButtons.enumerated()), id: \.element.id) { index, button in
                     actionButton(button, index)
                 }

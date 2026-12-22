@@ -31,10 +31,31 @@ private enum Art {
     static let mark = NSImage(contentsOf: Resources.root.appendingPathComponent("Mark.png")) ?? NSImage()
 }
 
+/// Sweep a narrow highlight through the glyph, leaving the compass and
+/// focus ring still. Removing this layer also stops the repeating animation.
+private struct ArrivalShimmer: View {
+    var body: some View {
+        GeometryReader { box in
+            LinearGradient(
+                colors: [.clear, .white.opacity(0.62), .clear], startPoint: .leading, endPoint: .trailing
+            )
+            .rotationEffect(.degrees(18))
+            .phaseAnimator([false, true]) { shine, passing in
+                shine.offset(x: box.size.width * (passing ? 1.2 : -1.2))
+            } animation: { passing in
+                passing ? .linear(duration: 1.05).delay(3) : nil
+            }
+        }
+        .mask(Image(systemName: "sparkles"))
+        .accessibilityHidden(true)
+    }
+}
+
 struct HomeScreen: View {
     @ObservedObject var console: Console
     @ObservedObject var hub: ControllerHub
     @Environment(\.accessibilityReduceMotion) private var systemReduced
+    @Environment(\.controlActiveState) private var activeState
     var reduced: Bool { systemReduced || console.reducedMotion }
 
     var body: some View {
@@ -349,17 +370,22 @@ struct HomeScreen: View {
                             Image(systemName: full ? "arrow.down.right.and.arrow.up.left" : item.icon)
                                 .font(.system(size: 31 * l.s, weight: .medium))
                                 .foregroundStyle(toolColor(item))
-                            if item == .shops
-                                && console.shops.shops.contains(where: {
-                                    $0.subscription?.arrivals.isEmpty == false
-                                })
-                            {
-                                Image(systemName: "sparkles").font(l.font(24, .bold)).foregroundStyle(.mint)
-                                    .offset(x: 32 * l.s, y: -28 * l.s).accessibilityLabel("New arrivals")
-                            }
                             if active {
                                 Circle().stroke(Color.ice, lineWidth: 3 * l.s).padding(-5 * l.s)
                                     .shadow(color: .cyan, radius: 8 * l.s)
+                            }
+                            if item == .shops, let notice = console.shops.homeNotice {
+                                Image(systemName: "sparkles").foregroundStyle(.mint)
+                                    .overlay {
+                                        if !reduced, console.atHome, console.panel == nil,
+                                            !console.interactive || activeState != .inactive
+                                        {
+                                            ArrivalShimmer()
+                                        }
+                                    }
+                                    .font(l.font(24, .bold))
+                                    .shadow(color: .night, radius: 2 * l.s)
+                                    .offset(x: 32 * l.s, y: -28 * l.s).accessibilityLabel(notice)
                             }
                         }
                         .frame(width: 79 * l.s, height: 79 * l.s)

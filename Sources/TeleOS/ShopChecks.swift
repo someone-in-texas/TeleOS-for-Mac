@@ -53,6 +53,7 @@ extension ConsoleChecks {
         try await checkShopEntry(host)
         c.openShops()
         try await checkIncludedShop(host)
+        try await checkShopTrust(host)
         try await checkShopPermissions(host)
         try await checkShopPresentation(host)
         store.browse(sample.id)

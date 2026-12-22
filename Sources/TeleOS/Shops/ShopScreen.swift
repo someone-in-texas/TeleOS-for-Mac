@@ -119,15 +119,26 @@ struct ShopScreen: View {
         }
     }
 
-    func pill(_ title: String, symbol: String, filled: Bool = false, perform: @escaping () -> Void) -> some View {
+    func pill(
+        _ title: String, symbol: String, filled: Bool = false, state: Bool? = nil, width: CGFloat? = nil,
+        perform: @escaping () -> Void
+    ) -> some View {
         Button(action: perform) {
-            Label(title, systemImage: symbol).font(type(20, .bold)).lineLimit(1).minimumScaleFactor(0.8)
-                .padding(.horizontal, 21).frame(height: 48)
-                .foregroundStyle(filled ? ink : paper)
-                .background(filled ? accent : ink.opacity(0.76), in: Capsule())
-                .overlay(
-                    RoundedRectangle(cornerRadius: 24, style: .circular)
-                        .strokeBorder(.white.opacity(filled ? 0 : 0.33), lineWidth: 1.3))
+            HStack(spacing: 13) {
+                Label(title, systemImage: symbol).font(type(20, .bold)).lineLimit(1).minimumScaleFactor(0.8)
+                if let state {
+                    Text(state ? "On" : "Off").font(type(17, .heavy))
+                        .foregroundStyle(filled ? paper : (state ? ink : paper))
+                        .frame(width: 54, height: 32)
+                        .background(filled ? ink : (state ? accent : paper.opacity(0.18)), in: Capsule())
+                }
+            }
+            .padding(.leading, 21).padding(.trailing, state == nil ? 21 : 8).frame(width: width, height: 48)
+            .foregroundStyle(filled ? ink : paper)
+            .background(filled ? accent : ink.opacity(0.76), in: Capsule())
+            .overlay(
+                RoundedRectangle(cornerRadius: 24, style: .circular)
+                    .strokeBorder(.white.opacity(filled ? 0 : 0.33), lineWidth: 1.3))
         }.buttonStyle(.plain)
     }
 
@@ -255,7 +266,15 @@ struct ShopScreen: View {
                         Text(source.sample ? "Offline example" : "Included catalog")
                     }
                 } else if store.page == .selector {
-                    if console.suspended {
+                    if store.focusedSelectorAction == .notifications {
+                        Text("Show new arrivals from this shop on Home.")
+                    } else if store.focusedSelectorAction == .unread, source?.subscription?.hasArrivals == true {
+                        Text("Mark this shop’s new arrivals as seen.")
+                    } else if store.focusedSelectorAction == .unread, let source {
+                        Text(
+                            store.unread(source)
+                                ? "Clear this shop’s reminder." : "Remind me on Home until I visit.")
+                    } else if console.suspended {
                         Label("Game suspended", systemImage: "pause.circle")
                     } else {
                         Text("TeleOS").font(type(21, .bold))
@@ -288,6 +307,9 @@ struct ShopScreen: View {
                         hint(pad ? "Y" : "⌫", store.refreshing.contains(source.id) ? "Cancel" : "Retry", .close)
                     }
                 } else if store.page == .selector {
+                    if source != nil, !store.loading, store.focusedSelectorAction == nil {
+                        hint("↑", "Shop options", .up)
+                    }
                     if store.catalog?.theme?.music != nil {
                         hint(pad ? "Y" : "M", "Music", .close)
                     }
@@ -316,6 +338,8 @@ struct ShopScreen: View {
         switch store.page {
         case .selector:
             switch store.focusedSelectorAction {
+            case .notifications: return store.notificationsEnabled ? "Turn off" : "Turn on"
+            case .unread: return "Select"
             case .music: return "Toggle music"
             case .wishlist: return "Open"
             case .manage: return "Manage"

@@ -65,7 +65,8 @@ struct GameGalleryTests {
         #expect(bundled.catalog.id == "org.teleos.game-gallery" && bundled.catalog.updatePolicy == .version)
         #expect(
             bundled.catalog.entries.map(\.packageID) == [
-                "games.lantern-isles", "teleos.comet-run", "games.splitstone", "games.sustain",
+                "games.soccer-breaker", "games.lantern-isles", "teleos.comet-run", "games.splitstone",
+                "games.sustain",
             ])
         #expect(bundled.arrivals.isEmpty)
         let notice = try String(contentsOf: bundled.catalog.root.appendingPathComponent("NOTICE"), encoding: .utf8)
@@ -74,7 +75,7 @@ struct GameGalleryTests {
             #expect(entry.identity != nil && entry.previews.isEmpty)
             #expect(entry.genre != nil && entry.summary != nil)
             #expect(entry.presentation.cover?.mode == .fallback && entry.presentation.artwork != nil)
-            #expect(entry.captions.count == 4)
+            #expect(entry.captions.count == (entry.packageID == "games.soccer-breaker" ? 6 : 4))
             if entry.packageID == "games.sustain" {
                 #expect(entry.pictures.count == 4 && entry.presentation.screenshots?.source == .shop)
             } else {
@@ -113,8 +114,14 @@ struct GameGalleryTests {
         let upgraded = try #require(try restore(original))
         #expect(upgraded.reviewed == seed)
         #expect(upgraded.arrivals.map(\.id) == [first])
-        #expect(upgraded.catalog.version == "1.1.0")
+        #expect(upgraded.catalog.version == "1.2.0")
         #expect(try GameGallery.restore(upgraded.record, in: shops)?.arrivals.map(\.id) == [first])
+        object["version"] = "1.1.0"
+        object["digest"] = "85b35475c021d7ad96bdcddb387c5af02f51aa1ac8dff93d5c31a6c077f58ef1"
+        let legacy = "68b0440d763733f66d3e31f004d6ea4168243fb9"
+        let migrated = try #require(try restore(legacy))
+        #expect(migrated.arrivals.map(\.packageID) == ["games.soccer-breaker"])
+        #expect(try restore(original) == nil)
         #expect(try restore(later) == nil)
         object["version"] = "1.2.0"
         #expect(try restore(original) == nil)
@@ -131,7 +138,8 @@ struct GameGalleryTests {
         let alternate = shops.appendingPathComponent("Orbit Arcade/assets")
         for (file, replacement) in [
             ("assets/teleos.png", "orbit.png"), ("assets/rings.webp", "sky.webp"),
-            ("assets/sustain.webp", "sky.webp"), ("assets/sustain-motel.webp", "sky.webp"),
+            ("assets/soccer-breaker.webp", "sky.webp"), ("assets/sustain.webp", "sky.webp"),
+            ("assets/sustain-motel.webp", "sky.webp"),
             ("assets/starlane.mp3", "moonglow.mp3"), (ShopCatalog.manifest, ""),
         ] {
             let target = copy.appendingPathComponent(file)

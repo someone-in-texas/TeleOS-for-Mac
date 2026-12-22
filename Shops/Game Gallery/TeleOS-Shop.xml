@@ -3,7 +3,7 @@
   <id>org.teleos.game-gallery</id>
   <name>TeleOS Game Gallery</name>
   <publisher>TeleOS</publisher>
-  <version>1.1.0</version>
+  <version>1.2.0</version>
   <updatePolicy>version</updatePolicy>
   <description>Free games for TeleOS, handpicked for evenings on the couch. Play solo or bring a few friends.</description>
   <theme>
@@ -14,6 +14,23 @@
     <textColor>#F6FAFF</textColor>
   </theme>
   <collection name="Featured">
+    <cartridge id="games.soccer-breaker">
+      <repository>https://github.com/someone-in-texas/Soccer-Breaker-for-TeleOS</repository>
+      <identity owner="225304264" repository="1507639278"/>
+      <commit>69fb944cef72de0a3ba236fa483a2bed5a672a3f</commit>
+      <label>Soccer Breaker: Rebound</label>
+      <genre>Arcade</genre>
+      <description>Crack a tile and steer through the gap before the ball gets away. Hunt for stars across 100 rooms, play a tune with the ball or take on friends in Fuseball.</description>
+      <cover src="assets/soccer-breaker.webp" mode="fallback"/>
+      <screenshots source="repository">
+        <screenshot src="site/journal/first-break.png" caption="Bounce off the first yellow tile, then turn back for the door."/>
+        <screenshot src="site/journal/roof-garden.png" caption="Beat your friends to the glowing ring at sunset in Ground Rules."/>
+        <screenshot src="site/journal/tap-test.png" caption="Follow the notes across the organ pads in the Sound drawer."/>
+        <screenshot src="site/journal/rink-night.png" caption="Slip behind a panel before three bombs go off at Rink Night."/>
+        <screenshot src="site/journal/first-battle.png" caption="Watch the yellow line for Targ’s next roller."/>
+        <screenshot src="site/journal/front-porch.png" caption="Pick up both stars on your way across the Front Porch."/>
+      </screenshots>
+    </cartridge>
     <cartridge id="games.lantern-isles">
       <repository>https://github.com/someone-in-texas/Lantern-Isles-For-TeleOS</repository>
       <identity owner="225304264" repository="1504416979"/>
@@ -77,6 +94,10 @@
     </cartridge>
   </collection>
   <collection name="Couch multiplayer">
+    <cartridge id="games.soccer-breaker">
+      <repository>https://github.com/someone-in-texas/Soccer-Breaker-for-TeleOS</repository>
+      <commit>69fb944cef72de0a3ba236fa483a2bed5a672a3f</commit>
+    </cartridge>
     <cartridge id="games.splitstone">
       <repository>https://github.com/someone-in-texas/Splitstone-for-TeleOS</repository>
       <commit>d0ab8e782e9a96fc5376fcd05ee5158d8426ebb0</commit>

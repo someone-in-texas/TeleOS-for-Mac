@@ -133,6 +133,12 @@ final class Console: ObservableObject {
             audio.effectsEnabled = chimes
         }
     }
+    @Published var menuHaptics: Bool {
+        didSet {
+            defaults.set(menuHaptics, forKey: "menuHaptics")
+            if !menuHaptics { hub.stopMenuHaptics() }
+        }
+    }
     @Published var restoreLights: Bool {
         didSet {
             defaults.set(restoreLights, forKey: "restoreLights")
@@ -200,9 +206,12 @@ final class Console: ObservableObject {
         audio = MenuAudio(
             enabled: !testing
                 || CommandLine.arguments.contains("--preview") && !CommandLine.arguments.contains("--offscreen"))
-        defaults.register(defaults: ["music": 2, "chimes": true, "restoreLights": true, "tvScale": true])
+        defaults.register(defaults: [
+            "music": 2, "chimes": true, "menuHaptics": true, "restoreLights": true, "tvScale": true,
+        ])
         music = min(5, max(0, defaults.integer(forKey: "music")))
         chimes = defaults.bool(forKey: "chimes")
+        menuHaptics = defaults.bool(forKey: "menuHaptics")
         tvScale = defaults.bool(forKey: "tvScale")
         startFullscreen = defaults.bool(forKey: "fullscreen")
         restoreLights = defaults.bool(forKey: "restoreLights")

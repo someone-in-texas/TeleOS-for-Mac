@@ -2,7 +2,7 @@ import AppKit
 import CartridgeKit
 
 enum ShopSelectorAction {
-    case music, wishlist, manage
+    case notifications, unread, music, wishlist, manage
 }
 
 @MainActor
@@ -39,6 +39,7 @@ extension ShopStore {
     }
 
     func leave() {
+        returnToSettings = false
         // A compositor may still be showing the outgoing panel. Include a
         // few frames beyond the Home transition before allowing a photo.
         captureAfter = ProcessInfo.processInfo.systemUptime + 0.30
@@ -70,6 +71,7 @@ extension ShopStore {
     }
 
     func selector() {
+        returnToSettings = false
         stopArt()
         returnToWishlist = nil
         if [.browse, .detail, .picture, .text].contains(page) {
@@ -105,7 +107,9 @@ extension ShopStore {
     }
 
     var selectorActions: [ShopSelectorAction] {
-        catalog?.theme?.music == nil ? [.wishlist, .manage] : [.music, .wishlist, .manage]
+        var controls: [ShopSelectorAction] = current == nil ? [] : [.notifications, .unread]
+        if catalog?.theme?.music != nil { controls.append(.music) }
+        return controls + [.wishlist, .manage]
     }
 
     var focusedSelectorAction: ShopSelectorAction? {
@@ -203,7 +207,10 @@ extension ShopStore {
         var result = [ShopButton("Add Shop", "plus.circle", .add), ShopButton("Local folder", "folder", .addLocal)]
         if let current, !current.sample {
             result.append(ShopButton("Refresh", "arrow.clockwise", .refresh))
-            if current.reviewed != nil {
+            result.append(ShopButton(trusted ? "Untrust" : "Trust shop", "checkmark.shield", .trust))
+            if current.reviewed != nil,
+                !trusted || padEnabled || catalog?.entries.contains(where: { $0.kind == .controller }) == true
+            {
                 result.append(
                     ShopButton(padEnabled ? "Revoke pad" : "Pad installs", "gamecontroller", .permissions))
             }
@@ -236,7 +243,9 @@ extension ShopStore {
         if preview?.log != nil || game?.logURL != nil {
             result.append(ShopButton("Dev log", "book", .log))
         }
-        if controllerReview != nil, console?.usingPad == false, console?.allowsDesktop == true {
+        if controllerReview != nil, trustedOffer(updating: false) == nil,
+            console?.usingPad == false, console?.allowsDesktop == true
+        {
             result.append(
                 ShopButton(approvedForPad ? "Revoke approval" : "Approve for Pad", "gamecontroller", .approve))
         }
@@ -248,6 +257,12 @@ extension ShopStore {
     func restriction(_ action: ShopAction) -> String? {
         guard let console else { return "Return to Home first." }
         switch action {
+        case .trust:
+            guard current?.sample == false, console.allowsDesktop, !console.usingPad else {
+                return "Use a keyboard or mouse in a normal window."
+            }
+            if trusted { return nil }
+            if loading || saveBlocked || current?.subscription == nil { return "Refresh this shop first." }
         case .add, .addLocal, .remove:
             if loading || saveBlocked { return "Check the subscription list first." }
         case .permissions, .approve:
@@ -273,8 +288,11 @@ extension ShopStore {
         default: return nil
         }
         if refreshing.contains(source) { return "Wait for the shop to finish refreshing." }
-        if action == .install && console.usingPad && !console.changingMode && !console.poweringOff {
-            if approvedForPad { return nil }
+        if (action == .install || action == .update) && console.usingPad,
+            !console.changingMode, !console.poweringOff
+        {
+            if trustedOffer(updating: action == .update) != nil { return nil }
+            if action == .install && approvedForPad { return nil }
             if padEnabled && controllerReview != nil {
                 return "Approve this version with a keyboard or mouse in a normal window."
             }
@@ -410,6 +428,11 @@ extension ShopStore {
         case .selector:
             console?.dismissPanel()
             return
+        case .manage where returnToSettings:
+            guard let console else { return }
+            console.present(.settings)
+            console.row = console.choices.firstIndex { $0.id == "manageShops" } ?? 0
+            return
         case .manage, .browse, .wishlist: selector()
         case .detail:
             if let index = returnToWishlist {
@@ -446,6 +469,8 @@ extension ShopStore {
                 moveSelector(input)
             } else if input == .select {
                 switch focusedSelectorAction {
+                case .notifications: toggleNotifications()
+                case .unread: toggleUnread()
                 case .music: toggleMusic()
                 case .wishlist: showWishlist()
                 case .manage: perform(.manage, pad: fromController)
@@ -535,7 +560,7 @@ extension ShopStore {
             } else {
                 refresh(source, manual: true)
             }
-        case .add, .addLocal, .remove:
+        case .add, .addLocal, .remove, .trust:
             manage(action, pad: pad)
         case .permissions, .approve:
             editPermission(action, pad: pad)

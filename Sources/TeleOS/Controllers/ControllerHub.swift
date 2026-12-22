@@ -79,6 +79,7 @@ final class ControllerHub: NSObject, ObservableObject {
         let profile: ControllerProfile?
         let switchLayout: Bool
         let rumble: ControllerRumble?
+        var lastMenuPulse = -TimeInterval.infinity
         var battery: PadBattery?
         var warned = false
         var gate = InputGate()
@@ -408,6 +409,26 @@ final class ControllerHub: NSObject, ObservableObject {
             return
         }
         rumble.play(effect, completion: completion)
+    }
+
+    /// Menu feedback never uses a cartridge's actuator handle. Check the
+    /// connection again in case the action swapped or disconnected a pad.
+    func pulse(_ cue: MenuHaptic, player: Int, connection: UUID) {
+        guard active, !inGame, !shuttingDown, slots.seats.indices.contains(player),
+            let key = slots.seats[player], let device = devices[key], device.connection == connection,
+            let motor = device.rumble
+        else { return }
+        let now = ProcessInfo.processInfo.systemUptime
+        guard now - device.lastMenuPulse >= 0.075 else { return }
+        device.lastMenuPulse = now
+        // GameController can be driving a Pro Controller before HID connects.
+        let model = device.model ?? device.profile?.driver.model
+        motor.play(cue.effect(for: model)) { _ in }
+    }
+
+    func stopMenuHaptics() {
+        guard !inGame else { return }
+        for device in devices.values { device.rumble?.stop() }
     }
 
     func releaseInputs(startingAt first: Int = 0) {

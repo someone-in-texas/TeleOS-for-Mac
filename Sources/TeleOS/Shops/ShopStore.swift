@@ -60,7 +60,7 @@ enum ShopPage: Equatable {
 
 enum ShopAction: Equatable {
     case browse(String)
-    case manage, refresh, add, addLocal, remove, switchShop, permissions, approve
+    case manage, refresh, add, addLocal, remove, switchShop, trust, permissions, approve
     case play, install, update, picture, info, log, access, retry
 }
 
@@ -102,9 +102,19 @@ final class ShopStore: ObservableObject {
     @Published var refreshing = Set<String>()
     @Published var working = Set<String>()
     @Published var mutedShops: Set<String>
+    @Published private var quietShops: Set<String> {
+        didSet { defaults.set(quietShops.sorted(), forKey: quietShopsKey) }
+    }
+    @Published private var reminders: Set<String> {
+        didSet { defaults.set(reminders.sorted(), forKey: remindersKey) }
+    }
     let lastShopKey: String
     let mutedKey: String
+    private let quietShopsKey: String
+    private let remindersKey: String
     let galleryRemovedKey: String
+    let trustPrefix: String
+    var returnToSettings = false
     let controllerKey: String
     let wishlistKey: String
     @Published var controllerAccess: ShopControllerAccess
@@ -141,9 +151,14 @@ final class ShopStore: ObservableObject {
         library = ShopLibrary(personal: personal, cache: cache)
         lastShopKey = "lastShop." + scope
         mutedKey = "mutedShops." + scope
+        quietShopsKey = "quietShops." + scope
+        remindersKey = "shopReminders." + scope
         galleryRemovedKey = "galleryRemoved." + scope
+        trustPrefix = "shopTrust." + scope + "."
         source = defaults.string(forKey: lastShopKey) ?? ""
         mutedShops = Set(defaults.stringArray(forKey: mutedKey) ?? [])
+        quietShops = Set(defaults.stringArray(forKey: quietShopsKey) ?? [])
+        reminders = Set(defaults.stringArray(forKey: remindersKey) ?? [])
         controllerKey = "shopController." + scope
         wishlistKey = "wishlist." + scope
         controllerAccess =
@@ -182,6 +197,46 @@ final class ShopStore: ObservableObject {
     var active: Bool { console?.browsingShops == true }
     var current: Storefront? { shops.first { $0.id == source } }
     var catalog: ShopCatalog? { current?.catalog }
+    var notificationsEnabled: Bool { !quietShops.contains(source) }
+
+    /// Muting a shop only hides automatic alerts on Home. A player's explicit
+    /// reminder is independent of which individual listings are new.
+    var homeNotice: String? {
+        if shops.contains(where: { !quietShops.contains($0.id) && $0.subscription?.hasArrivals == true }) {
+            return "New arrivals"
+        }
+        return shops.contains(where: { reminders.contains($0.id) }) ? "Shop marked as unread" : nil
+    }
+
+    func unread(_ shop: Storefront) -> Bool {
+        reminders.contains(shop.id) || shop.subscription?.hasArrivals == true
+    }
+
+    func toggleNotifications() {
+        guard active, page == .selector, !loading, current != nil else { return }
+        if notificationsEnabled { quietShops.insert(source) } else { quietShops.remove(source) }
+    }
+
+    func toggleUnread() {
+        guard active, page == .selector, !loading, let current else { return }
+        if current.subscription?.hasArrivals == true {
+            markVisited()
+        } else if reminders.contains(source) {
+            clearReminder(source)
+        } else {
+            reminders.insert(source)
+        }
+    }
+
+    func clearReminder(_ id: String) {
+        if reminders.contains(id) { reminders.remove(id) }
+    }
+
+    func forgetNotifications(_ id: String) {
+        clearReminder(id)
+        if quietShops.contains(id) { quietShops.remove(id) }
+    }
+
     var arrivals: Set<String> { Set(current?.subscription?.arrivals.map(\.id) ?? []) }
     var selected: ShopEntry? { catalog?.entries.first { $0.id == focus.item } }
     var preview: ShopPreview? { selected.flatMap { previews[key($0)] } }

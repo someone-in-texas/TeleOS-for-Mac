@@ -128,6 +128,54 @@ struct ShopPinTests {
         #expect(try JSONDecoder().decode(InstallReceipt.self, from: data) == original)
     }
 
+    @Test func trustedOfferInstallsAndUpdatesOnlyItsOriginalShopPin() async throws {
+        let f = try UpdateFixture()
+        defer { f.finish() }
+        let repo = try f.start()
+        let folder = f.root.appendingPathComponent("Games")
+        func offer(_ release: GitHubRelease, previous: InstalledPackage? = nil, owner: Int64 = 31) throws
+            -> ShopGameOffer?
+        {
+            let xml = """
+                <shop format="1"><id>example.games</id><name>Games</name><publisher>Example</publisher>
+                <description>Games</description><version>1</version>
+                <collection name="Arcade"><cartridge id="example.demo">
+                <repository>\(f.source.url)</repository><commit>\(release.revision.commit)</commit>
+                </cartridge></collection></shop>
+                """
+            try f.write(xml, ShopCatalog.manifest, under: folder)
+            let catalog = try ShopCatalog(at: folder).resolving(release, at: f.checkout)
+            let revision = try GitRevision(
+                source: GitHubSource("https://github.com/example/Games"), branch: "main",
+                commit: String(repeating: "b", count: 40))
+            let origin = try ShopRevision(ownerID: owner, repositoryID: 55, revision: revision)
+            return try ShopGameOffer(
+                subscription: ShopSubscription(catalog, reviewed: origin), listing: catalog.entries[0].id,
+                updating: previous, runningVersion: "2.1")
+        }
+        try f.write(f.game("1"), "cartridge.xml")
+        try f.write("Original", "site/index.html")
+        let first = try f.commit(repo)
+        let initial = try #require(try offer(first))
+        let added = try await installer(f, first).install(first, pin: initial.pin)
+        let old = try InstalledPackage(folder: added.folder, kind: .game, receipt: added.receipt)
+        #expect(try offer(first, previous: old) == nil)
+        try f.write(f.game("2"), "cartridge.xml")
+        try f.write("Updated", "site/index.html")
+        let newer = try f.commit(repo)
+        #expect(try offer(newer, previous: old, owner: 99) == nil)
+        let update = try #require(try offer(newer, previous: old))
+        #expect(update.previous == old && update.pin?.shopKey == initial.pin?.shopKey)
+        #expect(throws: (any Error).self) { try update.verify(newer, pin: initial.pin) }
+        #expect(throws: (any Error).self) { try update.verify(first, pin: update.pin) }
+        let installer = try installer(f, newer)
+        let fresh = try await installer.client.candidate(for: old, pin: update.pin)
+        try update.verify(fresh, pin: update.pin)
+        let result = try await installer.install(fresh, updating: update.previous, pin: update.pin)
+        #expect(result.folder == old.folder && result.receipt.pin == update.pin)
+        #expect(try GitCheckout(result.folder).revision(requireClean: true) == newer.revision)
+    }
+
     @Test func onlyAcceptNewerPinsFromTheSameChannel() async throws {
         let f = try UpdateFixture()
         defer { f.finish() }

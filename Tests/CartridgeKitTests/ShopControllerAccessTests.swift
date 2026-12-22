@@ -95,6 +95,42 @@ struct ShopControllerAccessTests {
         return try Review(subscription: shop, entry: item, release: release, runningVersion: running)
     }
 
+    @Test func trustTracksTheSubscribedSourceAcrossVersions() throws {
+        let initial = try shop()
+        let revision = try source(commit: String(repeating: "b", count: 40))
+        let newer = try shop(at: revision, version: "2")
+        #expect(!initial.record.trustedByDefault)
+        #expect(newer.record.trustKey == initial.record.trustKey)
+        for other in try [source(name: "Fork"), source(owner: 6), source(repository: 8), source(branch: "other")] {
+            let copy = try shop(at: other)
+            #expect(copy.record.trustKey != initial.record.trustKey)
+            #expect(!copy.record.trustedByDefault)
+        }
+        let local = try ShopSubscription(initial.catalog)
+        #expect(!local.record.trustedByDefault && local.record.trustKey != initial.record.trustKey)
+    }
+
+    @Test func shopTrustOnlyOffersCompatibleGamesWithoutDeveloperGates() throws {
+        func offer(_ shop: ShopSubscription, running: String = "2.1") -> ShopGameOffer? {
+            ShopGameOffer(
+                subscription: shop, listing: shop.catalog.entries[0].id, updating: nil, runningVersion: running)
+        }
+        let offline = try shop()
+        let accepted = try #require(offer(offline))
+        #expect(accepted.pin?.shopKey == offline.record.id && accepted.previous == nil)
+        #expect(accepted.release == offline.catalog.entries[0].release)
+        #expect(offer(offline, running: "1.9") == nil)
+        #expect(try offer(shop(attach: false)) == nil)
+        #expect(try offer(shop([pad])) == nil)
+        let access = "<access type='purchase' url='https://example.com/game'/>"
+        #expect(try offer(shop([Listing(details: access)])) == nil)
+        let direct = try #require(offer(shop([Listing(pin: nil, network: "https")])))
+        #expect(direct.info.allowsHTTPS && direct.pin == nil && direct.release != nil)
+        let fresh = try #require(direct.release)
+        #expect(throws: (any Error).self) { try accepted.verify(fresh, pin: accepted.pin) }
+        #expect(throws: (any Error).self) { try direct.verify(fresh, pin: accepted.pin) }
+    }
+
     @Test func optInAndPackageReviewAreSeparateAndRevocable() throws {
         let subscription = try shop([Listing(network: "https"), pad])
         let game = try review(subscription)

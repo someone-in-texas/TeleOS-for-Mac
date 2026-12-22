@@ -210,6 +210,7 @@ public struct ShopSubscription: Sendable {
         visited = Set(catalog.entries.map(\.id))
     }
 
+    public var hasArrivals: Bool { catalog.entries.contains { !visited.contains($0.id) } }
     public var arrivals: [ShopEntry] { catalog.entries.filter { !visited.contains($0.id) } }
 
     public mutating func markVisited() { visited = Set(catalog.entries.map(\.id)) }

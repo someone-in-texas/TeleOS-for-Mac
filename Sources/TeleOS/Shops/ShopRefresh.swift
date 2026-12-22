@@ -195,7 +195,10 @@ extension ShopStore {
     }
 
     func markVisited() {
-        guard let i = shops.firstIndex(where: { $0.id == source }), !arrivals.isEmpty else { return }
+        guard let i = shops.firstIndex(where: { $0.id == source }), let subscription = shops[i].subscription
+        else { return }
+        clearReminder(source)
+        guard subscription.hasArrivals else { return }
         shops[i].subscription?.markVisited()
         shops[i].sync()
         if !shops[i].sample { persist() }

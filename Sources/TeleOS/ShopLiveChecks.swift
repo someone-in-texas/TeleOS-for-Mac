@@ -10,7 +10,7 @@ extension ConsoleChecks {
             let gallery = store.current, gallery.official, gallery.reviewed == GameGallery.seed,
             let catalog = gallery.catalog, let copy = try? ShopSubscription(catalog)
         else { throw CartridgeError("Missing offline Gallery") }
-        try require(catalog.entries.count == 4 && store.arrivals.isEmpty, "Incorrect initial Gallery")
+        try require(catalog.entries.count == 5 && store.arrivals.isEmpty, "Incorrect initial Gallery")
         try require(!Storefront(copy).official, "A matching local clone claimed an official badge")
         try await pause(0.3)
         try capture(host.homeView, "shops-gallery")
@@ -48,9 +48,17 @@ extension ConsoleChecks {
         try await pause(0.25)
         try capture(host.homeView, "shops-lookalike")
         try require(store.current?.official == false, "Local clone received the seal")
+        store.toggleNotifications()
+        store.toggleUnread()
+        try require(!store.notificationsEnabled && store.unread(local), "Missing local shop preferences")
         await store.remove(local)
         store.message = nil
         try require(store.current?.official == true, "Removing the clone removed the original")
+        try require(store.notificationsEnabled && store.homeNotice == nil, "Removed shop left a notification")
+        await store.add(local)
+        try require(store.notificationsEnabled && !store.unread(local), "Re-added shop inherited stale preferences")
+        await store.remove(local)
+        store.message = nil
         print("PASS offline Gallery, separate lookalike, no duplicate Comet Run, no startup arrivals")
     }
 
@@ -88,6 +96,11 @@ extension ConsoleChecks {
         else {
             throw CartridgeError("Couldn’t verify the shipped revision. Recheck the Gallery and GitHub limits.")
         }
+        try require(store.trusted, "The included Gallery should be trusted in a fresh test library")
+        if CommandLine.arguments.contains("--shop-trusted") {
+            try await checkLiveTrustedUpdate(host)
+            return
+        }
         try require(store.previews.count == 4 && store.errors.isEmpty, "Incomplete warmup \(store.errors.values)")
         try require(
             store.previews.values.allSatisfy { $0.cover != nil && $0.detailsDate == nil },
@@ -117,8 +130,8 @@ extension ConsoleChecks {
                 release.revision.commit == item.commit, store.errors[store.key(item)] == nil
             else { throw CartridgeError("Missing reviewed listing \(i) \(store.errors.values)") }
             try require(
-                store.pictures.count == 4 && store.captions == item.captions
-                    && card.screenshots.count == (item.presentation.screenshots?.source == .shop ? 0 : 4)
+                store.pictures.count == item.captions.count && store.captions == item.captions
+                    && card.screenshots.count == (item.presentation.screenshots?.source == .shop ? 0 : item.captions.count)
                     && store.art(selected) == card.cover && store.caption(selected) == item.presentation.summary
                     && store.facts(selected).hasPrefix(item.genre ?? "Missing genre"),
                 "Incomplete listing previews \(i)")
@@ -144,7 +157,7 @@ extension ConsoleChecks {
                 try await snapshot("about")
                 store.back()
             }
-            if i != 1 { store.toggleWish() }
+            if id != "teleos.comet-run" { store.toggleWish() }
             store.back()
         }
         _ = await store.saveJob?.value
@@ -155,13 +168,14 @@ extension ConsoleChecks {
             let saved = try ShopPreview.cached(entry, in: cache, details: true)
             try require(
                 saved?.cover != nil && saved?.detailsDate != nil
-                    && (entry.pictures.count == 4 || saved?.screenshots.count == 4), "Offline details missing")
+                    && (entry.pictures.count == entry.captions.count
+                        || saved?.screenshots.count == entry.captions.count), "Offline details missing")
         }
-        print("PASS all four details reopened from disk without network")
+        print("PASS all listing details reopened from disk without network")
         store.selector()
         c.navigationPriority = NavigationPriority()
         try await tap(3, c)
-        try require(store.page == .wishlist && store.wishes.count == 3, "Controller wishlist")
+        try require(store.page == .wishlist && store.wishes.count == catalog.entries.count - 1, "Controller wishlist")
         try await snapshot("wishlist")
         try await tap(1, c)
         try require(store.page == .detail && store.selected?.id == catalog.entries[0].id, "Missing wish")
@@ -194,7 +208,7 @@ extension ConsoleChecks {
         try await shopSheet(window, "Add Shop", .alertSecondButtonReturn, timeout: 80)
         try await wait("re-add Gallery", timeout: 45) { !c.software.reviewing }
         let removed = c.defaults.bool(forKey: store.galleryRemovedKey)
-        guard !removed, let shop = store.current, shop.official, shop.reviewed == GameGallery.seed,
+        guard !removed, let shop = store.current, shop.official, !store.trusted, shop.reviewed == GameGallery.seed,
             shop.catalog?.manifestDigest == catalog.manifestDigest
         else { throw CartridgeError("Live catalog is different. Review the current commit before testing.") }
         print("PASS remove, persisted opt-out, add by URL, identity review, signed-in preference", login)
@@ -202,7 +216,7 @@ extension ConsoleChecks {
         let controller = CommandLine.arguments.contains("--shop-controller")
         if controller {
             store.perform(.manage, pad: false)
-            try require(!store.padEnabled, "Shipped or re-added gallery enabled pad installs")
+            try require(!store.padEnabled, "Re-adding the Gallery enabled individual approvals")
             store.perform(.permissions, pad: false)
             try await shopSheet(window, "Allow Controller Installs", .alertFirstButtonReturn, timeout: 60)
             try await wait("decline pad permission") { !c.software.reviewing }
@@ -293,6 +307,80 @@ extension ConsoleChecks {
             print("PASS installed listing, launch, suspend, browse, resume and close", id)
         }
         try await snapshot("owned")
+    }
+
+    /// Exercise a real transfer and fast-forward without changing a public catalog.
+    /// Only the disposable opt-in live check may download these two reviewed pins.
+    private static func checkLiveTrustedUpdate(_ host: ConsoleWindow) async throws {
+        let c = host.console
+        let store = c.shops
+        let id = "games.sustain"
+        let first = "312dd15a4fd51a7d6d4c6cc32f1c6bb87c473b6b"
+        let next = "21887be535975b3a4e6d279e5b4e35eb50fa86b8"
+        guard let window = host.window, c.testing, c.session == nil,
+            !c.games.contains(where: { $0.id == id }),
+            let official = store.current?.catalog?.entries.first(where: { $0.expectedID == id }),
+            official.commit == next, official.identity?.owner == 225304264, official.identity?.repository == 1502881953
+        else { throw CartridgeError("Check the reviewed Sustain releases before testing") }
+        let root = c.personal.appendingPathComponent("Release test")
+        try FileManager.default.createDirectory(at: root, withIntermediateDirectories: false)
+        func writeCatalog(_ sha: String, version: Int) throws {
+            let xml = """
+                <shop format="1"><id>qa.releases</id><name>Release test</name><publisher>Studio</publisher>
+                <description>Test releases</description><version>\(version)</version><collection name="Music">
+                <cartridge id="\(id)"><repository>https://github.com/someone-in-texas/Sustain</repository>
+                <identity owner="225304264" repository="1502881953"/><commit>\(sha)</commit>
+                </cartridge></collection></shop>
+                """
+            try Data(xml.utf8).write(to: root.appendingPathComponent(ShopCatalog.manifest), options: .atomic)
+        }
+        try writeCatalog(first, version: 1)
+        let shop = Storefront(try ShopSubscription(ShopCatalog(at: root)))
+        c.usingPad = false
+        c.openShops()
+        try await reviewLocalShop(shop, host: host, grant: true)
+        try require(store.current?.id == shop.id && store.trusted && !store.padEnabled, "Missing trust")
+        c.displayMode(fullscreen: true)
+        c.usingPad = true
+        c.navigationPriority = NavigationPriority()
+        for (sha, version) in [(first, "1.1.0"), (next, "1.2.0")] {
+            if sha == next {
+                store.selector()
+                try writeCatalog(next, version: 2)
+                store.refresh(shop.id, manual: true)
+                await store.refreshJobs[shop.id]?.value
+            }
+            store.browse(shop.id)
+            await store.artJob?.value
+            store.showItem(store.focus.item)
+            await store.artJob?.value
+            guard let item = store.selected, let release = item.release, release.info.id == id,
+                release.info.version == version, release.revision.commit == sha,
+                release.ownerID == official.identity?.owner, release.repositoryID == official.identity?.repository,
+                store.trusted, !store.approvedForPad, let pin = try store.current?.subscription?.pin(for: item)
+            else { throw CartridgeError("Expected the exact reviewed package for \(version)") }
+            if sha == next {
+                try require(store.preferredAction == .play && store.package(item)?.pin?.commit == first,
+                    "The installed game lost its receipt")
+                try await tap(15, c)
+            }
+            try require(store.preferredAction == (sha == first ? .install : .update), "Wrong listing action")
+            try await tap(1, c)
+            try await wait("trusted game confirmation") { store.controllerPrompt?.armed == true }
+            try require(store.controllerPrompt?.decision.trustedGame?.release == release
+                && store.controllerPrompt?.choseInstall == false && store.controllerPrompt?.review == nil
+                && window.attachedSheet == nil, "Unexpected source review or confirmation")
+            try await tap(15, c)
+            try capture(host.homeView, sha == first ? "shops-live-install" : "shops-live-update")
+            try await tap(1, c)
+            try await wait("controller transfer", timeout: 180) { !c.software.reviewing }
+            try require(store.game?.version == version && window.attachedSheet == nil && c.isFullscreen,
+                "Controller transfer failed for \(version): \(store.message ?? "No message")")
+            try await wait("controller receipt", timeout: 30) { store.package(item)?.pin == pin }
+            try require(store.detailButtons.first?.action == .play && store.update(item) == nil,
+                "Update was not applied")
+            print("PASS controller-only transfer, matching receipt and Play", version)
+        }
     }
 
     private static func confirmLivePackage(_ host: ConsoleWindow, item: ShopEntry) async throws {

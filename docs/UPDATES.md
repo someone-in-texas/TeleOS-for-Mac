@@ -49,13 +49,15 @@ TeleOS keeps GitHub installation records, curated pins, reminders and recovery p
 
 Keep the original library and its settings together. A new pinned installation leaves an empty marker in `.git/teleos-shop-pin` for a checkout or a directory extended attribute for an exported game or controller. An export needs a volume that supports extended attributes. The marker stops a copy with a missing receipt from switching to direct updates. It carries no permissions. Older copies and transfers that strip this metadata lack that safeguard. If a receipt is missing, use the original library and restore its records from backup before updating. Check the source with the shop publisher if recovery is unavailable.
 
-The [wishlist](../SHOP-SPEC.md#wishlist), saved shop selection, theme mute and controller permissions are local to that library. Removing a shop revokes its controller permissions. A bookmarked listing can outlive its catalog. Neither choice changes the GitHub update channel of an installed package.
+The [wishlist](../SHOP-SPEC.md#wishlist), saved shop selection, theme mute, shop trust and controller permissions are local to that library. Removing a shop revokes its trust and controller permissions. A bookmarked listing can outlive its catalog. Neither choice changes the GitHub update channel of an installed package.
 
 ### Review an installation
 
 A cached catalog can open offline. To install from a shop or take its pinned update, the console checks the current shop and package again before transfer and activation. A removed listing, a changed access rule, an unavailable GitHub revision or altered staging files stop the installation. Refresh the original shop and check the source. A local folder listing makes an independent copy.
 
-[Controller installs](../README.md#install-with-a-controller) are optional. They work only for an individually reviewed, pinned game or mapping. They never apply to updates, TeleOS builds or adding a source. A game may run code with network access when opened. A controller profile can change button assignments. Revoke permissions in a window with the keyboard or mouse.
+The included **TeleOS Game Gallery is trusted by default**. In [trusted shops](../README.md#install-with-a-controller), confirm **Install** or **Update** on a game with the same controller, including in full screen. Trust skips the per-download GitHub checkbox. The offer must match the listing and the installed copy’s channel. **About** shows the source. Games run code and may use HTTPS.
+
+Choose trust separately for each new shop. The box starts clear and choosing it opens a risk warning. **Settings → Manage Shops → Untrust** restores source review even offline. Separate per-version approvals still apply to individually approved new installs. Use a keyboard or mouse in a normal window for permission changes, developer access steps and updates through **Settings → Updates**. [Shop permissions](../SHOP-SPEC.md#controller-installation) explains the checks.
 
 ## Package update policies
 

@@ -61,6 +61,8 @@ extension Console {
         }
         if !usingPad { usingPad = true }
         if !testing { NSCursor.setHiddenUntilMouseMoves(true) }
+        let feedback = menuFeedback(for: action, player: player)
+        defer { feedback?() }
         if action == .home, host?.playerHint.player == player, state == .playing || state == .home {
             home()
             showOrder(focus: player)
@@ -570,6 +572,9 @@ extension Console {
                     self.chimes.toggle()
                     self.audio.play(.select)
                 },
+                Choice("waveform", "Menu haptics", value: menuHaptics ? "On" : "Off", id: "menuHaptics") {
+                    self.menuHaptics.toggle()
+                },
                 Choice(
                     "tv", "TV scaling", detail: "Enlarge menus in compatible games on big displays.",
                     value: tvScale ? "On" : "Off"
@@ -585,6 +590,14 @@ extension Console {
                 },
                 Choice("keyboard", "Keyboard & Mouse", id: "keyboardMouse") {
                     self.present(.keyboardMouse)
+                },
+                Choice(
+                    "checkmark.shield", "Manage Shops", detail: "Choose which shops you trust for games.",
+                    id: "manageShops"
+                ) {
+                    self.openShops()
+                    self.shops.returnToSettings = true
+                    self.shops.perform(.manage, pad: self.usingPad)
                 },
                 Choice(
                     "arrow.down.circle.fill", "Updates", value: software.count > 0 ? software.badge : "GitHub",

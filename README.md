@@ -2,15 +2,15 @@
 
 [Official website · teleos.games](https://teleos.games/)
 
-Turn a Mac into a living-room console. Pick a game, play solo or with friends, and press Home to suspend and resume. Comet Run and two controller profiles are included. Open [Discover](#browse-shops) to browse four free games in the TeleOS Game Gallery. See [what’s new in TeleOS 2.0](docs/releases/v2.0.0.md).
+Turn a Mac into a living-room console. Pick a game, play solo or with friends, and press Home to suspend and resume. Comet Run and two controller profiles are included. Open [Discover](#browse-shops) to browse free games in the [TeleOS Game Gallery](https://teleos.games/game-gallery/). See [what’s new in TeleOS 2.1](docs/releases/v2.1.0.md).
 
 [**How to install**](#how-to-install) · [Make Your First Game](#make-your-first-game)
 
-**Pass the controller** · 2:52 · TeleOS 2.0.0 · Turn on sound for narration and music.
+**Pass the controller** · 2:52 · TeleOS 2.0.0 with game installation in 2.1.0 · Turn on sound for narration and music.
 
-https://github.com/user-attachments/assets/76923117-0341-4e56-94fd-894981b77e27
+https://github.com/user-attachments/assets/eb77dcc7-5fce-4105-ae2d-91f8e1ed3fcc
 
-[Download in 1080p](https://github.com/someone-in-texas/TeleOS-for-Mac/releases/download/v2.0.0/TeleOS-2.0.0-Overview.mp4) · [Transcript](docs/overview/Transcript.md) · [English captions](docs/overview/TeleOS.en.vtt)
+[Download in 1080p](https://github.com/someone-in-texas/TeleOS-for-Mac/releases/download/v2.1.0/TeleOS-2.1.0-Overview.mp4) · [Transcript](docs/overview/Transcript.md) · [English captions](docs/overview/TeleOS.en.vtt)
 
 ## How to install
 
@@ -89,7 +89,7 @@ Open a game or controller in Updates to see what triggers an alert. Authors can 
 
 Console maintainers can end a commit message with [`TeleOS-Update: quiet`](docs/UPDATES.md) on its own line after a blank line. This skips a new reminder for that commit, regardless of which files changed. Earlier offers stay available.
 
-Close any suspended game first. Use a mouse or keyboard in windowed mode to install updates. Review the exact GitHub address and commit each time. A TeleOS update asks again before building native code and restarting. The built-in game and controllers update with TeleOS. Independent projects follow their own GitHub origins, including forks. A shared folder can supply an optional `<repository>` URL. You can keep playing offline if a repository is unavailable.
+Close any suspended game first. For [games from trusted shops](#install-with-a-controller), choose **Update** in Discover with your controller. For updates in **Settings**, use a mouse or keyboard in a normal window and review the exact GitHub address and commit. A TeleOS update asks again before building native code and restarting. The built-in game and controllers update with TeleOS. Independent projects follow their own GitHub origins, including forks. A shared folder can supply an optional `<repository>` URL. You can keep playing offline if a repository is unavailable.
 
 ![Settings shows an available update for an example game](docs/images/updates.jpg)
 
@@ -203,7 +203,9 @@ Select **Disconnect Controller** to put just that pad to sleep. macOS may discon
 
 <img src="docs/images/battery-warning.png" width="454" alt="A temporary low battery warning identifies Player 2 by number and two lavender lights">
 
-A small waveform and **Rumble** label identify pads that support vibration. Games can [check available strengths and play an effect](CARTRIDGE-SPEC.md#rumble) on a Pro Controller or a gamepad that exposes haptics through macOS. Home stops active vibration. The wireless HORIPAD has no rumble. Other extended gamepads use the controls, player numbers and lights exposed by macOS.
+A small waveform and **Rumble** label identify pads that support vibration. You’ll feel a light tick as you move through a list and a softer tap as you browse covers. Only the controller you’re using responds. Turn off **Settings → Menu haptics** to browse without vibration. Menu sounds and game rumble have separate controls.
+
+Games can [check available strengths and play an effect](CARTRIDGE-SPEC.md#rumble) on a Pro Controller or a gamepad that exposes haptics through macOS. Home stops active vibration. The wireless HORIPAD has no rumble. Other extended gamepads use the controls, player numbers and lights exposed by macOS.
 
 ### Hand a game to someone else
 
@@ -231,7 +233,7 @@ In macOS Control Center, choose **Screen Mirroring**, select the AirPlay display
 
 The controllers pictured here illustrate the design. Pair your own [supported controllers](#controllers) with the Mac. Use **Settings** for automatic full-screen startup, quieter music, menu sounds or reduced motion. The speaker at the top of Home toggles the music. Reduce Motion in TeleOS or macOS stops the stars, the light traveling along the rings and the soft changes in the aurora and clouds.
 
-In full screen, **Add Game** lets you browse **Discover**. You can [install with a controller](#install-with-a-controller) if you approved that exact version in advance. Switch back with the mouse or ⌃⌘F for manual imports, updates, pairing, **Show in Finder**, game file pickers and in-game downloads. Gallery, screenshot capture, in-game saving, wake, player lights, testing and Change Order work in either display mode.
+In full screen, **Add Game** lets you browse **Discover**. You can [install and update games with a controller](#install-with-a-controller) in a trusted shop. Switch back with the mouse or ⌃⌘F for manual imports, updates in Settings, pairing, **Show in Finder**, game file pickers and in-game downloads. Gallery, screenshot capture, in-game saving, wake, player lights, testing and Change Order work in either display mode.
 
 ## Games and logs
 
@@ -277,38 +279,44 @@ Marking a game preserves its saves, play time and position on Home. See [Update 
 
 Choose the **Discover** compass on Home or press **⌘B**, even during a game. TeleOS keeps the game suspended while you browse. You can also select **Add Game** on a controller to go straight to Discover.
 
-The [TeleOS Game Gallery](https://github.com/someone-in-texas/TeleOS-Game-Gallery) is the **Official** shop. It features only free games from the TeleOS team and accepts no outside submissions. Browse Lantern Isles, Comet Run, Splitstone and Sustain without a purchase, account or age check. Comet Run comes installed. All four covers and Sustain’s four screenshots are available offline from the first visit.
+The [TeleOS Game Gallery](https://github.com/someone-in-texas/TeleOS-Game-Gallery) is the **Official** shop. It features only free games from the TeleOS team and accepts no outside submissions. Browse the [full lineup](https://teleos.games/game-gallery/) without a purchase, account or age check. Comet Run comes installed. The included covers and Sustain’s four screenshots are available offline from the first visit.
 
-![Discover with the official TeleOS Game Gallery selected](docs/images/game-gallery.jpg)
+![Discover with the official TeleOS Game Gallery selected and notifications on](docs/images/shop-selector.jpg)
 
-* **Choose a shop.** Move Left or Right through **My shops**. Press Up from any card or Right past the last card to reach the controls above. Up or Right moves through the speaker when available, **Wishlist** and **Manage Shops**. Left or Down retraces those steps to the selected card.
+* **Choose a shop.** Move Left or Right through **My shops**. Press Up from a card or Right past the last card to reach the shop’s notification and read controls. Keep pressing Up or Right to reach the speaker when available, **Wishlist** and **Manage Shops**. Left or Down retraces those steps to the selected card.
 * **Enter a shop.** Press A or Return on its card. Up and Down change collections. Left and Right pick a listing. Open a game to see its screenshots, supported players, developer notes and age or device recommendations when supplied. Use the shoulders or **[** and **]** to page through previews. B or Escape goes back one step. Home returns to the suspended game’s cover.
 
 ![Lantern Isles details with captioned previews](docs/images/shop-details.jpg)
 
 On a shelf or in details, press **X** or **I** to add or remove a favorite. Press it on the shop selector to open your **Wishlist**. A heart marks saved items. A new arrival means a listing appeared since your last visit. A new cover or a rearranged shelf leaves the marker alone.
 
+New arrivals light up the stars on **Discover**. On a shop card, press **Up** then **A** to switch **Get notified about updates** off or on. It starts on for each shop. **Mark as unread** brings the stars back as a reminder, even with alerts off. Visit the shop or choose **Mark as read** to clear it.
+
 ![Private offline wishlist with games from the TeleOS Game Gallery](docs/images/wishlist.jpg)
 
 Use **Y** or **M** on the selector, or click its speaker, to mute music for just that shop. **Settings → Home music** sets the overall level. The Gallery has its own theme, [Starlane](docs/ART.md#teleos-game-gallery). Reduce Motion stops the moving lights on the planet’s rings.
 
-To add another shop, open **Discover → Manage Shops** in a normal window. Use **Add Shop** with a GitHub repository address, or choose **Local folder**. Check the owner, address and shop ID before accepting. For a private repository, sign in separately and opt into GitHub CLI in **Settings → Updates**. Never enter credentials into a URL. You can remove the Gallery and add it back with its [repository address](https://github.com/someone-in-texas/TeleOS-Game-Gallery).
+To add another shop, open **Discover → Manage Shops** in a normal window. Use **Add Shop** with a GitHub repository address, or choose **Local folder**. Check the owner, address and shop ID before accepting. **Trust this shop for game installs and updates** starts unchecked. Leave it off to review each source, or check it and read the warning before choosing **Trust Shop**. For a private repository, sign in separately and opt into GitHub CLI in **Settings → Updates**. Never enter credentials into a URL. You can remove the Gallery and add it back with its [repository address](https://github.com/someone-in-texas/TeleOS-Game-Gallery).
 
 You can still view an installed game. Select **Play** or **Resume** to open your copy. When an update is available through the same source, review it before installing. If the new package needs a newer TeleOS, you can keep using your current copy. Choose **Settings → Updates** to upgrade TeleOS first. New arrivals in a shop are separate from software updates.
 
-Use a keyboard or mouse in a normal window to manage sources, install by default or approve an update. Close any suspended game first and wait for screenshots to finish saving. Check the exact repository, version, commit and access in the review. Local listings install a separate copy. Removing a subscription leaves installed games, profiles, saves and authoring folders alone.
+Use a keyboard or mouse in a normal window to manage sources or review downloads from shops you haven’t trusted. Close any suspended game first and wait for screenshots to finish saving. Check the exact repository, version, commit and access in the review. Local listings install a separate copy. Removing a subscription leaves installed games, profiles, saves and authoring folders alone.
 
 **⌘R** checks the selected shop. With automatic checks enabled, TeleOS refreshes a small number of stale shops and featured covers in the background after Home appears. Open a listing for its screenshots. The last verified catalog and cached previews remain available offline. See [updates and privacy](docs/UPDATES.md).
 
 ### Install with a controller
 
-Controller installs start **off** for every shop. Enabling them lets anyone with a connected pad install versions you have approved, including in full screen. Games run code on your Mac. Only approve a source you trust.
+The included **TeleOS Game Gallery is trusted by default**. You can install a game or take its next update without leaving full screen.
 
-1. Use the mouse or keyboard in a normal window. In **Manage Shops**, choose a verified GitHub shop, select **Pad installs** and review the permission. This alone approves no games.
-2. Open a free, pinned game or controller profile that has no external access step. Choose **Approve for Pad**. Review the exact package, commit and access it needs.
-3. With a controller, select **Install**. The prompt starts on **Cancel**. Use **X** to inspect the sources, **B** to back out or move right and press **A** again to confirm. A disconnected pad cancels the request.
+1. Close any suspended game. Open **Discover**, choose the shop and press **A** on a game.
+2. Choose **Install** or **Update**. Check the title, version and network access. The selection starts on **Cancel**.
+3. Press **Right**, then **A** on the same controller. Press **B** to back out. After installation choose **Play**, or find the game on Home.
 
-Choose **Revoke approval** on an item or **Revoke pad** in Manage Shops to withdraw access. New versions, updates, access checks and shop changes need a desktop review. See [how approval works](SHOP-SPEC.md#controller-installation).
+To change your choice, use a keyboard or mouse in a normal window. Open **Settings → Manage Shops**, select the shop and choose **Untrust** or **Trust shop**. You can also reach Manage Shops from Discover. Untrusting a shop works offline. Removing and adding it again starts with the trust box clear.
+
+**Choose carefully.** Anyone with a controller can install and update games that a trusted shop lists now or in the future. Games run code when opened and may use the internet. For a local shop, consider who can change its files. **About** shows the source before you decide. TeleOS still checks each download. A developer’s purchase, age or account step always needs a separate review.
+
+For a narrower choice, use **Pad installs** on a verified GitHub shop and **Approve for Pad** on an individual pinned version. This also works for eligible controller profiles. Press **X** on that confirmation to inspect the sources. **Revoke approval** removes one grant and **Revoke pad** removes the shop’s individual grants. [See how the two permissions work](SHOP-SPEC.md#controller-installation).
 
 ### Make a shop catalog
 

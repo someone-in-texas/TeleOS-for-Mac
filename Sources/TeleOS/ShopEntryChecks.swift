@@ -58,8 +58,9 @@ extension ConsoleChecks {
         func checkHeader(forward: Int, back: Int) async throws {
             let card = store.cursor
             let source = store.source
-            let actions: [ShopSelectorAction] =
-                store.catalog?.theme?.music == nil ? [.wishlist, .manage] : [.music, .wishlist, .manage]
+            var actions: [ShopSelectorAction] = store.shops.isEmpty ? [] : [.notifications, .unread]
+            if store.catalog?.theme?.music != nil { actions.append(.music) }
+            actions += [.wishlist, .manage]
             for action in actions {
                 try await tap(forward, c)
                 try require(store.focusedSelectorAction == action, "Couldn't reach selector action")
@@ -102,6 +103,7 @@ extension ConsoleChecks {
         store.shops = original
         store.source = originalSource
         store.selector()
+        try await checkShopNotices(host)
         for target in [ShopSelectorAction.wishlist, .manage] {
             for action in store.selectorActions {
                 try await tap(12, c)
@@ -142,6 +144,81 @@ extension ConsoleChecks {
         c.home()
         c.navigationPriority = NavigationPriority()
         print("PASS controller and desktop Add Game, manual cancellation, selector Up/Right and Down/Left")
+    }
+
+    /// Replay saved catalogs with one new listing apiece in an isolated library.
+    private static func checkShopNotices(_ host: ConsoleWindow) async throws {
+        let c = host.console
+        let store = c.shops
+        let original = store.shops
+        guard c.testing, !store.canUseNetwork, original.count == 2, original[0].official, original[1].sample
+        else { throw CartridgeError("Use the offline starter shops for notifications") }
+        func newArrival(_ shop: Storefront) throws -> Storefront {
+            let bytes = try JSONEncoder().encode(shop.registration.record)
+            guard var record = try JSONSerialization.jsonObject(with: bytes) as? [String: Any],
+                let catalog = shop.catalog
+            else { throw CartridgeError("Missing saved shop") }
+            record["visited"] = catalog.entries.dropFirst().map(\.id)
+            let saved = try JSONDecoder().decode(
+                ShopSubscription.Record.self, from: JSONSerialization.data(withJSONObject: record))
+            return try Storefront(saved.restoring(catalog), sample: shop.sample)
+        }
+        func press(_ buttons: Int...) async throws {
+            for button in buttons { try await tap(button, c) }
+        }
+        store.shops[0] = try newArrival(original[0])
+        try await press(0)
+        try require(c.panel == nil && store.homeNotice == "New arrivals", "Selector cleared Home arrivals")
+        try await pause(0.25)
+        try capture(host.homeView, "shops-home-arrivals")
+        try await press(1, 12, 1)  // Discover, Up, toggle.
+        try require(
+            store.focusedSelectorAction == .notifications && !store.notificationsEnabled
+                && store.homeNotice == nil && store.arrivals.count == 1
+                && store.rows.contains { $0.title == "New arrivals" },
+            "Muting arrivals changed the shelf or left a Home alert")
+        try capture(host.homeView, "shops-notifications-off")
+        store.shops[1] = try newArrival(original[1])
+        try await press(13, 15)
+        try require(
+            store.source == original[1].id && store.notificationsEnabled && store.homeNotice == "New arrivals",
+            "A quiet shop hid another shop’s arrivals")
+        try await press(12, 15, 1)
+        try require(
+            store.focusedSelectorAction == .unread && store.homeNotice == nil && store.arrivals.isEmpty,
+            "Mark as read failed")
+        try await press(14, 14, 14, 1, 0)  // Back to the Gallery, visit, then return to its card.
+        try require(store.source == original[0].id && store.arrivals.isEmpty, "Visit left new listings behind")
+        try await press(12, 15, 1)
+        try require(
+            store.page == .selector && store.homeNotice == "Shop marked as unread" && store.arrivals.isEmpty
+                && !store.rows.contains { $0.title == "New arrivals" } && !store.notificationsEnabled,
+            "A manual reminder changed notification preferences or invented new listings")
+        try capture(host.homeView, "shops-unread")
+        try await press(1)
+        try require(store.homeNotice == nil && !store.notificationsEnabled, "Couldn't cancel a manual reminder")
+        try await press(1, 0)
+        _ = await store.saveJob?.value
+        let reopened = ShopStore(personal: c.personal, defaults: c.defaults, testing: true)
+        reopened.startup()
+        await reopened.firstLoad?.value
+        try require(
+            reopened.source == original[0].id && !reopened.notificationsEnabled
+                && reopened.homeNotice == "Shop marked as unread",
+            "Shop notification choices didn't survive a restart")
+        let other = ShopStore(
+            personal: c.personal.appendingPathComponent("Other"), defaults: c.defaults, testing: true)
+        other.shops = original
+        other.choose(0)
+        try require(other.notificationsEnabled && other.homeNotice == nil, "Reminder leaked across libraries")
+        try await press(1, 1, 0)
+        try require(store.homeNotice == nil && !store.notificationsEnabled, "Visit didn't clear just the reminder")
+        try await press(12, 1, 13)
+        try require(store.notificationsEnabled && store.trusted, "Couldn't restore alerts independently of trust")
+        store.shops = original
+        store.visited[original[0].id] = nil
+        store.selector()
+        print("PASS controller arrival preferences, independent shops, read, unread, visit and restart")
     }
 }
 #endif

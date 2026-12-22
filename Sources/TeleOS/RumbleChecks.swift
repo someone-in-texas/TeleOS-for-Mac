@@ -6,12 +6,31 @@ import GameController
 extension ConsoleChecks {
     /// macOS can announce both extended profiles before either HID endpoint.
     /// Standalone snapshots exercise this ordering without touching hardware.
-    private static func checkProProfiles() throws {
+    private static func checkProProfiles() async throws {
         let hub = ControllerHub()
         guard let pro = hub.catalog.builtIns.first(where: { $0.driver.model == .proController }) else {
             throw CartridgeError("Missing packaged Pro Controller")
         }
         hub.autoLights = false
+        // Both pads use the system haptics engine. Only the identified Pro
+        // Controller should get the lighter cue while waiting for direct HID.
+        hub.active = true
+        for profile in [nil, pro] {
+            var sent: RumbleEffect?
+            let motor = ControllerRumble(profile: .system) { effect in
+                if let effect { sent = effect }
+                return true
+            }
+            hub.simulate(index: 0, PadState(), rumble: motor, profile: profile)
+            guard let connection = hub.connection(for: 0) else { throw CartridgeError("Missing system pad") }
+            hub.pulse(.cover, player: 0, connection: connection)
+            try await pause(0.08)
+            try require(
+                sent == MenuHaptic.cover.effect(for: profile == nil ? nil : .proController),
+                "System menu pulse didn't match the controller")
+            hub.simulate(index: 0, nil)
+        }
+        hub.active = false
         let profiles = [GCController.withExtendedGamepad(), GCController.withExtendedGamepad()]
         hub.reconcile(profiles, for: pro, addingDirect: false)
         try require(hub.players.compactMap { $0 }.count == 2, "Missing GameController fallback")
@@ -34,7 +53,7 @@ extension ConsoleChecks {
         let c = host.console
         let hub = c.hub
         try require(c.testing && hub.powerOutputs == nil, "Rumble checks must be isolated from hardware")
-        try checkProProfiles()
+        try await checkProProfiles()
         guard let game = c.games.first(where: { $0.id == "teleos.comet-run" }) else {
             throw CartridgeError("Missing sample game")
         }
@@ -50,6 +69,61 @@ extension ConsoleChecks {
         }
         for i in [1, 2] { connect(i) }
         hub.simulate(index: 3, PadState(), rumble: ControllerRumble(profile: .system) { _ in false })
+        try require(c.menuHaptics, "Menu haptics should start on")
+        var textures = Set<[UInt8]>()
+        let pro = SwitchPad.proController
+        for cue in MenuHaptic.allCases {
+            let pulse = cue.effect(for: nil)
+            try require(
+                !pulse.silent && pulse.duration <= 25 && pulse.startDelay == 0
+                    && max(pulse.strongMagnitude, pulse.weakMagnitude) <= 0.1,
+                "Menu effect was silent or too strong")
+            let soft = cue.effect(for: pro)
+            try require(
+                soft.duration < pulse.duration && soft.strongMagnitude <= pulse.strongMagnitude / 2
+                    && soft.weakMagnitude <= pulse.weakMagnitude / 2,
+                "Pro Controller menu cue wasn't softened")
+            guard let report = pro.rumble(soft, counter: 0), report != pro.rumble(nil, counter: 0),
+                report != pro.rumble(pulse, counter: 0), textures.insert(report).inserted
+            else { throw CartridgeError("Pro Controller lost a menu texture after amplitude rounding") }
+        }
+        func menuPress(_ button: Int, _ expected: MenuHaptic?) async throws {
+            events.removeAll()
+            last = nil
+            var down = PadState()
+            down.buttons[button] = 1
+            hub.simulate(index: 1, down)
+            hub.simulate(index: 1, PadState())
+            try await pause(0.11)
+            try require(
+                events == (expected == nil ? [] : ["1+", "1-"]) && last == expected?.effect(for: pro),
+                "Wrong menu pulse for button \(button): \(events)")
+        }
+        c.chimes = false
+        c.focusCard(0)
+        try await menuPress(14, nil)
+        try await menuPress(15, .cover)
+        try await menuPress(13, .tick)
+        try await menuPress(1, .select)
+        try await menuPress(0, .back)
+        c.present(.settings)
+        guard let row = c.choices.firstIndex(where: { $0.id == "menuHaptics" }) else {
+            throw CartridgeError("Missing Menu haptics setting")
+        }
+        c.row = row
+        try await menuPress(1, nil)
+        try require(!c.menuHaptics && !c.defaults.bool(forKey: "menuHaptics"), "Didn't save haptic opt-out")
+        try await menuPress(13, nil)
+        try await menuPress(12, nil)
+        try await menuPress(1, .select)
+        c.handle(.down)
+        c.dismissPanel()
+        try await pause(0.1)
+        try require(events == ["1+", "1-"], "Desktop input produced a pulse")
+        // Gameplay below still has its own actuator while menu pulses are off.
+        c.menuHaptics = false
+        events.removeAll()
+        print("PASS subtle menu pulses, muted sound, boundaries, initiating pad, desktop and saved opt-out")
         c.present(.player(1))
         try require(c.choices.contains { $0.title == "Disconnect Controller" }, "Missing Pro Controller sleep")
         c.dismissPanel()

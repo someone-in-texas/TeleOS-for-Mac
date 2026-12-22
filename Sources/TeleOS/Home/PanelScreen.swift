@@ -233,9 +233,12 @@ struct PanelScreen: View {
                 }
             }
         case .teleOSLog:
-            VStack(alignment: .leading, spacing: 5 * l.s) {
+            VStack(alignment: .leading, spacing: 3.5 * l.s) {
                 release(
                     Resources.version, Resources.build,
+                    "Install and update games from trusted shops with a pad. Try Menu haptics.")
+                release(
+                    "2.0.0", "19",
                     "Use Discover to save a wishlist, hear shop music and approve controller installs.")
                 release(
                     "1.11.0", "18",
@@ -297,7 +300,7 @@ struct PanelScreen: View {
                     "Take a screenshot with Capture or ⇧⌘S. Press V on Home to view it in Gallery. Capture is off in Discover and during reviews."
                 )
                 note(
-                    "For AirPlay, choose Screen Mirroring in Control Center. Switch display modes with the mouse\(console.shortcuts[.fullScreen].map { " or " + $0.display } ?? ""). Import games or controllers in windowed mode."
+                    "For AirPlay, choose Screen Mirroring in Control Center. Switch display modes with the mouse\(console.shortcuts[.fullScreen].map { " or " + $0.display } ?? ""). Use a window for manual imports."
                 )
                 note(
                     "In Discover, press X or I to save a game. Use the shoulders for previews. Press Y or M for music when choosing a shop."
