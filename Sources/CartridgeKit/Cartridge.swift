@@ -73,6 +73,7 @@ public struct Cartridge: Identifiable, Sendable {
     public let entry: String
     let entryDigest: String?
     public let developerLog: String?
+    public let portableSaves: SaveDeclaration?
     public let logSource: LogSource?
     public let viewportWidth: Int?
     public let managed: Bool
@@ -171,6 +172,19 @@ public struct Cartridge: Identifiable, Sendable {
             throw CartridgeError("The game entry must be an HTML file.")
         }
         let page = try asset(start)
+        portableSaves = try one("portableSaves").map { node in
+            try SaveDeclaration(node: node) { name in
+                if let shop {
+                    let relative = path == "." ? name : path + "/" + name
+                    return try shop.read(relative, limit: SaveDeclaration.limit)
+                }
+                let file = try asset(name)
+                guard file.path == gameRoot.appendingPathComponent(name).standardizedFileURL.path else {
+                    throw CartridgeError("Use a direct local save validator.")
+                }
+                return try LocalFile.read(file, limit: SaveDeclaration.limit)
+            }
+        }
         // Rebuilt web games often reference hashed bundles from the entry page.
         // Keep this bounded and capture the exact launch revision before playing.
         entryDigest =
@@ -322,10 +336,12 @@ extension XMLElement {
 public struct Library {
     public let games: [Cartridge]
     public let issues: [String]
+    public let duplicateIDs: Set<String>
 
     public init(manifests: [URL], lastPlayed: [String: Date]) {
         var seen = Set<URL>()
         var identities = Set<String>()
+        var duplicates = Set<String>()
         var found: [Cartridge] = []
         var problems: [String] = []
         for file in manifests {
@@ -333,6 +349,7 @@ public struct Library {
             do {
                 let game = try Cartridge(at: file)
                 guard identities.insert(game.id).inserted else {
+                    duplicates.insert(game.id)
                     throw CartridgeError("Another cartridge already uses the ID \(game.id).")
                 }
                 found.append(game)
@@ -342,6 +359,7 @@ public struct Library {
             }
         }
         games = Self.ordered(found, lastPlayed: lastPlayed)
+        duplicateIDs = duplicates
         issues = problems
     }
 

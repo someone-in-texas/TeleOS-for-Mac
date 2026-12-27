@@ -88,6 +88,14 @@ extension Console {
             return
         }
         if fromController, case .power = panel { return }
+        if case .saveData = panel {
+            if action == .previous || action == .next {
+                row = min(max(0, row + (action == .previous ? -5 : 5)), max(0, choices.count - 1))
+                audio.play(.move)
+                return
+            }
+            if action == .home { saves.cancel() }
+        }
         resetPointer()
         if browsingShops, action != .home {
             shops.handle(action, fromController: fromController)
@@ -108,6 +116,10 @@ extension Console {
                 stats.handle(action)
                 audio.play(.move)
             }
+            return
+        }
+        if atHome, inSettings, action != .home {
+            handleSettings(action, fromController: fromController)
             return
         }
         if action == .previous {
@@ -186,7 +198,7 @@ extension Console {
     }
 
     func focusCard(_ index: Int) {
-        let next = min(games.count, max(0, index))
+        let next = min(addGameCard, max(0, index))
         guard tool != nil || card != next else { return }
         card = next
         tool = nil
@@ -225,6 +237,9 @@ extension Console {
     func present(_ value: Panel) {
         guard atHome else { return }
         resetPointer()
+        prepareSettings(for: value)
+        // A new sheet starts fresh. Back restores its parent's list instead.
+        settingsOffsets[.list(settingsPath.count)] = nil
         calendarReturn = nil
         if case .updates = value { software.refresh(online: false) }
         if case .stats = value { stats.open(games) }
@@ -238,8 +253,16 @@ extension Console {
 
     func dismissPanel() {
         resetPointer()
+        if case .saveData = panel, saves.back() { return }
+        if restoreSettingsParent() {
+            audio.play(.back)
+            return
+        }
         var returnRow = 0
         switch panel {
+        case .saveData:
+            panel = saves.caller
+            returnRow = choices.firstIndex { $0.id == "saveData" } ?? 0
         case .closeGame where returnToShop:
             panel = .shops
             shops.loadVisible()
@@ -262,26 +285,10 @@ extension Console {
         case .order: panel = .controllers
         case .testPad(let index): panel = .player(index)
         case .player, .paired: panel = .controllers
-        case .controllerTypes:
-            panel = .controllers
-            returnRow = choices.firstIndex { $0.id == "controllerTypes" } ?? 0
         case .profile(let id):
             panel = .controllerTypes
             returnRow = choices.firstIndex { $0.id == id } ?? 0
         case .controllerProblem: panel = .controllerTypes
-        case .updates:
-            panel = .settings
-            returnRow = choices.firstIndex { $0.id == "updates" } ?? 0
-        case .updateItem(let id):
-            panel = .updates
-            returnRow = choices.firstIndex { $0.id == id } ?? 0
-        case .help: panel = .settings
-        case .keyboardMouse:
-            panel = .settings
-            returnRow = choices.firstIndex { $0.id == "keyboardMouse" } ?? 0
-        case .teleOSLog:
-            panel = .settings
-            returnRow = choices.firstIndex { $0.id == "teleOSLog" } ?? 0
         default: panel = nil
         }
         row = returnRow
@@ -341,6 +348,22 @@ extension Console {
             }
         case .back: dismissPanel()
         default: break
+        }
+    }
+
+    var websiteChoice: Choice {
+        Choice("safari", "www.teleos.games",
+               detail: allowsDesktop && !usingPad ? "Open the TeleOS website in your browser."
+                   : "Use a keyboard or mouse in a window.",
+               id: "website", enabled: allowsDesktop, desktopOnly: true) {
+            guard self.atHome, self.allowsDesktop, !self.usingPad, self.interactive,
+                !self.software.reviewing, self.host?.window?.attachedSheet == nil,
+                let url = URL(string: "https://www.teleos.games/") else { return }
+            switch self.panel {
+            case .settings where self.settingsCategory == .help, .about: break
+            default: return
+            }
+            if !NSWorkspace.shared.open(url) { self.toast = "Couldn’t open the TeleOS website." }
         }
     }
 
@@ -449,17 +472,6 @@ extension Console {
                     self.paired.refresh()
                     self.present(.paired)
                 })
-            items.append(
-                Choice(
-                    "square.stack.3d.up", "Controller Types",
-                    value: "\(hub.catalog.profiles.count) installed", id: "controllerTypes"
-                ) { self.present(.controllerTypes) })
-            items.append(importType)
-            items.append(
-                Choice("lightbulb.fill", "Restore lights on connect", value: restoreLights ? "On" : "Off") {
-                    self.restoreLights.toggle()
-                })
-            items.append(bluetoothChoice)
             return items
         case .controllerTypes: return controllerTypeChoices
         case .profile, .controllerProblem:
@@ -543,6 +555,9 @@ extension Console {
                 Choice("chart.bar.fill", "Play Stats") {
                     self.present(.gameStats(game.id, fromLibrary: false))
                 })
+            items.append(Choice("externaldrive.fill", "Save Data", id: "saveData") {
+                self.saves.open("game", id: game.id)
+            })
             if !unread.contains(game.id) {
                 items.append(Choice("envelope.badge", "Mark as Unread") { self.markUnread(game) })
             }
@@ -561,55 +576,8 @@ extension Console {
         case .updates: return updateChoices
         case .updateItem(let id): return packageActions(for: id)
         case .keyboardMouse: return shortcutChoices
-        case .settings:
-            return [
-                Choice(
-                    "music.note", "Home music", value: music == 0 ? "Off" : "\(music) / 5",
-                    adjust: { self.music = max(0, min(5, self.music + $0)) },
-                    action: { self.music = (self.music + 1) % 6 }
-                ),
-                Choice("speaker.wave.2.fill", "Menu sounds", value: chimes ? "On" : "Off") {
-                    self.chimes.toggle()
-                    self.audio.play(.select)
-                },
-                Choice("waveform", "Menu haptics", value: menuHaptics ? "On" : "Off", id: "menuHaptics") {
-                    self.menuHaptics.toggle()
-                },
-                Choice(
-                    "tv", "TV scaling", detail: "Enlarge menus in compatible games on big displays.",
-                    value: tvScale ? "On" : "Off"
-                ) { self.tvScale.toggle() },
-                Choice(
-                    "arrow.up.left.and.arrow.down.right", "Start in full screen",
-                    value: startFullscreen ? "On" : "Off"
-                ) {
-                    self.startFullscreen.toggle()
-                },
-                Choice("circle.dotted", "Reduce motion", value: reducedMotion ? "On" : "Off") {
-                    self.reducedMotion.toggle()
-                },
-                Choice("keyboard", "Keyboard & Mouse", id: "keyboardMouse") {
-                    self.present(.keyboardMouse)
-                },
-                Choice(
-                    "checkmark.shield", "Manage Shops", detail: "Choose which shops you trust for games.",
-                    id: "manageShops"
-                ) {
-                    self.openShops()
-                    self.shops.returnToSettings = true
-                    self.shops.perform(.manage, pad: self.usingPad)
-                },
-                Choice(
-                    "arrow.down.circle.fill", "Updates", value: software.count > 0 ? software.badge : "GitHub",
-                    id: "updates"
-                ) {
-                    self.present(.updates)
-                },
-                Choice("questionmark.circle", "Controls & AirPlay") { self.present(.help) },
-                Choice("book.fill", "TeleOS Developer Log", detail: Resources.versionLabel, id: "teleOSLog") {
-                    self.present(.teleOSLog)
-                },
-            ]
+        case .settings: return settingsChoices
+        case .saveData: return saves.choices
         case .closeGame(let target, let fragment):
             return [
                 Choice("arrow.uturn.backward", "Cancel") { self.dismissPanel() },
@@ -619,6 +587,8 @@ extension Console {
                     }
                 },
             ]
+        case .about:
+            return [Choice("checkmark", "Done") { self.dismissPanel() }, websiteChoice]
         case .help, .teleOSLog, .problem, .testPad:
             return [Choice("checkmark", "Done") { self.dismissPanel() }]
         case .stats, .gallery, .shops, nil: return []

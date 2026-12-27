@@ -32,14 +32,25 @@ struct PanelScreen: View {
                             }
                         }
                         .padding(.vertical, l.s * 2)
+                        .background(SettingsOffset(console: console, key: .list(console.settingsPath.count)))
                     }
                     .scrollBounceBehavior(.basedOnSize)
                     .scrollIndicators(.automatic)
                     .frame(maxHeight: rowsHeight(rows))
                     .onChange(of: console.row) { _, row in scroll.scrollTo(row) }
                     .onChange(of: title) { _, _ in scroll.scrollTo(console.row) }
-                    .onAppear { scroll.scrollTo(console.row) }
+                    .onAppear {
+                        if case .library = console.panel, console.card == console.allGamesCard,
+                            console.row == Console.homeLimit - 1
+                        {
+                            // Show the games that follow the last Home cover.
+                            scroll.scrollTo(console.row, anchor: .top)
+                        } else {
+                            scroll.scrollTo(console.row)
+                        }
+                    }
                 }
+                .id(console.settingsPath.count)
             }
             .padding((controllerPanel ? 28 : 32) * l.s)
             .frame(width: panelWidth * l.s)
@@ -63,22 +74,22 @@ struct PanelScreen: View {
         return false
     }
     private var panelWidth: CGFloat {
+        if case .saveData = console.panel { return 1032 }
         if case .teleOSLog = console.panel { return 1032 }
         return 710
     }
     private var rowGap: CGFloat {
-        if case .settings = console.panel { return 5 }
         return controllerPanel ? 4 : 7
     }
 
     private func rowsHeight(_ rows: [Choice]) -> CGFloat {
         let height = rows.reduce(CGFloat.zero) { $0 + rowHeight($1) + rowGap }
+        if case .saveData = console.panel { return min((height + 2) * l.s, l.h * 0.59) }
         return min((height + 2) * l.s, l.h * (controllerPanel ? 0.70 : 0.67))
     }
 
     private func rowHeight(_ item: Choice) -> CGFloat {
         if controllerPanel { return item.detail == nil ? 42 : 53 }
-        if case .settings = console.panel { return item.detail == nil ? 50 : 66 }
         if case .details = console.panel, item.detail == nil { return 53 }
         return item.detail == nil ? 58 : 72
     }
@@ -104,6 +115,8 @@ struct PanelScreen: View {
         case .updates: return "Updates"
         case .updateItem(let id): return console.software.packages.first { $0.id == id }?.title ?? "Updates"
         case .settings: return "Settings"
+        case .saveData: return console.savePage?.title ?? "Save Data"
+        case .about: return "TeleOS for Mac"
         case .keyboardMouse: return "Keyboard & Mouse"
         case .teleOSLog: return "TeleOS Developer Log"
         case .help: return "Controls & AirPlay"
@@ -116,6 +129,7 @@ struct PanelScreen: View {
 
     @ViewBuilder private var header: some View {
         switch console.panel {
+        case .saveData: note(console.savePage?.detail ?? "Checking local storage…")
         case .power:
             note(
                 "TeleOS will put supported controllers to sleep, disconnect other compatible gamepads and quit. Your Mac will stay on."
@@ -232,10 +246,17 @@ struct PanelScreen: View {
                     note("Move the pointer to the top of a game for Home. Right-click a cover for details.")
                 }
             }
+        case .about:
+            note(Resources.versionLabel)
+            note(Resources.copyright)
+            note("Games run in WebKit. The Home track Night Window and the menu sounds were created for TeleOS.")
         case .teleOSLog:
             VStack(alignment: .leading, spacing: 3.5 * l.s) {
                 release(
                     Resources.version, Resources.build,
+                    "Browse saves and storage in Settings. Move Comet Run pilots between computers.")
+                release(
+                    "2.1.0", "20",
                     "Install and update games from trusted shops with a pad. Try Menu haptics.")
                 release(
                     "2.0.0", "19",
@@ -419,9 +440,22 @@ struct PanelScreen: View {
             } else { nil }
         let shape = RoundedRectangle(cornerRadius: l.s * 15, style: .continuous)
         return HStack(spacing: 14 * l.s) {
-            Button(action: item.action) {
+            Button {
+                if !console.settingsPath.isEmpty { console.row = index }
+                item.action()
+            } label: {
                 HStack(spacing: 15 * l.s) {
-                    if case .library = console.panel, let image = console.images[item.id] {
+                    if case .saveData = console.panel, let thumb = console.saves.thumbnail(at:index) {
+                        PhotoThumbnail(store: console.gallery.store, photo: thumb.photo, effect: .original,
+                                       size: 224, revision: thumb.revision)
+                            .frame(width: 80 * l.s, height: 45 * l.s)
+                            .background(Color.night, in: RoundedRectangle(cornerRadius: 7 * l.s))
+                            .clipShape(RoundedRectangle(cornerRadius: 7 * l.s))
+                            .accessibilityHidden(true)
+                    } else if case .saveData = console.panel, let image = console.images[item.id] {
+                        Image(nsImage: image).resizable().scaledToFill().frame(width: 48 * l.s, height: 48 * l.s)
+                            .clipShape(RoundedRectangle(cornerRadius: 8 * l.s))
+                    } else if case .library = console.panel, let image = console.images[item.id] {
                         Image(nsImage: image).resizable().scaledToFill().frame(width: 42 * l.s, height: 42 * l.s)
                             .clipShape(RoundedRectangle(cornerRadius: 7 * l.s))
                     } else {
@@ -443,13 +477,13 @@ struct PanelScreen: View {
                         if let detail = item.detail {
                             HStack(spacing: 12 * l.s) {
                                 Text(detail).font(l.font(17, .medium)).foregroundStyle(Color.mist)
-                                    .lineLimit(1).minimumScaleFactor(0.78)
+                                    .lineLimit(console.savePage == nil ? 1 : 2).minimumScaleFactor(0.78)
                                 if item.controller?.canRumble == true { rumbleIndicator }
                             }
                         }
                     }
                     Spacer(minLength: 0)
-                    if item.adjust == nil && shortcut == nil {
+                    if shortcut == nil {
                         if (item.desktopOnly || !item.enabled) && item.value == nil {
                             Image(systemName: "macwindow").font(l.font(19))
                         } else if let value = item.value {
@@ -472,19 +506,6 @@ struct PanelScreen: View {
             )
             if let shortcut {
                 ShortcutControls(console: console, action: shortcut, edit: item.action, l: l)
-            }
-            if let adjust = item.adjust {
-                Button {
-                    adjust(-1)
-                } label: {
-                    Image(systemName: "minus.circle.fill").font(l.font(25))
-                }.accessibilityLabel("Quieter").buttonStyle(.plain)
-                Text(item.value ?? "").font(l.font(18, .semibold)).monospacedDigit().frame(minWidth: 60 * l.s)
-                Button {
-                    adjust(1)
-                } label: {
-                    Image(systemName: "plus.circle.fill").font(l.font(25))
-                }.accessibilityLabel("Louder").buttonStyle(.plain)
             }
         }
         .padding(.horizontal, 18 * l.s)

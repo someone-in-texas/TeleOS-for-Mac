@@ -70,6 +70,7 @@ The manifest, title, identifier and runtime are required. Optional elements may 
 | `runtime` | `type="web"`. The optional `root` defaults to the manifest directory. The optional `entry` defaults to `index.html` inside that root. Both the game entry and log must be existing .html or .htm files. |
 | `input` | A gamepad profile and optional selectors for the native controller action and windowed-only controls. |
 | `developerLog` | A distinct, local HTML file relative to the runtime root. See below. |
+| `portableSaves` | Recommended for persistent progress. Declare `api="1"`, `model`, `slots`, `schema` and a local `validator` under the runtime root. See [Universal Saves](#saves-and-activity). |
 
 Paths use plain relative names, forward slashes and no URL escaping. Use `root="."` for the cartridge directory. Paths with absolute references, empty components, traversal or escaping symbolic links are rejected. The runtime can request files under its root. **Ship a dedicated public directory** and keep secrets, private notes and source control files outside it. Only add trusted cartridges.
 
@@ -330,7 +331,15 @@ window.addEventListener('teleos:close', saveProgress)
 
 ## Saves and activity
 
-Every cartridge ID has an independent persistent WebKit data store. Use `localStorage` for small, versioned JSON saves and offer import/export for portability. In windowed mode, a file input opens a native chooser. A local or blob download can use the native save sheet. Browsers and TeleOS have distinct stores. A copied save does not synchronize later progress.
+**Use [Universal Saves spec 1](docs/SAVE-AUTHORING.md) by default for persistent progress.** Add one optional declaration next to `runtime`. The bundled [Comet Run](Cartridges/CometRun/cartridge.xml) uses six independent files.
+
+```xml
+<portableSaves api="1" model="independent" slots="6" schema="1" validator="validators/pilot-v1.json"/>
+```
+
+Use `model="shared" slots="1"` for one linked book. Ship its bounded JSON validator. Feature-detect `window.TeleOS?.saves?.version === 1`. Use `list`, `read`, token-checked `write` and `erase` and register a synchronous final snapshot with `setCheckpointProvider`. Save throughout play. The game owns its schema. TeleOS owns identity, import, export, history and confirmation. API 1 and exchange 2 remain supported for unchanged games as newer versions arrive. Read the [transfer and recovery guide](docs/SAVE-DATA.md).
+
+Every cartridge ID retains its own WebKit store. Existing games without a declaration keep their current storage. Browsers and TeleOS have distinct stores. A copied save does not synchronize later progress. On a managed error preserve the last good file and surface the failure. Never switch silently to old keys.
 
 Play Stats records foreground time per ID and local day, independently of game saves. It includes time in game menus. Home, the log reader, inactive windows, loading and suspended games add no play time. The console checkpoints approximately every 20 seconds and on normal transitions. Quitting or switching games ends the in-memory session. Resume after a relaunch depends on the game's own save system.
 

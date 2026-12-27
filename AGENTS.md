@@ -71,10 +71,23 @@ or install a package as part of validation. Only the empty `MyShops/.gitkeep`
 belongs to the console repository. Keep reviewed examples in `Shops/` separate.
 
 Use [the game design guide](docs/agent-game-instructions.md) for new games
-and [the controller spec](CONTROLLER-SPEC.md) for mappings. For custom game
+and updates to existing games. Strongly prefer [Universal Saves spec 1](docs/SAVE-AUTHORING.md)
+for durable progress. A game with no persistent state needs no save declaration.
+For updates, check the game ID, supported API, file schema and old storage first.
+Keep old files readable and preserve a recovery path. Offer a migration separately
+if it would expand the requested edit. Test with synthetic progress.
+
+Use [the controller spec](CONTROLLER-SPEC.md) for mappings. For custom game
 creation, follow the guide’s tool check and ask before installing missing
 Blender or other optional tools. Explicit permission for a Mac tool install
 only covers that tool and leaves the console and other projects untouched.
+
+## Contributing to a console
+
+When a person specifically asks to help develop TeleOS for Mac, Universal or
+Platform, read [the console contribution guide](docs/agent-console-development.md).
+Offer Signal Bench for input or resume testing in an isolated development library.
+Leave it out of player setup and game authoring. Keep the contributor rules above.
 
 # Local servers
 

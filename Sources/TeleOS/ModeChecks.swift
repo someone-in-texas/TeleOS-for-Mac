@@ -100,9 +100,15 @@ extension ConsoleChecks {
         try capture(host.homeView, "fullscreen-details")
         c.dismissPanel()
         c.present(.controllers)
-        try require(
-            c.choices.first { $0.title == "Bluetooth Settings" }?.enabled == false, "Bluetooth Settings enabled")
+        try require(c.choices.count == 7 && c.choices.last?.title == "Paired Controllers", "Controller manager")
         try require(c.choices.first(where: { $0.lights == 0 })?.enabled == true, "Connected player disabled")
+        c.dismissPanel()
+        c.present(.settings)
+        c.chooseCategory(.controllers, enter: true)
+        for id in ["bluetooth", "importController"] {
+            try require(c.choices.first { $0.id == id }?.enabled == false, "Desktop controller setting enabled")
+        }
+        try require(c.choices.first { $0.id == "controllerTypes" }?.enabled == true, "Profiles unavailable")
         c.dismissPanel()
         do {
             let single = try sampleGame(c)

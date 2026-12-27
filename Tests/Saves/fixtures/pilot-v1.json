@@ -1,0 +1,608 @@
+{
+  "type": "object",
+  "properties": {
+    "name": {
+      "type": "string",
+      "maxLength": 14,
+      "minLength": 1
+    },
+    "circuit": {
+      "type": "integer",
+      "const": 2
+    },
+    "credits": {
+      "type": "integer",
+      "minimum": 0,
+      "maximum": 9007199254740991
+    },
+    "paint": {
+      "type": "integer",
+      "minimum": 0,
+      "maximum": 6
+    },
+    "parts": {
+      "type": "object",
+      "properties": {
+        "hull": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 3
+        },
+        "drive": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 3
+        },
+        "field": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 3
+        },
+        "jets": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 3
+        }
+      },
+      "required": [
+        "hull",
+        "drive",
+        "field",
+        "jets"
+      ],
+      "additionalProperties": false
+    },
+    "wins": {
+      "type": "array",
+      "items": {
+        "type": [
+          "integer",
+          "null"
+        ],
+        "minimum": 0,
+        "maximum": 7
+      },
+      "maxItems": 14,
+      "minItems": 0
+    },
+    "best": {
+      "type": "array",
+      "items": {
+        "type": [
+          "integer",
+          "null"
+        ],
+        "minimum": 0,
+        "maximum": 9007199254740991
+      },
+      "maxItems": 14,
+      "minItems": 0
+    },
+    "ghosts": {
+      "type": "array",
+      "items": {
+        "type": [
+          "object",
+          "null"
+        ],
+        "properties": {
+          "lanes": {
+            "type": "array",
+            "items": {
+              "type": "integer",
+              "minimum": -1000,
+              "maximum": 1000
+            },
+            "maxItems": 1201,
+            "minItems": 0
+          },
+          "scores": {
+            "type": "array",
+            "items": {
+              "type": "integer",
+              "minimum": 0,
+              "maximum": 9007199254740991
+            },
+            "maxItems": 1201,
+            "minItems": 0
+          }
+        },
+        "required": [
+          "lanes",
+          "scores"
+        ],
+        "additionalProperties": false
+      },
+      "maxItems": 14,
+      "minItems": 0
+    },
+    "showGhost": {
+      "type": "boolean"
+    },
+    "openThrough": {
+      "type": "integer",
+      "minimum": 0,
+      "maximum": 13
+    },
+    "endless": {
+      "type": "integer",
+      "minimum": 0,
+      "maximum": 9007199254740991
+    },
+    "seconds": {
+      "type": "integer",
+      "minimum": 0,
+      "maximum": 9007199254740991
+    },
+    "daily": {
+      "type": [
+        "object",
+        "null"
+      ],
+      "properties": {
+        "day": {
+          "type": "integer",
+          "minimum": 10000101,
+          "maximum": 99991231
+        },
+        "score": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 9007199254740991
+        }
+      },
+      "required": [
+        "day",
+        "score"
+      ],
+      "additionalProperties": false
+    },
+    "flights": {
+      "type": "integer",
+      "minimum": 0,
+      "maximum": 9007199254740991
+    },
+    "live": {
+      "type": [
+        "object",
+        "null"
+      ],
+      "properties": {
+        "kind": {
+          "type": "string",
+          "const": "tour",
+          "maxLength": 4
+        },
+        "level": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 13
+        },
+        "layout": {
+          "type": "integer",
+          "const": 2
+        },
+        "date": {
+          "type": "integer",
+          "minimum": 10000101,
+          "maximum": 99991231
+        },
+        "seed": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 4294967295
+        },
+        "seconds": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 240
+        },
+        "world": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 6
+        },
+        "startWorld": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 6
+        },
+        "classic": {
+          "type": "boolean",
+          "const": false
+        },
+        "sector": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 4
+        },
+        "t": {
+          "type": "number",
+          "minimum": 0,
+          "maximum": 240
+        },
+        "maxHP": {
+          "type": "integer",
+          "minimum": 5,
+          "maximum": 8
+        },
+        "specs": {
+          "type": "object",
+          "properties": {
+            "hull": {
+              "type": "integer",
+              "minimum": 0,
+              "maximum": 3
+            },
+            "drive": {
+              "type": "integer",
+              "minimum": 0,
+              "maximum": 3
+            },
+            "field": {
+              "type": "integer",
+              "minimum": 0,
+              "maximum": 3
+            },
+            "jets": {
+              "type": "integer",
+              "minimum": 0,
+              "maximum": 3
+            }
+          },
+          "required": [
+            "hull",
+            "drive",
+            "field",
+            "jets"
+          ],
+          "additionalProperties": false
+        },
+        "paint": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 6
+        },
+        "cooldown": {
+          "type": "number",
+          "minimum": 0,
+          "maximum": 4
+        },
+        "wave": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 9007199254740991
+        },
+        "pattern": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 6
+        },
+        "next": {
+          "type": "number",
+          "minimum": 0,
+          "maximum": 2
+        },
+        "rows": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": {
+              "z": {
+                "type": "number",
+                "minimum": 0,
+                "maximum": 1.24
+              },
+              "objects": {
+                "type": "array",
+                "items": {
+                  "type": "object",
+                  "properties": {
+                    "type": {
+                      "type": "string",
+                      "maxLength": 8,
+                      "minLength": 1,
+                      "enum": [
+                        "rock",
+                        "ring",
+                        "crystal",
+                        "magnet",
+                        "bolt",
+                        "repair",
+                        "star"
+                      ]
+                    },
+                    "base": {
+                      "type": "number",
+                      "minimum": -2,
+                      "maximum": 2
+                    },
+                    "lane": {
+                      "type": "number",
+                      "minimum": -2,
+                      "maximum": 2
+                    },
+                    "drift": {
+                      "type": "number",
+                      "minimum": -2,
+                      "maximum": 2
+                    },
+                    "touched": {
+                      "type": "integer",
+                      "minimum": 0,
+                      "maximum": 1
+                    }
+                  },
+                  "required": [
+                    "type",
+                    "base",
+                    "lane",
+                    "drift",
+                    "touched"
+                  ],
+                  "additionalProperties": false
+                },
+                "maxItems": 16,
+                "minItems": 1
+              },
+              "collected": {
+                "type": "integer",
+                "minimum": 0,
+                "maximum": 1
+              },
+              "index": {
+                "type": "integer",
+                "minimum": 0,
+                "maximum": 9007199254740991
+              },
+              "gap": {
+                "type": "number",
+                "minimum": -1,
+                "maximum": 1
+              },
+              "half": {
+                "type": "number",
+                "minimum": 0,
+                "maximum": 1
+              },
+              "broken": {
+                "type": "integer",
+                "minimum": 0,
+                "maximum": 1
+              }
+            },
+            "required": [
+              "z",
+              "objects",
+              "collected",
+              "index"
+            ],
+            "additionalProperties": false
+          },
+          "maxItems": 32,
+          "minItems": 0
+        },
+        "pilots": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": {
+              "i": {
+                "type": "integer",
+                "minimum": 0,
+                "maximum": 0
+              },
+              "pad": {
+                "type": [
+                  "integer",
+                  "null"
+                ],
+                "minimum": -1,
+                "maximum": 3
+              },
+              "lane": {
+                "type": "number",
+                "minimum": -1,
+                "maximum": 1
+              },
+              "speed": {
+                "type": "number",
+                "minimum": -10,
+                "maximum": 10
+              },
+              "hp": {
+                "type": "integer",
+                "minimum": 1,
+                "maximum": 8
+              },
+              "shield": {
+                "type": "number",
+                "minimum": 0,
+                "maximum": 10
+              },
+              "reload": {
+                "type": "number",
+                "minimum": 0,
+                "maximum": 10
+              },
+              "stun": {
+                "type": "number",
+                "minimum": 0,
+                "maximum": 10
+              },
+              "invulnerable": {
+                "type": "number",
+                "minimum": 0,
+                "maximum": 10
+              },
+              "magnet": {
+                "type": "number",
+                "minimum": 0,
+                "maximum": 10
+              },
+              "star": {
+                "type": "number",
+                "minimum": 0,
+                "maximum": 10
+              },
+              "score": {
+                "type": "integer",
+                "minimum": 0,
+                "maximum": 9007199254740991
+              },
+              "streak": {
+                "type": "integer",
+                "minimum": 0,
+                "maximum": 9007199254740991
+              },
+              "chain": {
+                "type": "integer",
+                "minimum": 0,
+                "maximum": 9007199254740991
+              },
+              "rings": {
+                "type": "integer",
+                "minimum": 0,
+                "maximum": 9007199254740991
+              },
+              "gems": {
+                "type": "integer",
+                "minimum": 0,
+                "maximum": 9007199254740991
+              },
+              "smashes": {
+                "type": "integer",
+                "minimum": 0,
+                "maximum": 9007199254740991
+              },
+              "gates": {
+                "type": "integer",
+                "minimum": 0,
+                "maximum": 9007199254740991
+              },
+              "items": {
+                "type": "integer",
+                "minimum": 0,
+                "maximum": 9007199254740991
+              },
+              "hits": {
+                "type": "integer",
+                "minimum": 0,
+                "maximum": 9007199254740991
+              }
+            },
+            "required": [
+              "i",
+              "pad",
+              "lane",
+              "speed",
+              "hp",
+              "shield",
+              "reload",
+              "stun",
+              "invulnerable",
+              "magnet",
+              "star",
+              "score",
+              "streak",
+              "chain",
+              "rings",
+              "gems",
+              "smashes",
+              "gates",
+              "items",
+              "hits"
+            ],
+            "additionalProperties": false
+          },
+          "maxItems": 1,
+          "minItems": 1
+        },
+        "finished": {
+          "type": "boolean",
+          "const": false
+        },
+        "offset": {
+          "type": "number",
+          "minimum": -1,
+          "maximum": 1
+        },
+        "distance": {
+          "type": "number",
+          "minimum": 0,
+          "maximum": 1000
+        },
+        "trace": {
+          "type": "object",
+          "properties": {
+            "lanes": {
+              "type": "array",
+              "items": {
+                "type": "integer",
+                "minimum": -1000,
+                "maximum": 1000
+              },
+              "maxItems": 1201,
+              "minItems": 0
+            },
+            "scores": {
+              "type": "array",
+              "items": {
+                "type": "integer",
+                "minimum": 0,
+                "maximum": 9007199254740991
+              },
+              "maxItems": 1201,
+              "minItems": 0
+            }
+          },
+          "required": [
+            "lanes",
+            "scores"
+          ],
+          "additionalProperties": false
+        }
+      },
+      "required": [
+        "kind",
+        "level",
+        "date",
+        "seed",
+        "seconds",
+        "world",
+        "startWorld",
+        "classic",
+        "sector",
+        "t",
+        "maxHP",
+        "specs",
+        "paint",
+        "cooldown",
+        "wave",
+        "next",
+        "rows",
+        "pilots",
+        "finished",
+        "offset"
+      ],
+      "additionalProperties": false
+    }
+  },
+  "required": [
+    "name",
+    "circuit",
+    "credits",
+    "paint",
+    "parts",
+    "wins",
+    "best",
+    "ghosts",
+    "showGhost",
+    "endless",
+    "seconds",
+    "daily",
+    "flights",
+    "live"
+  ],
+  "additionalProperties": false
+}

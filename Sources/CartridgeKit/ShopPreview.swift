@@ -23,6 +23,7 @@ public struct ShopPreview: Sendable {
         let receipt: InstallReceipt
         let manifest: Data
         let icon: Data?
+        var validator: Data?
         var cover: Data?
         var head: String?
         var date = Date.distantPast
@@ -107,6 +108,8 @@ public struct ShopPreview: Sendable {
         var input = ShopResources.Preview(
             blobs: [entry.kind.manifest: card.manifest], html: Set(manifest.html), branchCover: card.cover)
         if let path = manifest.icon { input.blobs[path] = card.icon }
+        guard (manifest.validator == nil) == (card.validator == nil) else { throw invalid }
+        if let path = manifest.validator { input.blobs[path] = card.validator }
         if let details {
             guard details.receipt == receipt, details.key == card.key,
                 details.images.count == manifest.images.count,
@@ -179,6 +182,9 @@ public struct ShopPreview: Sendable {
         var card = Card(
             key: boundKey(entry, id: release.info.id), packageID: release.info.id, receipt: receipt,
             manifest: data, icon: icon)
+        if let path = manifest.validator {
+            card.validator = try await client.shopFile(revision, path: prefix + path, limit: SaveDeclaration.limit)
+        }
         // Only artwork can advance past a reviewed pin or a published release.
         // A different ID, broken image or offline branch retains the last cover.
         if entry.presentation.cover?.mode != .override {
@@ -259,6 +265,7 @@ public struct ShopPreview: Sendable {
         let icon: String?
         let checkOnly: [String]
         let html: [String]
+        let validator: String?
         var log: String? { html.count == 2 ? html.last : nil }
         let images: [PackageListing.Screenshot]
         let useRepositoryPaths: Bool
@@ -278,6 +285,7 @@ public struct ShopPreview: Sendable {
             guard images.count <= 8 else { throw invalid }
             var paths: [String] = []
             var web: [String] = []
+            var validatorPath: String?
             var inline: Data?
             if entry.kind == .game {
                 let document = try XMLDocument(data: bytes, options: [.nodeLoadExternalEntitiesNever])
@@ -286,6 +294,11 @@ public struct ShopPreview: Sendable {
                 }
                 let folder = runtime.attribute(forName: "root")?.stringValue ?? "."
                 let site = folder == "." ? "" : folder + "/"
+                if let node = try root.single("portableSaves") {
+                    guard let name = node.attribute(forName: "validator")?.stringValue else { throw invalid }
+                    try ShopResources.validate(site + name)
+                    validatorPath = site + name
+                }
                 web.append(site + (runtime.attribute(forName: "entry")?.stringValue ?? "index.html"))
                 if let log = try root.single("developerLog") {
                     guard let path = log.attribute(forName: "src")?.stringValue else { throw invalid }
@@ -312,7 +325,8 @@ public struct ShopPreview: Sendable {
                 try ShopResources.validate(name)
                 guard ["html", "htm"].contains((name as NSString).pathExtension.lowercased()) else { throw invalid }
             }
-            let all = paths + web + [entry.kind.manifest]
+            validator = validatorPath
+            let all = paths + web + [entry.kind.manifest] + [validatorPath].compactMap { $0 }
             guard Set(all.map { $0.lowercased() }).count == all.count else { throw invalid }
             icon = paths.last
             checkOnly = Array(paths.dropLast())

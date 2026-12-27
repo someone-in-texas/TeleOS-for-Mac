@@ -8,11 +8,15 @@ Choose **Campaign → New pilot** and give your pilot a name. In the first cours
 
 Watch for a glint circling the hoop on a perfect pass. On the red fences, arrows point into the opening. The lit rails, overhead structures and reflections are scenery.
 
-In 4.0.1 your ship points farther down the track. Line up with the center of the hoop as before. Missed rings, crystals, power cells and rocks keep moving until they leave the screen. If you turn across their path after passing them, you’ll see your ship through them. You can’t collect a missed prize or take damage from a rock you’ve already dodged.
+Your ship points farther down the track. Line up with the center of the hoop as before. Missed rings, crystals, power cells and rocks keep moving until they leave the screen. If you turn across their path after passing them, you’ll see your ship through them. You can’t collect a missed prize or take damage from a rock you’ve already dodged.
 
 **Clearing a fence** depends on where the center of your ship crosses the gate. Once you’re through, the rails slide between the camera and your ship. You can turn toward the next prize right away. The same fence can’t hit you on its way out. On Moonwake, look for the Clean gates count to go up.
 
 ## Six pilot files
+
+Starting with 4.1.0, Comet Run uses [Universal Saves](SAVE-DATA.md) on a compatible host. The bundled game updates with TeleOS. For a separate installation from a shop, a higher game version signals an update. Review the first prompt to bring existing pilots into **Settings → Save Data**. The console leaves the original keys in place. Close the game and open **Game Details → Save Data** to see file sizes or move a pilot. Use a keyboard or mouse in a window to transfer or erase. A controller can browse every file. Keep a verified export before changing consoles or trying an older version.
+
+An exported pilot carries the campaign, Hangar, records, ghost choices and any resumable flight. Your last selected pilot, general record and Quick Race results stay on the device. Playing in a standalone browser continues to use its own storage.
 
 Each file keeps a name, stars, credits, upgrades, paint, course records, personal ghosts, an Endless best, a daily score and one campaign flight in progress. The six slots are independent. Choose **Manage files** on the pilot screen to rename a pilot or erase a file. Erasing requires confirmation and starts on **Cancel**.
 

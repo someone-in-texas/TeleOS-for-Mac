@@ -3,16 +3,21 @@ import CartridgeKit
 
 @MainActor
 extension Console {
-    private var showingTypes: Bool {
+    var showingTypes: Bool {
         switch panel {
-        case .controllers, .controllerTypes: return true
+        case .settings: return settingsCategory == .controllers && !settingsRail
+        case .controllerTypes: return true
         default: return false
         }
     }
 
     var importType: Choice {
         Choice(
-            "square.and.arrow.down", "Import Controller…", id: "importController",
+            "square.and.arrow.down", "Import Controller…",
+            detail: inSettings ? (allowsDesktop && !usingPad
+                ? "Add a mapping from your Mac or GitHub."
+                : "Use a keyboard or mouse in a window.") : nil,
+            id: "importController",
             enabled: allowsDesktop, desktopOnly: true
         ) { self.chooseController() }
     }

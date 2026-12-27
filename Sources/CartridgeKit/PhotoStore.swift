@@ -54,10 +54,10 @@ public actor PhotoStore {
         return try write(image, metadata: metadata)
     }
 
-    public func preview(_ photo: Photo, effect: PhotoEffect = .original, maxSize: Int) throws -> CGImage {
+    public func preview(_ photo: Photo, effect: PhotoEffect = .original, maxSize: Int, revision: String = "") throws -> CGImage {
         try Task.checkCancellation()
         let size = min(4096, max(32, maxSize))
-        let key = "\(photo.id)-\(size)-\(effect.rawValue)" as NSString
+        let key = "\(photo.id)-\(size)-\(effect.rawValue)-\(revision)" as NSString
         if let cached = thumbnails.object(forKey: key) { return cached }
         let source = try self.source(for: photo)
         let options: [CFString: Any] = [

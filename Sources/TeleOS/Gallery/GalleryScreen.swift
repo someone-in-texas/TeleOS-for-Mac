@@ -167,7 +167,7 @@ struct GalleryScreen: View {
             console.audio.play(.select)
         } label: {
             VStack(spacing: 0) {
-                Thumbnail(store: gallery.store, photo: photo, effect: .original, size: 768)
+                PhotoThumbnail(store: gallery.store, photo: photo, effect: .original, size: 768)
                     .frame(height: 202 * s)
                     .overlay(alignment: .topTrailing) {
                         if data.effect != .original {
@@ -303,7 +303,7 @@ struct GalleryScreen: View {
                 } label: {
                     VStack(spacing: 6 * s) {
                         let shape = RoundedRectangle(cornerRadius: 11 * s)
-                        Thumbnail(store: gallery.store, photo: photo, effect: option, size: 240)
+                        PhotoThumbnail(store: gallery.store, photo: photo, effect: option, size: 240)
                             .frame(height: 77 * s)
                             .clipShape(shape)
                             .overlay(
@@ -357,11 +357,12 @@ struct GalleryScreen: View {
     }
 }
 
-private struct Thumbnail: View {
+struct PhotoThumbnail: View {
     let store: PhotoStore
     let photo: Photo
     let effect: PhotoEffect
     let size: Int
+    var revision = ""
     private final class Reading: ObservableObject {
         @Published var image: CGImage?
         @Published var failed = false
@@ -378,11 +379,11 @@ private struct Thumbnail: View {
                     .foregroundStyle(Color.mist.opacity(0.5))
             }
         }
-        .task(id: photo.id) {
+        .task(id: photo.id.uuidString + revision) {
             reading.failed = false
             reading.image = nil
             do {
-                let result = try await store.preview(photo, effect: effect, maxSize: size)
+                let result = try await store.preview(photo, effect: effect, maxSize: size, revision: revision)
                 if !Task.isCancelled { reading.image = result }
             } catch {
                 if !Task.isCancelled { reading.failed = true }

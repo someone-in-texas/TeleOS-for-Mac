@@ -69,6 +69,24 @@ enum ConsoleChecks {
                 "active space", host.window!.isOnActiveSpace, "active", NSApp.isActive)
             try capture(host.homeView, "home")
             if CommandLine.arguments.contains("--preview") {
+                if CommandLine.arguments.contains("--settings") { console.present(.settings) }
+                if console.inSettings && CommandLine.arguments.contains("--saves") {
+                    console.chooseCategory(.saveData, enter:false)
+                }
+                if console.inSettings && CommandLine.arguments.contains("--offscreen")
+                    && CommandLine.arguments.contains("--power")
+                {
+                    try require(console.hub.powerOutputs == nil && console.quitRequested != nil,
+                        "Preview must have a quit handler and no hardware outputs during checks")
+                    console.handle(.back)
+                    console.requestPowerOff()
+                    console.handle(.down)
+                    console.handle(.select)
+                    try require(console.poweringOff, "Preview did not confirm power off")
+                    print("Confirmed Power Off in Settings preview")
+                    try await pause(5)
+                    throw CartridgeError("Settings preview did not quit")
+                }
                 if CommandLine.arguments.contains("--battery") { try await previewBattery(host) }
                 return
             }
@@ -81,6 +99,16 @@ enum ConsoleChecks {
             console.hub.active = true
             console.hub.simulate(index: 0, PadState(), model: .horipad)
             console.toast = nil
+            if CommandLine.arguments.contains("--saves") {
+                try await checkSaves(host)
+                NSApp.terminate(nil)
+                return
+            }
+            if CommandLine.arguments.contains("--settings") {
+                try await checkSettings(host)
+                NSApp.terminate(nil)
+                return
+            }
             if CommandLine.arguments.contains("--shop-live") {
                 try await checkLiveShop(host)
                 NSApp.terminate(nil)
@@ -474,6 +502,9 @@ enum ConsoleChecks {
     static func playing(_ c: Console, id: String) async throws -> GameSession {
         try await wait("load " + id, timeout: 20) { c.state == .playing && c.session?.game.id == id }
         guard let live = c.session else { throw CartridgeError("No active game") }
+        if id == "teleos.comet-run" {
+            try await webWait(live.view, "document.body && !document.body.hasAttribute('aria-busy')")
+        }
         return live
     }
 

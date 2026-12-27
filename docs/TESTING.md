@@ -17,7 +17,7 @@ To repeat just one isolated run, use `scripts/smoke.sh --offscreen --players`, f
 
 | Option | Coverage |
 | --- | --- |
-| `--library` | Check both bundled profiles, folder and file import, duplicate rejection, refresh, controller and full-screen restrictions, capture through custom profiles, all eight sorts, four game actions, peak day, resume and the X-button Close Game confirmation |
+| `--library` | Check both bundled profiles, folder and file import, duplicate rejection, refresh, controller and full-screen restrictions, capture through custom profiles, all eight sorts, game actions, peak day, resume, X-button Close Game confirmation, 20 and 21 covers, both All Games shortcuts and Go To beyond Home |
 | `--navigation` | Save a Neon copy, leave, capture and reopen Gallery. Check the cursor and painted border on each card, wheel scrolling, paging, shutter success and failure, Player 1 priority and desktop overrides |
 | `--gallery` | Capture with both Switch report formats, the Game menu and ⇧⌘S. Check key repeat, simultaneous players, the native fallback, WebGL 2 when available, and foreground metadata during play and suspension. Exercise paging, six sorts, before and after, cancel, copy, reopening and resume |
 | `--capture-game <id> …` | Inspect a title frame for each listed local cartridge. Use an isolated game store, check for a nonblank PNG and verify the running version |
@@ -139,6 +139,24 @@ To inspect your own cartridge, run `scripts/smoke.sh --offscreen --capture-game 
 Run `node --test Tests/CometRun/*.test.cjs` for a fast check of the course rules. An automated pilot uses steering and boost to earn all 42 stars with a stock ship. Other tests cover the version 2 save migration, night formations, steering, the position of the contact plane at every camera angle, six save keys, identical checkpoint playback, upgrades, daily courses, survival, ghost scores and multiplayer rules.
 
 Use `scripts/smoke.sh --offscreen --campaign` to exercise the packaged game and capture each world. This scenario uses a nonpersistent store and a simulated clock. Its first pilot earns the credits spent in the Hangar. A prepared sixth file opens late courses for screenshots.
+
+#### Universal Saves · isolated development checks
+
+Run these only in an authorized disposable development copy with Node installed. Use a temporary library and synthetic data. Do not test against an installation.
+
+```sh
+node --test Tests/Saves/conformance.cjs
+node --test Tests/CometRun/*.test.cjs
+make test
+scripts/smoke.sh --offscreen --settings
+scripts/smoke.sh --offscreen --saves
+scripts/smoke.sh --offscreen --campaign
+make check
+```
+
+The first command checks frozen file bytes, both save models, validators, legacy adoption, failure handling, 200 simulated handoffs, conflict resolution, history and collection integrity. The Swift tests exercise the catalog and native file boundary. The offscreen saves check uses the bundled game, Settings, Game Details, simulated input and real temporary files. It groups 13 synthetic game screenshots and a separate console capture, pages through thumbnails and checks controller restrictions, cancellation, scoped export, deletion and restore. Keep the two-launch campaign check in `make check`.
+
+Repeat the [player procedure](SAVE-DATA.md) with a real controller and removable storage. Check six occupied files, Ivy from File 02 to 05 and back, divergent branches, an unavailable game, a second launch, a shared scorebook and a gallery duplicate. Verify no controller can confirm export, import, deletion or replacement. Test Cancel, protected damaged files, a full volume and a disconnected device. Record exact OS, architecture and native or translated execution. Check VoiceOver on-screen separately. Offscreen input cannot certify a physical controller, VoiceOver or a different CPU.
 
 #### Phase 7 release checklist for Comet Run
 

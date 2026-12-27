@@ -89,6 +89,8 @@ struct HomeScreen: View {
                         .shadow(color: .black, radius: 8 * l.s)
                     } else if console.state == .loading || console.state == .stopping {
                         transitionScreen(l)
+                    } else if console.inSettings {
+                        SettingsScreen(console: console, l: l)
                     } else if case .shops = console.panel {
                         ShopScreen(console: console, store: console.shops, l: l)
                             .transition(.identity)
@@ -265,7 +267,8 @@ struct HomeScreen: View {
                 .font(l.font(19, .medium)).foregroundStyle(Color.mist)
                 .fixedSize()
             } else {
-                Text("Add Game").font(l.font(39, .semibold))
+                Text(console.card == console.allGamesCard ? HomeTool.allGames.name : "Add Game")
+                    .font(l.font(39, .semibold))
             }
         }
         .frame(maxWidth: l.w * 0.78, alignment: .leading)
@@ -273,18 +276,20 @@ struct HomeScreen: View {
     }
 
     private func shelf(_ l: Layout) -> some View {
-        let total = console.games.count + 1
+        let total = console.addGameCard + 1
         let start = max(0, min(console.card - (l.visible - 1) / 2, total - l.visible))
         return HStack(spacing: l.gap) {
             ForEach(0..<total, id: \.self) { index in
-                let item = index < console.games.count ? console.games[index] : nil
+                let item = console.gameOnShelf(at: index)
+                let library = index == console.allGamesCard
+                let label = item?.title ?? (library ? HomeTool.allGames.name : "Add Game")
                 let focus = index == console.card && console.tool == nil
                 let sleeping = item != nil && item?.id == console.session?.game.id && console.suspended
                 let unread = item.map { console.unread.contains($0.id) } ?? false
                 let unplayed = item.map { console.lastPlayed[$0.id] == nil } ?? false
                 GameCover(
                     game: item, image: item.flatMap { console.images[$0.id] }, l: l,
-                    focus: focus, sleeping: sleeping, unread: unread, unplayed: unplayed,
+                    focus: focus, sleeping: sleeping, library: library, unread: unread, unplayed: unplayed,
                     pulse: !reduced && console.atHome && console.panel == nil && index >= start
                         && index < start + l.visible
                 )
@@ -296,7 +301,7 @@ struct HomeScreen: View {
                 }
                 .accessibilityElement(children: .ignore)
                 .accessibilityAddTraits(.isButton)
-                .accessibilityLabel(item?.title ?? "Add Game")
+                .accessibilityLabel(label)
                 .accessibilityValue(
                     [
                         sleeping ? "Suspended" : focus ? "Selected" : nil,
@@ -308,7 +313,7 @@ struct HomeScreen: View {
                     console.focusCard(index)
                     console.startSelected()
                 }
-                .help(item?.title ?? "Add Game")
+                .help(label)
                 .contextMenu {
                     if let item {
                         Button("Game Details") {
@@ -478,7 +483,7 @@ struct HomeScreen: View {
                 }
                 Legend(
                     l: l, pad: pad, key: pad ? "A" : "↵",
-                    label: console.tool != nil
+                    label: console.tool != nil || console.card == console.allGamesCard
                         ? "Select" : console.selected == nil ? addLabel : resume ? "Resume" : "Play"
                 ) {
                     console.handle(.select)
@@ -559,6 +564,7 @@ private struct GameCover: View {
     let l: Layout
     let focus: Bool
     let sleeping: Bool
+    var library = false
     var unread = false
     var unplayed = false
     var pulse = false
@@ -572,6 +578,16 @@ private struct GameCover: View {
             } else if let game {
                 LinearGradient(colors: [.indigo, .blue, .cyan], startPoint: .bottomLeading, endPoint: .topTrailing)
                 Text(game.title).font(l.font(34, .bold)).multilineTextAlignment(.center).padding(20 * l.s)
+            } else if library {
+                LinearGradient(
+                    colors: [Color(red: 0.15, green: 0.36, blue: 0.59), .night, .indigo.opacity(0.58)],
+                    startPoint: .topLeading, endPoint: .bottomTrailing)
+                VStack(spacing: 18 * l.s) {
+                    Image(systemName: HomeTool.allGames.icon).font(.system(size: 58 * l.s))
+                        .foregroundStyle(LinearGradient(colors: [.ice, .mint], startPoint: .top, endPoint: .bottom))
+                        .shadow(color: .cyan.opacity(0.36), radius: 12 * l.s)
+                    Text(HomeTool.allGames.name).font(l.font(22, .semibold))
+                }
             } else {
                 LinearGradient(
                     colors: [.white.opacity(0.14), .white.opacity(0.045)],
@@ -642,7 +658,7 @@ private struct SelectionRing: View {
     }
 }
 
-private struct Legend: View {
+struct Legend: View {
     let l: Layout
     let pad: Bool
     let key: String

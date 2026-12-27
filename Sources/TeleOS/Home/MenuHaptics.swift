@@ -33,6 +33,7 @@ extension Console {
     private enum Position: Equatable {
         case home(Int, HomeTool?)
         case panel(Int, LibraryOrder, Int)
+        case settings(SettingsCategory, Bool, Int, Int)
         case shop(Int, ShopSelectorAction?, String, String, ShopAction?, Int, Int)
         case photos(Int, PhotoEffect)
         case stats(Date)
@@ -45,6 +46,7 @@ extension Console {
             return .shop(
                 shops.cursor, shops.selectorFocus, shops.focus.shelf, shops.focus.item,
                 shops.preferredAction, shops.photo, shops.textPage)
+        case .settings: return .settings(settingsCategory, settingsRail, row, music)
         case .gallery: return .photos(gallery.cursor, gallery.effect)
         case .stats: return .stats(stats.day)
         default: return .panel(row, libraryOrder, music)

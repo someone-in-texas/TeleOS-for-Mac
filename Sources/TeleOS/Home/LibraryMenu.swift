@@ -79,17 +79,20 @@ extension Console {
                 self.play(game)
             },
             Choice("house.fill", "Go To", detail: "Select the cover on Home") {
-                guard let position = self.games.firstIndex(where: { $0.id == id }) else { return }
+                guard self.libraryGame(id) != nil else { return }
                 self.panel = nil
                 self.resetPointer()
                 self.hub.releaseInputs()
-                self.focusCard(position)
+                self.tool = nil
+                self.selectCover(id)
+                self.audio.play(.move)
             },
             Choice(
                 "book.fill", "Developer Log", value: game.logURL == nil ? "No log" : nil,
                 enabled: game.logURL != nil
             ) { self.openLog() },
             Choice("chart.bar.fill", "Play Stats") { self.present(.gameStats(id, fromLibrary: true)) },
+            Choice("externaldrive.fill", "Save Data", id: "saveData") { self.saves.open("game", id: id) },
         ]
     }
 

@@ -45,12 +45,14 @@ extension ConsoleChecks {
         let prior = c.lastPlayed
         c.displayMode(fullscreen: true)
         c.perform(.settings)
+        c.chooseCategory(.help, enter: true)
         guard let version = Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String,
             let build = Bundle.main.object(forInfoDictionaryKey: "CFBundleVersion") as? String,
-            let last = c.choices.last, last.id == "teleOSLog",
-            last.detail == "Version \(version)  ·  Build \(build)"
+            let logIndex = c.choices.firstIndex(where: { $0.id == "teleOSLog" }),
+            let link = c.choices.last, link.id == "website", !link.available(toPad: false),
+            c.choices[logIndex].detail == "Version \(version)  ·  Build \(build)"
         else { throw CartridgeError("Incorrect build information in Settings") }
-        for _ in 1..<c.choices.count { c.handle(.down) }
+        for _ in 0..<logIndex { c.handle(.down) }
         try await pause(0.3)
         try capture(host.homeView, "settings-build")
         try await tap(1, c)
@@ -58,7 +60,7 @@ extension ConsoleChecks {
         try await pause(0.25)
         try capture(host.homeView, "teleos-log")
         try await tap(0, c)
-        guard case .settings = c.panel, c.choices[c.row].id == last.id else {
+        guard case .settings = c.panel, c.choices[c.row].id == "teleOSLog" else {
             throw CartridgeError("B did not restore the TeleOS log row")
         }
         c.handle(.select)

@@ -2,6 +2,12 @@
 
 For Codex, Claude Code and other local agents. Speak plainly. Explain what you installed, where it lives and how to open it. A first install should leave the user with a working game on Home.
 
+## Choose the edition
+
+Check the OS and CPU of the desktop the player will use. On macOS use this Mac project by default. On Windows or Linux, follow the [TeleOS Universal setup guide](https://github.com/someone-in-texas/TeleOS-Universal/blob/main/docs/agent-install-instructions.md) in the selected Universal checkout. In a remote shell or WSL, confirm which computer will run the console before choosing tools.
+
+Playing or making games needs one console edition. Platform maintains shared specifications and compatibility tests. Leave Platform, the website, the Game Gallery source and the other edition out of an ordinary setup. Preserve existing checkouts, games, saves, libraries and contributor settings.
+
 ## Establish the source and task
 
 1. Read [AGENTS.md](../AGENTS.md). Keep contributor mode **off** for normal installs. Never change it to install, play, make games, import controllers or receive updates. The user’s request to install TeleOS covers a build of the trusted source. It does not authorize edits to the source, unrelated projects or publishing.
@@ -31,9 +37,10 @@ Check Home and the Comet Run cover if the user has a graphical session. Avoid st
 ## A useful first minute
 
 * Show how to play with arrows and Return or a paired controller, suspend or resume with **⌘H** or **⌘ Return**, close a suspended game with **Delete**, and switch players under **Controllers → Change Order**. **⇧⌘H** hides TeleOS. Customize shortcuts in **Settings → Keyboard & Mouse**. In **Comet Run**, try a quick race or the Starting Grid with friends. Campaign has six named pilot slots.
-* Explain that the user can play offline. **Settings → Updates → Check Now** checks GitHub. Offer the optional daily setting and, separately, GitHub CLI access for invited private repositories. Leave both off unless requested. A gold badge is an available update. A blue cover dot means the installed game has changed since it was played.
+* Show **Settings → Save Data**. Offer a backup before an update. Let the player choose the destination and approve any import, replacement or deletion in a window. Keep save files, calendar dates and screenshots private. See [backups and transfers](SAVE-DATA.md).
+* Explain that the user can play offline. **Settings → Updates → Review updates → Check Now** checks GitHub. Offer the optional daily setting and, separately, GitHub CLI access for invited private repositories. Leave both off unless requested. A gold badge is an available update. A blue cover dot means the installed game has changed since it was played.
 * Show the **Discover** compass on Home or press **⌘B**. A controller opens Discover directly from **Add Game**. With the mouse or keyboard, **Add Game** offers **Discover** or **Add Manually…**. The official TeleOS Game Gallery has free games from the TeleOS team. The bundled covers and four Sustain screenshots are available offline. The included Gallery is trusted by default. Players can install and update games by controller in Discover or choose **Settings → Manage Shops → Untrust**.
-* For a trusted local package or GitHub address, use **Add Game → Add Manually…** or **Controllers → Import Controller** with a keyboard or mouse in windowed mode. Show how to review the owner, exact source and requested access. Shared games can keep working even without repository access. See [Updates](UPDATES.md).
+* For a trusted local package or GitHub address, use **Add Game → Add Manually…** or **Settings → Controllers → Import Controller** with a keyboard or mouse in windowed mode. Show how to review the owner, exact source and requested access. Shared games can keep working even without repository access. See [Updates](UPDATES.md).
 * Keep independent games, controllers and screenshots in `MyCartridges/`, `MyControllers/` and `MyPhotos/`. Preserve stable cartridge IDs and the WebKit save store. Never put a game inside the app bundle. Refresh **All Games** or **Controller Types** after editing a project. No TeleOS rebuild is needed.
 * Preserve `MyShops/` and any independent repositories inside it. Keep shop projects and subscriptions separate. The installed app includes only the official Gallery. The build checks it offline. Use `--validate-shop --gallery` for troubleshooting. The [Orbit Arcade example](../SHOP-SPEC.md#try-it-on-a-mac) and `--validate-shop --example` are available in the source tree and the Checks app. An install needs no personal shop validation.
 * Leave automatic checks, GitHub CLI access, shop trust and [individual controller approvals](../README.md#install-with-a-controller) to the player. Never approve a download while verifying the console.

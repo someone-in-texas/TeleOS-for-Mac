@@ -10,164 +10,166 @@ the controller.
 00:00:06.980 --> 00:00:08.802
 This is TeleOS.
 
-00:00:08.830 --> 00:00:10.832
-It turns your Mac
-into a living-room console
+00:00:08.810 --> 00:00:11.080
+Your living room console for Mac.
 
-00:00:10.860 --> 00:00:13.702
-for the games you play,
-and the ones you make.
+00:00:11.450 --> 00:00:13.590
+Now you can play on Windows
+and Linux, too,
 
-00:00:16.190 --> 00:00:17.952
+00:00:13.630 --> 00:00:15.160
+with the Universal preview.
+
+00:00:18.690 --> 00:00:20.452
 Comet Run comes with it.
 
-00:00:17.980 --> 00:00:21.302
+00:00:20.480 --> 00:00:23.802
 Fly solo, or line up four ships
 on the same screen.
 
-00:00:24.960 --> 00:00:27.082
+00:00:27.460 --> 00:00:29.582
 Halfway through a race, press Home.
 
-00:00:27.110 --> 00:00:28.822
+00:00:29.610 --> 00:00:31.322
 The whole thing waits for you.
 
-00:00:28.850 --> 00:00:31.152
+00:00:31.350 --> 00:00:33.652
 Come back, and you're right
 where you left off.
 
-00:00:31.980 --> 00:00:34.942
+00:00:34.480 --> 00:00:37.442
 When you see something worth keeping,
 tap Capture.
 
-00:00:36.240 --> 00:00:38.752
+00:00:38.740 --> 00:00:41.252
 The Gallery remembers the game,
 the version,
 
-00:00:38.780 --> 00:00:40.482
+00:00:41.280 --> 00:00:42.982
 even the time you took the shot.
 
-00:00:41.550 --> 00:00:42.852
+00:00:44.050 --> 00:00:45.352
 Try a little neon.
 
-00:00:42.880 --> 00:00:46.092
+00:00:45.380 --> 00:00:48.592
 Save a copy, and the original
 stays just as it was.
 
-00:00:48.990 --> 00:00:51.702
+00:00:51.490 --> 00:00:54.202
 Open All Games to sort by play time.
 
-00:00:51.730 --> 00:00:53.122
-You can even look back at the night
+00:00:54.230 --> 00:00:55.390
+You can even look back
 
-00:00:53.150 --> 00:00:56.022
-a five-minute game
+00:00:55.420 --> 00:00:58.522
+at the night a five-minute game
 turned into three hours.
 
-00:00:58.330 --> 00:01:01.662
+00:01:00.830 --> 00:01:04.162
 To play on the big screen,
 mirror your Mac with AirPlay.
 
-00:01:01.690 --> 00:01:05.222
+00:01:04.190 --> 00:01:07.722
 On a compatible display,
 TeleOS supports 4K.
 
-00:01:05.950 --> 00:01:07.412
+00:01:08.450 --> 00:01:09.912
 Looking for something new?
 
-00:01:07.440 --> 00:01:08.462
+00:01:09.940 --> 00:01:10.962
 Open Discover.
 
-00:01:08.730 --> 00:01:12.302
+00:01:11.230 --> 00:01:14.802
 Every game in the official
 TeleOS Game Gallery is free.
 
-00:01:13.560 --> 00:01:15.262
+00:01:16.060 --> 00:01:17.762
 Let’s try Sustain.
 
-00:01:15.770 --> 00:01:17.222
+00:01:18.270 --> 00:01:19.722
 Flip through the screenshots.
 
-00:01:21.580 --> 00:01:23.222
+00:01:24.080 --> 00:01:25.722
 Choose Install Game.
 
-00:01:25.640 --> 00:01:27.622
+00:01:28.140 --> 00:01:30.122
 There it is, right on Home.
 
-00:01:28.210 --> 00:01:29.672
+00:01:30.710 --> 00:01:32.172
 Our train’s running late.
 
-00:01:29.700 --> 00:01:31.282 line:9%
+00:01:32.200 --> 00:01:33.782 line:9%
 Might as well play a few notes.
 
-00:01:32.480 --> 00:01:36.980 line:9%
+00:01:34.980 --> 00:01:39.480 line:9%
 [Eight notes on the station piano]
 
-00:01:38.400 --> 00:01:40.062
+00:01:40.900 --> 00:01:42.562
 A quiet boat ride.
 
-00:01:41.530 --> 00:01:43.552
+00:01:44.030 --> 00:01:46.052
 A game of Moonball with friends.
 
-00:01:45.470 --> 00:01:48.082
+00:01:47.970 --> 00:01:50.582
 Both started with a small idea.
 
-00:01:48.110 --> 00:01:49.182
+00:01:50.610 --> 00:01:51.682
 What's yours?
 
-00:01:51.540 --> 00:01:54.292
+00:01:53.840 --> 00:01:57.160
 Give Codex the install prompt
-from the README.
+from teleos.games.
 
-00:01:54.320 --> 00:01:56.312
-It'll help you set up TeleOS.
+00:01:57.520 --> 00:01:59.260
+It’ll help you set up TeleOS.
 
-00:01:56.340 --> 00:01:58.992
-Then try the one
-for making your first game.
+00:01:59.370 --> 00:02:01.780
+Then try the one for
+making your first game.
 
-00:02:00.650 --> 00:02:02.062
+00:02:03.150 --> 00:02:04.562
 Start with a question.
 
-00:02:02.090 --> 00:02:04.882
+00:02:04.590 --> 00:02:07.382
 Could you fly a paper plane
 with just one button?
 
-00:02:06.250 --> 00:02:08.492
+00:02:08.750 --> 00:02:10.992
 Try it. Change how it feels.
 
-00:02:08.520 --> 00:02:09.482
+00:02:11.020 --> 00:02:11.982
 Play it again.
 
-00:02:11.560 --> 00:02:13.532
+00:02:14.060 --> 00:02:16.032
 A cartridge is a folder.
 
-00:02:13.560 --> 00:02:17.302
+00:02:16.060 --> 00:02:19.802
 A small XML file tells the console
 which artwork to show,
 
-00:02:17.330 --> 00:02:20.392
+00:02:19.830 --> 00:02:22.892
 how many people can play,
 and where your game starts.
 
-00:02:22.760 --> 00:02:25.022
+00:02:25.260 --> 00:02:27.522
 You can map a custom controller, too.
 
-00:02:25.050 --> 00:02:27.442
+00:02:27.550 --> 00:02:29.942
 Test each button, right on the console.
 
-00:02:29.420 --> 00:02:32.852
+00:02:31.920 --> 00:02:35.352
 For updates to the console,
 your games, or your controllers,
 
-00:02:32.880 --> 00:02:36.092
+00:02:35.380 --> 00:02:38.592
 you can review the GitHub repository
 before you install.
 
-00:02:38.620 --> 00:02:41.472
+00:02:41.120 --> 00:02:43.972
 And when that paper plane finally flies…
 
-00:02:41.500 --> 00:02:43.012
+00:02:44.000 --> 00:02:45.512
 hand someone the controller.
 
-00:02:43.040 --> 00:02:44.062
+00:02:45.540 --> 00:02:46.562
 See what they do.

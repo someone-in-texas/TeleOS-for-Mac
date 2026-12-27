@@ -25,6 +25,17 @@ final class Application: NSObject, NSApplicationDelegate, NSMenuItemValidation {
         super.init()
     }
 
+    // Only the interactive Settings review uses real controllers. Scripted
+    // previews and checks must never register hardware or send power commands.
+    static func settingsPreviewUsesControllers(_ arguments: [String]) -> Bool {
+        arguments.contains("--preview") && arguments.contains("--settings")
+            && !arguments.contains { ["--offscreen", "--smoke", "--battery"].contains($0) }
+    }
+
+    private var monitorsControllers: Bool {
+        !console.testing || Self.settingsPreviewUsesControllers(CommandLine.arguments)
+    }
+
     func applicationDidFinishLaunching(_ notification: Notification) {
         host = ConsoleWindow(console: console)
         menus()
@@ -40,17 +51,17 @@ final class Application: NSObject, NSApplicationDelegate, NSMenuItemValidation {
             host.show()
             NSApp.activate(ignoringOtherApps: true)
         }
+        console.quitRequested = { NSApp.terminate(nil) }
+        if monitorsControllers { console.hub.start(paired: console.paired) }
         #if DEBUG
         if console.testing {
             Task { await ConsoleChecks.run(self) }
             return
         }
         #endif
-        console.quitRequested = { NSApp.terminate(nil) }
         DistributedNotificationCenter.default().addObserver(
             self, selector: #selector(updateMarked), name: Resources.updateNotice,
             object: Bundle.main.bundleIdentifier)
-        console.hub.start(paired: console.paired)
         console.shops.startup()
         console.software.startup()
         let center = NSWorkspace.shared.notificationCenter
@@ -124,7 +135,7 @@ final class Application: NSObject, NSApplicationDelegate, NSMenuItemValidation {
         console.stats.track(nil)
         NSWorkspace.shared.notificationCenter.removeObserver(self)
         DistributedNotificationCenter.default().removeObserver(self)
-        if !console.testing { console.hub.stop() }
+        if monitorsControllers { console.hub.stop() }
         if let checkDomain {
             console.defaults.removePersistentDomain(forName: checkDomain)
             try? FileManager.default.removeItem(at: console.personal)

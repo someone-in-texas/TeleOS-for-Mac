@@ -302,7 +302,21 @@
     document.head.append(style)
     applyMode()
   }, { once: true })
+  const saveDocument = options.saves ? crypto.getRandomValues(new Uint32Array(4)).join('-') : null
+  // Some games list their saves during parsing. Others start after the
+  // load event. If the window lost focus during launch, wait for play in
+  // either case. Never send a request during suspension or retry a write.
+  let beginSaves
+  const firstPlay = options.saves && new Promise(resolve => {
+    beginSaves = () => { beginSaves = null; resolve() }
+  })
+  const progress = options.saves ? saveBridge(options, async body => {
+    if (beginSaves) await firstPlay
+    if (suspended || closing) return '{"error":"BUSY"}'
+    return window.webkit.messageHandlers.progress.postMessage([saveDocument, body])
+  }, () => closing || (suspended && !beginSaves)) : null
   const api = Object.freeze({
+    ...(progress ? { saves: progress.api } : {}),
     version: 1, id: options.id,
     pollGamepads,
     maxPlayers: options.maxPlayers,
@@ -334,11 +348,13 @@
   })
   Object.defineProperty(window, 'TeleOS', { value: api })
   Object.defineProperty(window, '__teleos', { value: Object.freeze({
+    ...(progress ? { saveDocument, saveCheckpoint: progress.checkpoint, beginSaves: () => beginSaves?.() } : {}),
     input: frames => { if (!suspended) update(frames) },
     inputAt: (i, frame) => { if (!suspended && Number.isInteger(i) && i >= 0 && i < pads.length) update(frame, i) },
     suspend, resume, displayMode,
     close: () => {
       closing = true
+      beginSaves?.()
       notify('teleos:close')
       // Give games with an existing pagehide handler a final synchronous save.
       window.dispatchEvent(new PageTransitionEvent('pagehide', { persisted: false }))

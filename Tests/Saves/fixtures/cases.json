@@ -1,0 +1,21 @@
+{
+  "contract": 1,
+  "fixtureRevision": 1,
+  "examples": [
+    { "case": "Ivy root", "bytes": 644, "slot": 2, "score": 0, "state": "e22d37c85ebd99ace9973cfd36830d2e1345971774c3101a44b7555b472bf8f3", "revision": "24fd8faf010381b357e45dd872b2eb9d17872f1c6c974667fb2410b4308fc2c7", "checksum": "f4d8da892205cb46cead45009f7c387be60e83a25559a332c9a0fb77d9ed36cd" },
+    { "case": "Ivy First Light at 40 seconds", "bytes": 3837, "slot": 5, "score": 12900, "state": "07f6ae1b5da74aba03d3a01044edadbc6572e6420162c10d042c34329df753f0", "revision": "b27fad0f3a641ce8a2c7af0eab69cb91e0607b4344c6b96eef1a59d3e961bc07", "checksum": "ceb70dbd8de96ea80a0516cff81a886ca5e1cbb79a7f6b2b87513934bedf5a73" },
+    { "case": "Ivy finished once", "bytes": 5165, "slot": 2, "score": 33460, "state": "f67f7273632531de181fe03fcabc279b4d6d3ed0bd1fa64e3fcd2c27428f5215", "revision": "3fc2eec658a557229e0a82c8557073c6ff94b71a9bc42c7ee96a3fe577c90914", "checksum": "7d9185ead62cbfe0545bba85a30455fc520cfa8af955b207648dcb44606214d4" }
+  ],
+  "models": [
+    { "id": "example.single", "slots": 1, "model": "independent", "fixture": "one-v1" },
+    { "id": "example.campaign", "slots": 6, "model": "independent", "fixture": "campaign-v1" },
+    { "id": "example.adventure", "slots": 6, "model": "independent", "fixture": "adventure-v1" },
+    { "id": "example.scorebook", "slots": 1, "model": "shared", "fixture": "book-v1" },
+    { "id": "teleos.comet-run", "slots": 6, "model": "independent", "fixture": "pilot-v1" }
+  ],
+  "handoffs": [
+    { "case": "New file on a second device", "incoming": 1, "destination": 5, "action": "add", "history": 0 },
+    { "case": "Return to original file", "incoming": 2, "destination": 2, "action": "advance", "history": 1 },
+    { "case": "Return the finished course", "incoming": 3, "destination": 5, "action": "advance", "history": 1 }
+  ]
+}

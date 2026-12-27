@@ -271,6 +271,7 @@ extension ConsoleChecks {
         try await pause(0.2)
         try capture(host.homeView, "update-badge")
         c.present(.settings)
+        c.chooseCategory(.updates, enter: true)
         func choose(_ id: String) throws {
             guard let row = c.choices.firstIndex(where: { $0.id == id }) else {
                 throw CartridgeError("Missing " + id)

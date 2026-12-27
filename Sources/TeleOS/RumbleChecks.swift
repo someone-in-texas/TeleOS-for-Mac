@@ -107,14 +107,15 @@ extension ConsoleChecks {
         try await menuPress(1, .select)
         try await menuPress(0, .back)
         c.present(.settings)
+        c.chooseCategory(.controllers, enter: true)
         guard let row = c.choices.firstIndex(where: { $0.id == "menuHaptics" }) else {
             throw CartridgeError("Missing Menu haptics setting")
         }
         c.row = row
         try await menuPress(1, nil)
         try require(!c.menuHaptics && !c.defaults.bool(forKey: "menuHaptics"), "Didn't save haptic opt-out")
-        try await menuPress(13, nil)
         try await menuPress(12, nil)
+        try await menuPress(13, nil)
         try await menuPress(1, .select)
         c.handle(.down)
         c.dismissPanel()

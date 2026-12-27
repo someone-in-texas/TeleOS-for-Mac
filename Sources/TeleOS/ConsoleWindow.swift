@@ -16,6 +16,7 @@ final class ConsoleWindow: NSWindowController, NSWindowDelegate {
     private var monitor: Any?
     private var hideToken = 0
     private var keyBlock = Set<UInt16>()
+    private var directionRevision: [UInt16: Int] = [:]
     private var scrollDistance: CGFloat = 0
 
     init(console: Console) {
@@ -218,6 +219,7 @@ final class ConsoleWindow: NSWindowController, NSWindowDelegate {
     }
     func windowDidResignKey(_ notification: Notification) {
         keyBlock.removeAll()
+        directionRevision.removeAll()
         console.cancelRecording()
         // Scripted checks use simulated input only. They must not depend
         // on keyboard focus while AppKit switches Spaces.
@@ -285,6 +287,7 @@ final class ConsoleWindow: NSWindowController, NSWindowDelegate {
                     self.showHomeButton(seconds: 2)
                 }
             case .keyUp:
+                self.directionRevision.removeValue(forKey: event.keyCode)
                 if self.keyBlock.remove(event.keyCode) != nil { return nil }
             case .keyDown:
                 if self.routeKey(event) { return nil }
@@ -395,6 +398,7 @@ final class ConsoleWindow: NSWindowController, NSWindowDelegate {
             case 36, 76, 49: action = .select
             case 53: action = .back
             case 51: action = .close
+            case 48 where console.inSettings: action = event.modifierFlags.contains(.shift) ? .up : .down
             case 48: action = console.tool == nil ? .down : .up
             default:
                 switch event.charactersIgnoringModifiers?.lowercased() {
@@ -436,6 +440,13 @@ final class ConsoleWindow: NSWindowController, NSWindowDelegate {
         if ![.up, .down, .left, .right].contains(action) {
             if event.isARepeat { return true }
             keyBlock.insert(code)
+        } else if event.isARepeat {
+            let revision = directionRevision[code]
+            if revision != console.settingsInputRevision && (revision != nil || !console.settingsPath.isEmpty) {
+                return true
+            }
+        } else {
+            directionRevision[code] = console.settingsInputRevision
         }
         console.handle(action)
         return true

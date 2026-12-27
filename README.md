@@ -2,15 +2,21 @@
 
 [Official website · teleos.games](https://teleos.games/)
 
-Turn a Mac into a living-room console. Pick a game, play solo or with friends, and press Home to suspend and resume. Comet Run and two controller profiles are included. Open [Discover](#browse-shops) to browse free games in the [TeleOS Game Gallery](https://teleos.games/game-gallery/). See [what’s new in TeleOS 2.1](docs/releases/v2.1.0.md).
+Turn a Mac into a living-room console. Pick a game, play solo or with friends, and press Home to suspend and resume. Comet Run and two controller profiles are included. Open [Discover](#browse-shops) to browse free games in the [TeleOS Game Gallery](https://teleos.games/game-gallery/). See [what’s new in TeleOS 3.0](docs/releases/v3.0.0.md).
+
+On Windows or Linux? Try the [TeleOS Universal development preview](https://github.com/someone-in-texas/TeleOS-Universal).
 
 [**How to install**](#how-to-install) · [Make Your First Game](#make-your-first-game)
 
-**Pass the controller** · 2:52 · TeleOS 2.0.0 with game installation in 2.1.0 · Turn on sound for narration and music.
+[![Watch Pass the controller on teleos.games](https://teleos.games/media/poster.jpg)](https://teleos.games/overview/)
 
-https://github.com/user-attachments/assets/eb77dcc7-5fce-4105-ae2d-91f8e1ed3fcc
+**[Pass the controller](https://teleos.games/overview/)** · 2:55 · See TeleOS on Mac and the Universal development preview for Windows and Linux.
 
-[Download in 1080p](https://github.com/someone-in-texas/TeleOS-for-Mac/releases/download/v2.1.0/TeleOS-2.1.0-Overview.mp4) · [Transcript](docs/overview/Transcript.md) · [English captions](docs/overview/TeleOS.en.vtt)
+[Download in 1080p](https://github.com/someone-in-texas/TeleOS-for-Mac/releases/download/v3.0.0/TeleOS-3.0.0-Overview.mp4) · [Transcript](docs/overview/Transcript.md) · [English captions](docs/overview/TeleOS.en.vtt)
+
+**[Follow the compass](https://teleos.games/overview/release/)** · 1:21 · Move a pilot between computers and back up the Gallery.
+
+[Download the trailer](https://github.com/someone-in-texas/TeleOS-for-Mac/releases/download/v3.0.0/TeleOS-3.0.0-Trailer.mp4) · [Transcript](docs/overview/Trailer.md) · [English captions](docs/overview/Trailer.en.vtt)
 
 ## How to install
 
@@ -83,7 +89,7 @@ The [optional tool check](docs/agent-game-instructions.md#get-the-mac-ready-toge
 
 ## Updates
 
-Open **Settings → Updates → Check Now**. You can opt into daily checks and, separately, use your GitHub CLI login to check private repositories. A gold Home badge appears when an update is available. Choose one item to hide that version, mute future reminders or review the update. Muted items stay in Settings.
+Open **Settings → Updates → Review updates → Check Now**. You can opt into daily checks and, separately, use your GitHub CLI login to check private repositories. A gold Home badge appears when an update is available. Choose one item to hide that version, mute future reminders or review the update. Muted items stay in Settings.
 
 Open a game or controller in Updates to see what triggers an alert. Authors can choose [newer versions, published GitHub releases or every commit](docs/UPDATES.md#package-update-policies). With version alerts, a README edit stays quiet. The installation review shows any change to future alerts.
 
@@ -161,6 +167,8 @@ At **14% or less**, a four-second warning appears without pausing play. Each new
 
 ### All Games
 
+Home shows up to 20 covers. With more games installed, a four-square **All Games** tile appears just before **Add Game**. It opens the list at game 20 in the current order. The bottom **All Games** button and **G** still start at the top. **Go To** or resuming a game farther down the list can temporarily put its cover in the last slot.
+
 The list starts in **Home order**. Use Left and Right, the shoulder buttons or the arrows beside the sort label to change it. You can sort alphabetically, by earliest first play, by most recent play or release, or by the most time, days or supported players. Games with missing dates follow dated games. Ties keep shelf order. Sorting leaves Home and its recent games unchanged.
 
 Select a title to **Play**, **Go To** its Home cover, read its **Developer Log** or open **Play Stats**. The stats card shows total time, active days, first and last recorded dates, and the day you spent the most time on that game. Multiple sessions on a day count together. A tie shows the more recent day. **View Calendar** opens that day with the game selected.
@@ -171,7 +179,7 @@ Press **Capture** on a controller or **⇧⌘S** while playing or browsing TeleO
 
 ![Gallery sorted by game with a filtered copy and TeleOS menu screenshots](docs/images/gallery.jpg)
 
-Choose **Gallery** on Home. Use the arrows, stick, mouse wheel or trackpad to move. Change pages with L and R, Page Up and Page Down or `[` and `]`. X or I cycles through newest, oldest, game, time of day, last saved and filter. Click a photo or press A or Return to view it. A short shutter chime plays when a screenshot saves successfully. **Settings → Menu sounds** controls the chime.
+Choose **Gallery** on Home. Use the arrows, stick, mouse wheel or trackpad to move. Change pages with L and R, Page Up and Page Down or `[` and `]`. X or I cycles through newest, oldest, game, time of day, last saved and filter. Click a photo or press A or Return to view it. A short shutter chime plays when a screenshot saves successfully. **Settings → Sound → Menu sounds** controls the chime.
 
 * Left and Right browse photos. Use **Hide controls** (Y or H) for a clean view. Click the image or press B or Escape to restore the controls.
 * Choose **Filters** to preview Sepia, B&W, Wireframe, Neon Glow, Pixel, Twilight, Halftone or Instant. Switch between the source and preview with **Before / After** (X or I).
@@ -187,23 +195,23 @@ The library skips files without valid TeleOS metadata. No game can request a scr
 
 The mouse and keyboard take priority on Home. While Player 1 is navigating, the other controllers see a **Switch to Player 1** hint. Pause for two seconds to let someone else navigate. Capture still works for every seat. In **Change Order**, press X on the controller you want to promote.
 
-The [controller specification](CONTROLLER-SPEC.md) covers both macOS gamepad mappings and raw HID input. Use **Controllers → Import Controller…** in windowed mode with the keyboard or mouse. Choose **From GitHub** or select **Choose Local** for a folder or its `Controller.xml`. TeleOS validates the profile and copies just the XML. **Controller Types** lists the built-in and personal profiles, shows skipped entries and lets you refresh after edits.
+The [controller specification](CONTROLLER-SPEC.md) covers both macOS gamepad mappings and raw HID input. Use **Settings → Controllers → Import Controller…** in windowed mode with the keyboard or mouse. Choose **From GitHub** or select **Choose Local** for a folder or its `Controller.xml`. TeleOS validates the profile and copies just the XML. **Controller Types** lists the built-in and personal profiles, shows skipped entries and lets you refresh after edits.
 
 [Controllers/](Controllers/) contains the bundled Switch Pro and Wireless HORIPAD profiles. `MyControllers/` holds personal profiles in a local build. A portable build uses `~/Games/TeleOS/MyControllers/`. [Example profiles](Examples/Controllers/) are available for developers.
 
-Open **Controllers** to see up to four players. Wake a paired controller with a button. To pair a new one in windowed mode, select **Find Controllers** and put it in pairing mode. Use **Bluetooth Settings** if macOS needs to complete pairing. **Paired Controllers** lists compatible Classic Bluetooth gamepads and can connect or disconnect them while preserving the pairing.
+Open **Controllers** to see up to four players. Wake a paired controller with a button. To pair a new one in windowed mode, select **Find Controllers** and put it in pairing mode. Use **Settings → Controllers → Bluetooth Settings** if macOS needs to complete pairing. **Paired Controllers** lists compatible Classic Bluetooth gamepads and can connect or disconnect them while preserving the pairing.
 
 Select a player to test the buttons and sticks or set the player light. Hold B to finish the test. When a pad has no usable [Home button](https://developer.apple.com/documentation/gamecontroller/gcextendedgamepad/buttonhome), press Menu + View together.
 
 TeleOS directly supports the original **Nintendo Switch Pro Controller** and the wireless HORIPAD (**Lic Pro Controller**) over Bluetooth. Two identical Pro Controllers get separate player numbers. The number of steady lights follows each pad’s seat, including after Change Order. Player 2 has two lavender indicators on screen.
 
-Select **Disconnect Controller** to put just that pad to sleep. macOS may disconnect an idle Pro Controller even while it’s charging. Press a button to wake it. **Restore lights on connect** applies the player number after pairing settles. While TeleOS is active, it checks the lights on each Pro Controller and corrects them if macOS changes them.
+Select **Disconnect Controller** to put just that pad to sleep. macOS may disconnect an idle Pro Controller even while it’s charging. Press a button to wake it. **Settings → Controllers → Restore lights on connect** applies the player number after pairing settles. While TeleOS is active, it checks the lights on each Pro Controller and corrects them if macOS changes them.
 
 **Controllers** shows each reported battery level and marks charging pads in green. Switch controllers report up to four bars. Other controllers may report a percentage. If a discharging pad reaches one bar or less, or 10% or less on a percentage display, a four-second warning shows its player number and lights. Connecting a charger clears the warning when the pad reports charging. Unknown battery states never trigger an alert.
 
 <img src="docs/images/battery-warning.png" width="454" alt="A temporary low battery warning identifies Player 2 by number and two lavender lights">
 
-A small waveform and **Rumble** label identify pads that support vibration. You’ll feel a light tick as you move through a list and a softer tap as you browse covers. Only the controller you’re using responds. Turn off **Settings → Menu haptics** to browse without vibration. Menu sounds and game rumble have separate controls.
+A small waveform and **Rumble** label identify pads that support vibration. You’ll feel a light tick as you move through a list and a softer tap as you browse covers. Only the controller you’re using responds. Turn off **Settings → Controllers → Menu haptics** to browse without vibration. Menu sounds and game rumble have separate controls.
 
 Games can [check available strengths and play an effect](CARTRIDGE-SPEC.md#rumble) on a Pro Controller or a gamepad that exposes haptics through macOS. Home stops active vibration. The wireless HORIPAD has no rumble. Other extended gamepads use the controls, player numbers and lights exposed by macOS.
 
@@ -257,7 +265,7 @@ For a manual import, choose **From GitHub** for a trusted repository with a read
 
 Open **Developer Log** through Game Details or All Games to read the latest local HTML. For games without a log, All Games shows a disabled **No log** row. The Game menu and keyboard shortcut also respect availability. Press ⌘R or X to reload an open log. On a controller, Up and Down scroll, Left and Right move between links, A activates, and B goes back. Opening a log leaves play order and game time alone.
 
-For the console’s own release notes, choose **Settings → TeleOS Developer Log**. The first entry shows the installed version and build number. The notes work offline and in full screen. **Done**, B or Escape returns to the same Settings row.
+For the console’s own release notes, choose **Settings → Help & About → TeleOS Developer Log**. The first entry shows the installed version and build number. The notes work offline and in full screen. **Done**, B or Escape returns to the same Settings row.
 
 [Read the cartridge specification](CARTRIDGE-SPEC.md) for covers, current developer logs, standalone browser support, controller limits and lifecycle hooks.
 
@@ -294,7 +302,7 @@ New arrivals light up the stars on **Discover**. On a shop card, press **Up** th
 
 ![Private offline wishlist with games from the TeleOS Game Gallery](docs/images/wishlist.jpg)
 
-Use **Y** or **M** on the selector, or click its speaker, to mute music for just that shop. **Settings → Home music** sets the overall level. The Gallery has its own theme, [Starlane](docs/ART.md#teleos-game-gallery). Reduce Motion stops the moving lights on the planet’s rings.
+Use **Y** or **M** on the selector, or click its speaker, to mute music for just that shop. **Settings → Sound → Home music** sets the overall level. The Gallery has its own theme, [Starlane](docs/ART.md#teleos-game-gallery). Reduce Motion stops the moving lights on the planet’s rings.
 
 To add another shop, open **Discover → Manage Shops** in a normal window. Use **Add Shop** with a GitHub repository address, or choose **Local folder**. Check the owner, address and shop ID before accepting. **Trust this shop for game installs and updates** starts unchecked. Leave it off to review each source, or check it and read the warning before choosing **Trust Shop**. For a private repository, sign in separately and opt into GitHub CLI in **Settings → Updates**. Never enter credentials into a URL. You can remove the Gallery and add it back with its [repository address](https://github.com/someone-in-texas/TeleOS-Game-Gallery).
 
@@ -312,7 +320,7 @@ The included **TeleOS Game Gallery is trusted by default**. You can install a ga
 2. Choose **Install** or **Update**. Check the title, version and network access. The selection starts on **Cancel**.
 3. Press **Right**, then **A** on the same controller. Press **B** to back out. After installation choose **Play**, or find the game on Home.
 
-To change your choice, use a keyboard or mouse in a normal window. Open **Settings → Manage Shops**, select the shop and choose **Untrust** or **Trust shop**. You can also reach Manage Shops from Discover. Untrusting a shop works offline. Removing and adding it again starts with the trust box clear.
+To change your choice, use a keyboard or mouse in a normal window. Open **Settings → Shops → Manage Shops**, select the shop and choose **Untrust** or **Trust shop**. You can also reach Manage Shops from Discover. Untrusting a shop works offline. Removing and adding it again starts with the trust box clear.
 
 **Choose carefully.** Anyone with a controller can install and update games that a trusted shop lists now or in the future. Games run code when opened and may use the internet. For a local shop, consider who can change its files. **About** shows the source before you decide. TeleOS still checks each download. A developer’s purchase, age or account step always needs a separate review.
 
@@ -348,7 +356,11 @@ The calendar shows **time played per day and per game**. The example above uses 
 
 Time starts when a game loads and includes its own title screen and menus. TeleOS stops counting when you suspend, leave the app or open a native sheet. Counts are saved locally by calendar day. Existing saves do not add play time retroactively.
 
-Game saves use a separate persistent WebKit store for each cartridge ID. Keep that ID stable across updates. Browser saves and TeleOS saves are independent. When a game offers file export, you can use it in windowed mode to back up or transfer progress.
+**Settings → Save Data** shows game sizes, screenshots grouped by game and compatible saves. In **All Saves**, select a title to see its files and history. You can also start from **Game Details → Save Data**. Browse with a controller. To back up, import, restore or delete data, use a keyboard or mouse in a normal window.
+
+[Universal Saves](docs/SAVE-DATA.md) lets you carry progress between compatible games on Mac and Universal. Comet Run includes six pilot slots. Use **Back Up All Saves** before switching computers. A Lantern Isles backup can include private calendar dates. Export individual journeys to leave those dates behind. Gallery exports are separate.
+
+Games without Universal Saves can still use their private WebKit storage. Keep each cartridge ID stable. Browser saves, play stats and device preferences stay separate. For a new game, start with the [save authoring guide](docs/SAVE-AUTHORING.md).
 
 ## More
 

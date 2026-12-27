@@ -19,7 +19,7 @@ extension ConsoleChecks {
         c.row = c.libraryGames.firstIndex { $0.id == game.id }!
         c.handle(.select)
         try require(
-            c.choices.map(\.title) == ["Play", "Go To", "Developer Log", "Play Stats"], "Wrong action order")
+            c.choices.map(\.title) == ["Play", "Go To", "Developer Log", "Play Stats", "Save Data"], "Wrong action order")
         c.row = 3
         c.handle(.select)
         try require(c.stats.records[game.id] == nil && c.choices[c.row].title == "Back", "Unplayed record invented")
@@ -117,6 +117,77 @@ extension ConsoleChecks {
         try await wait("close library session") { c.session == nil }
         print("PASS library sort, Play, Go To, reader, best day, calendar, Back, resume and X close confirmation")
         try await checkOrbitRelay(c)
+        try await checkLongShelf(host)
+    }
+
+    private static func checkLongShelf(_ host: ConsoleWindow) async throws {
+        let c = host.console
+        let fm = FileManager.default
+        let root = c.personal.appendingPathComponent("MyCartridges", isDirectory: true)
+        try require(c.testing && !fm.fileExists(atPath: root.path), "Expected an isolated library")
+        // The preceding library checks leave the player-count order selected.
+        c.libraryOrder = .home
+        let bundled = c.games.count
+        guard bundled <= 20 else { throw CartridgeError("Expected a small default test bundle") }
+        func add(_ n: Int) throws {
+            let folder = root.appendingPathComponent(String(format: "Sample%02d", n), isDirectory: true)
+            try fm.createDirectory(at: folder, withIntermediateDirectories: true)
+            let manifest = """
+                <cartridge schema="1" id="example.shelf-\(n)">
+                  <title>Sample \(n)</title><version>1</version><runtime type="web"/>
+                </cartridge>
+                """
+            try Data(manifest.utf8).write(to: folder.appendingPathComponent("cartridge.xml"))
+            try Data("<title>Sample</title>".utf8).write(to: folder.appendingPathComponent("index.html"))
+        }
+        for i in bundled..<20 { try add(i) }
+        c.reloadLibrary()
+        c.focusCard(19)
+        c.handle(.right, fromController: true)
+        try require(c.games.count == 20 && c.card == c.addGameCard && c.allGamesCard == nil,
+            "Twenty games must lead straight to Add Game")
+        try add(20)
+        c.reloadLibrary()
+        c.focusCard(19)
+        let all = c.games.map(\.id)
+        try require(all.count == 21 && c.selected?.id == all[19] && c.addGameCard == 21,
+            "Only twenty covers should precede All Games and Add Game")
+        c.handle(.right, fromController: true)
+        c.handle(.details, fromController: true)
+        try require(c.card == c.allGamesCard && c.selected == nil && c.panel == nil,
+            "The library tile has no game details")
+        try await pause(0.4)
+        try capture(host.homeView, "home-all-games")
+        c.handle(.select, fromController: true)
+        guard case .library = c.panel else { throw CartridgeError("Missing All Games") }
+        try require(c.row == 19 && c.choices[c.row].id == all[19], "Expected the twentieth game")
+        try await pause(0.3)
+        try capture(host.homeView, "library-twentieth")
+        c.handle(.down, fromController: true)
+        c.handle(.select, fromController: true)
+        c.handle(.down, fromController: true)
+        c.handle(.select, fromController: true)
+        try require(c.panel == nil && c.selected?.id == all[20] && c.card == 19 && c.games.map(\.id) == all,
+            "Go To must reveal the hidden game without reordering the library")
+        c.handle(.right)
+        c.handle(.right)
+        c.handle(.right)
+        try require(c.card == c.addGameCard && c.selected == nil, "Add Game must be the final card")
+        c.handle(.left)
+        c.handle(.select)
+        c.sortLibrary(1)
+        c.dismissPanel()
+        c.startSelected()
+        try require(c.row == 19 && c.choices[19].id == c.libraryGames[19].id, "Lost the current order")
+        c.handle(.back)
+        try require(c.card == c.allGamesCard && c.tool == nil, "Back must restore the shelf shortcut")
+        c.perform(.allGames)
+        try require(c.row == 0 && c.libraryGames.count == 21, "Footer must open the full list at the top")
+        c.handle(.back)
+        try fm.removeItem(at: root)
+        c.reloadLibrary()
+        try require(c.games.count == bundled && c.allGamesCard == nil, "Shelf did not shrink after refresh")
+        print("PASS 20/21 games, controller shelf, twentieth row, hidden Go To, sort, Back and footer")
     }
 
     /// Launch just the bundled fixture in the disposable test session. Neither
@@ -211,7 +282,12 @@ extension ConsoleChecks {
             "Expected both packaged profiles. \(hub.catalog.issues)")
         let source = Resources.project.appendingPathComponent("Examples/Controllers/Cloud Pad")
         c.perform(.controllers)
-        c.row = c.choices.firstIndex { $0.id == "importController" }!
+        c.importController(source)
+        try require(hub.catalog.profiles.count == 2, "Import from the Home manager was still allowed")
+        c.dismissPanel()
+        c.perform(.settings)
+        c.chooseCategory(.controllers, enter: true)
+        c.focusSetting(c.choices.firstIndex { $0.id == "importController" }!)
         try await pause(0.3)
         try capture(host.homeView, "import-controller")
         try await tap(1, c)
@@ -228,6 +304,7 @@ extension ConsoleChecks {
             !c.importType.enabled && host.window?.attachedSheet == nil && hub.catalog.profiles.count == 2,
             "Full screen installed a controller")
         c.displayMode(fullscreen: false)
+        c.focusSetting(c.choices.firstIndex { $0.id == "importController" }!)
         c.importController(source)
         guard case .controllerTypes = c.panel, hub.catalog.profiles.count == 3,
             let profile = hub.catalog.profiles.last, profile.id == "example.cloud-pad"
@@ -271,6 +348,12 @@ extension ConsoleChecks {
         try FileManager.default.removeItem(at: exists.deletingLastPathComponent())
         c.choices.first { $0.id == "refreshTypes" }?.action()
         try require(hub.catalog.profiles.count == 3 && !hub.catalog.profiles.contains(profile), "Refresh failed")
+        c.dismissPanel()
+        try require(c.inSettings && c.choices[c.row].id == "importController", "Import lost its Settings parent")
+        c.importController(Resources.project.appendingPathComponent("Examples/Controllers/Arcade Stick/Controller.xml"))
+        guard case .controllerProblem = c.panel else { throw CartridgeError("Duplicate import not reported") }
+        c.dismissPanel()
+        try require(c.inSettings && c.choices[c.row].id == "importController", "Import error lost its parent")
         c.home()
         print("PASS controller packaging, file and folder import, reload, collision, desktop-only controls")
     }

@@ -269,3 +269,25 @@ test('damaged ghosts and unknown future save formats never replace a pilot', () 
     assert.throws(() => C.readPilot(JSON.stringify({ ...C.pilot('Frost'), ...change })), /Unreadable/)
   }
 })
+
+test('format 2 frozen continuation and uninterrupted control finish with identical awards', () => {
+  const sample = i => require('../Saves/fixtures/ivy-0' + i + '.json').entries[0].payload
+  const copy = x => JSON.parse(JSON.stringify(x))
+  const local = C.pilot('Ivy')
+  assert.deepEqual(copy(local),sample(1))
+  local.live = C.create('tour',local,{date:20261225})
+  fly(local.live,40)
+  const remote = C.readPilot(JSON.stringify(sample(2)))
+  assert.deepEqual(copy(local),remote)
+  assert.equal(remote.live.pilots[0].score,12900)
+  for (const pilot of [local,remote]) {
+    fly(pilot.live)
+    C.finish(pilot.live,pilot)
+    assert.equal(pilot.live,null)
+    assert.equal(pilot.best[0],33460)
+    assert.equal(C.stars(pilot),3)
+    assert.equal(pilot.credits,113)
+    assert.equal(pilot.ghosts[0].lanes.length,450)
+    assert.deepEqual(copy(pilot),sample(3))
+  }
+})

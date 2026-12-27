@@ -17,6 +17,9 @@ final class GameSession: NSObject {
     private(set) var immersive: Bool
     private(set) var access: GamepadAccess
     private var closing = false
+    let saves: GameSaveLink?
+    private var draining = false
+    private var drained = [() -> Void]()
     private var latest: [GamepadFrame?]
     private var sent: [GamepadFrame?] = []
     private let inputEncoder = JSONEncoder()
@@ -28,6 +31,7 @@ final class GameSession: NSObject {
 
     private struct Options: Encodable {
         let id: String
+        let saves: GameSaveLink.Options?
         let panel: String?
         let windowedOnly: String?
         let immersive: Bool
@@ -48,7 +52,8 @@ final class GameSession: NSObject {
         return bytes.withUnsafeBytes { UUID(uuid: $0.loadUnaligned(as: uuid_t.self)) }
     }
 
-    init(game: Cartridge, frames: [GamepadFrame?], immersive: Bool, store: WKWebsiteDataStore? = nil) throws {
+    init(game: Cartridge, frames: [GamepadFrame?], immersive: Bool, store: WKWebsiteDataStore? = nil,
+         profile: SaveProfile) throws {
         self.game = game
         self.immersive = immersive
         access = GamepadAccess(maximum: game.players.upperBound)
@@ -65,15 +70,17 @@ final class GameSession: NSObject {
         }
         #endif
         let template = try String(contentsOf: Resources.root.appendingPathComponent("Bridge.js"), encoding: .utf8)
+        let extensionJS = try String(contentsOf: Resources.root.appendingPathComponent("SaveBridge.js"), encoding: .utf8)
+        saves = try profile.launch(game)
         let options = Options(
-            id: game.id, panel: game.controllerPanel, windowedOnly: game.windowedOnly, immersive: immersive,
+            id: game.id, saves: saves?.options, panel: game.controllerPanel, windowedOnly: game.windowedOnly, immersive: immersive,
             managed: game.managed,
             rawHoripad: game.rawHoripad, maxPlayers: access.maximum, frames: access.visible(frames))
         let encoded = String(decoding: try JSONEncoder().encode(options), as: UTF8.self)
         let bridge = template.replacingOccurrences(of: "__TELEOS_OPTIONS__", with: encoded)
         config.userContentController.addUserScript(
             WKUserScript(
-                source: bridge, injectionTime: .atDocumentStart,
+                source: "(() => {\n\(extensionJS)\n;\n\(bridge)\n})()", injectionTime: .atDocumentStart,
                 forMainFrameOnly: true))
         view = WKWebView(frame: .zero, configuration: config)
         super.init()
@@ -85,6 +92,9 @@ final class GameSession: NSObject {
         receiver.session = self
         config.userContentController.add(receiver, name: "consoleHost")
         config.userContentController.addScriptMessageHandler(receiver, contentWorld: .page, name: "gamepadRumble")
+        if saves != nil {
+            config.userContentController.addScriptMessageHandler(receiver, contentWorld: .page, name: "progress")
+        }
     }
 
     func load(fragment: String? = nil) {
@@ -108,7 +118,7 @@ final class GameSession: NSObject {
 
     func input(_ frames: [GamepadFrame?]) {
         latest = frames
-        guard ready, !suspended, !closing else { return }
+        guard ready, !suspended, !draining, !closing else { return }
         let allowed = access.visible(frames)
         guard allowed != sent else { return }
         // Single-device reports are the hot path. Leave the other immutable
@@ -139,20 +149,50 @@ final class GameSession: NSObject {
         return String(decoding: data, as: UTF8.self)
     }
 
+    private func drain(_ then: @escaping () -> Void) {
+        guard let saves else { then(); return }
+        drained.append(then)
+        guard !draining else { return }
+        draining = true
+        saves.drain(view, suspending:suspended && !closing) { [self] in
+            let callbacks = drained
+            drained.removeAll()
+            draining = false
+            callbacks.forEach { $0() }
+        }
+    }
+
     func suspend() {
         guard !suspended, !closing else { return }
         suspended = true
-        view.evaluateJavaScript("window.__teleos?.suspend()", completionHandler: nil)
-        view.setAllMediaPlaybackSuspended(true, completionHandler: nil)
+        // Home → Resume → Home can finish before the first checkpoint.
+        // Settle on the latest request and never wake a game left on Home.
+        guard !draining else { return }
+        drain { [self] in
+            view.evaluateJavaScript("window.__teleos?.suspend()", completionHandler: nil)
+            view.setAllMediaPlaybackSuspended(true, completionHandler: nil)
+            if !suspended && !closing { resumeDocument() }
+        }
     }
 
     func resume(frames: [GamepadFrame?]) {
         guard suspended, !closing else { return }
         suspended = false
         latest = frames
-        sent = access.visible(frames)
+        if !draining { resumeDocument() }
+    }
+
+    private func resumeDocument() {
+        saves?.resume()
+        sent = access.visible(latest)
         view.setAllMediaPlaybackSuspended(false, completionHandler: nil)
         view.evaluateJavaScript("window.__teleos?.resume(\(payload))", completionHandler: nil)
+        beginSaves()
+    }
+
+    private func beginSaves() {
+        guard saves != nil, ready, !closing, !suspended else { return }
+        view.evaluateJavaScript("window.__teleos?.beginSaves?.()", completionHandler: nil)
     }
 
     /// Give pagehide and teleos:close handlers time to write. A crashed renderer
@@ -164,6 +204,10 @@ final class GameSession: NSObject {
         let finish = { [self] in
             guard !finished else { return }
             finished = true
+            saves?.finish()
+            if saves != nil {
+                view.configuration.userContentController.removeScriptMessageHandler(forName: "progress")
+            }
             view.configuration.userContentController.removeScriptMessageHandler(forName: "consoleHost")
             view.configuration.userContentController.removeScriptMessageHandler(forName: "gamepadRumble")
             view.navigationDelegate = nil
@@ -172,8 +216,10 @@ final class GameSession: NSObject {
             view.removeFromSuperview()
             completion()
         }
-        view.evaluateJavaScript("window.__teleos?.close()") { _, _ in finish() }
-        DispatchQueue.main.asyncAfter(deadline: .now() + 1.5) { finish() }
+        drain { [self] in
+            view.evaluateJavaScript("window.__teleos?.close()") { _, _ in finish() }
+            DispatchQueue.main.asyncAfter(deadline: .now() + 1.5) { finish() }
+        }
     }
 
     private struct RumbleRequest: Decodable {
@@ -189,6 +235,14 @@ final class GameSession: NSObject {
             _ userContentController: WKUserContentController, didReceive message: WKScriptMessage,
             replyHandler: @escaping @MainActor @Sendable (Any?, String?) -> Void
         ) {
+            if message.name == "progress" {
+                guard let session, !session.closing, !session.suspended, !session.draining, let saves = session.saves else {
+                    replyHandler(#"{"error":"BUSY"}"#, nil)
+                    return
+                }
+                saves.receive(message, view: session.view, reply: replyHandler)
+                return
+            }
             guard let session, session.ready, !session.closing, !session.suspended,
                 message.frameInfo.isMainFrame, let url = message.frameInfo.request.url, session.game.owns(url),
                 let body = message.body as? String, body.utf8.count <= 1024,
@@ -243,6 +297,7 @@ extension GameSession: WKNavigationDelegate, WKUIDelegate, WKDownloadDelegate {
     }
 
     func webView(_ webView: WKWebView, didCommit navigation: WKNavigation!) {
+        saves?.documentChanged()
         let replacingDocument = ready
         ready = false
         sent = []
@@ -262,6 +317,7 @@ extension GameSession: WKNavigationDelegate, WKUIDelegate, WKDownloadDelegate {
             input(latest)
         }
         didLoad?()
+        beginSaves()
     }
 
     func webView(
@@ -275,6 +331,7 @@ extension GameSession: WKNavigationDelegate, WKUIDelegate, WKDownloadDelegate {
     }
 
     func webViewWebContentProcessDidTerminate(_ webView: WKWebView) {
+        saves?.finish(crash: true)
         if !closing { failed?("The game stopped running. Open it again to return to your last save.") }
     }
 

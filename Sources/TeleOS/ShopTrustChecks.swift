@@ -38,6 +38,7 @@ extension ConsoleChecks {
         try require(store.trusted && !store.trusts(clone), "A local copy inherited the Gallery default")
         c.usingPad = false
         c.present(.settings)
+        c.chooseCategory(.shops, enter: true)
         guard let manage = c.choices.first(where: { $0.id == "manageShops" }) else {
             throw CartridgeError("No shop settings")
         }

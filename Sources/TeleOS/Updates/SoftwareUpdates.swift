@@ -382,11 +382,13 @@ final class SoftwareUpdates {
         if before != pending.count { savePending() } else { changed() }
         if let console {
             if case .updateItem(let id) = console.panel, !packages.contains(where: { $0.id == id }) {
-                console.panel = .updates
-                console.row = 0
+                if !console.restoreSettingsParent() {
+                    console.panel = .updates
+                    console.row = 0
+                }
             }
             switch console.panel {
-            case .updates, .updateItem: console.row = min(console.row, max(0, console.choices.count - 1))
+            case .updates, .updateItem: console.restoreSettingsFocus()
             default: break
             }
         }

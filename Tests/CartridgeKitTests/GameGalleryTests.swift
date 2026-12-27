@@ -114,7 +114,7 @@ struct GameGalleryTests {
         let upgraded = try #require(try restore(original))
         #expect(upgraded.reviewed == seed)
         #expect(upgraded.arrivals.map(\.id) == [first])
-        #expect(upgraded.catalog.version == "1.2.0")
+        #expect(upgraded.catalog.version == "1.2.1")
         #expect(try GameGallery.restore(upgraded.record, in: shops)?.arrivals.map(\.id) == [first])
         object["version"] = "1.1.0"
         object["digest"] = "85b35475c021d7ad96bdcddb387c5af02f51aa1ac8dff93d5c31a6c077f58ef1"
@@ -124,6 +124,13 @@ struct GameGalleryTests {
         #expect(try restore(original) == nil)
         #expect(try restore(later) == nil)
         object["version"] = "1.2.0"
+        let former = "b787ae33de420c4ab0c47ee071278cb2bbbc7076"
+        #expect(try restore(former) == nil)
+        object["digest"] = "b318853b366a370960ce736dd330f2c5038328df0bacd34b69f634efacecc857"
+        let updated = try #require(try restore(former))
+        #expect(updated.reviewed == seed && updated.catalog.version == "1.2.1")
+        #expect(updated.arrivals.map(\.id) == [first])
+        #expect(try restore(legacy) == nil)
         #expect(try restore(original) == nil)
         object["version"] = "1.0.0"
         object["digest"] = String(repeating: "c", count: 64)

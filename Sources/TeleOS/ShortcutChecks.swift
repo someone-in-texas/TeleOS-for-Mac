@@ -215,6 +215,8 @@ extension ConsoleChecks {
             try await pair("h", 4)
         }
         try press(",", 43)
+        for _ in 0..<3 { try press("]", 30, []) }
+        try press("\r", 36, [])
         guard case .settings = c.panel, let row = c.choices.firstIndex(where: { $0.id == "keyboardMouse" })
         else { throw CartridgeError("Settings shortcut or Keyboard & Mouse missing") }
         c.row = row
@@ -254,12 +256,16 @@ extension ConsoleChecks {
         try press("\u{1b}", 53, [])
         try require(c.choices[c.row].id == "keyboardMouse", "Back lost the settings row")
         try press("\u{1b}", 53, [])
+        try require(c.inSettings && c.settingsRail, "Back skipped the category rail")
+        try press("\u{1b}", 53, [])
         try require(!host.routeKey(try key("h", 4)), "Old Home binding was still active")
         try press("\r", 36)
         try await pair("j", 38, [.command, .option])
         try await visitShops { try press("B", 11, [.command, .shift], repeated: true) }
         try await pair("\r", 36)
         try press(",", 43)
+        try require(c.settingsCategory == .keyboard && c.settingsRail, "Session lost the keyboard category")
+        try press("\r", 36, [])
         c.choices[row].action()
         try press("\r", 36, [])
         try press("\u{7f}", 51, [])

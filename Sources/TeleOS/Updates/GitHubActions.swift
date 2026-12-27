@@ -228,8 +228,8 @@ extension Console {
             return
         }
         software.installing = nil
-        panel = nil
         if release.info.kind == .game {
+            panel = nil
             usePersonalCopy(of: previous)
             reloadLibrary(focus: release.info.id)
             guard selected?.id == release.info.id else {

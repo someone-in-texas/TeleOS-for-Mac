@@ -11,6 +11,7 @@ extension ConsoleChecks {
             args.count == 2, let token = UUID(uuidString: args[1])
         else { throw CartridgeError("Use scripts/check.sh for the pilot file test") }
         let id = GameSession.storeID(for: "checks.pilots." + token.uuidString)
+        let directory = Resources.project.appendingPathComponent(".build/pilot-" + token.uuidString)
         if args[0] == "cleanup" {
             // This process has never opened a game. Initialize WebKit's main
             // run loop before asking its I/O queue for a completion callback.
@@ -19,15 +20,30 @@ extension ConsoleChecks {
             let context = WKWebView(frame: .zero, configuration: config)
             defer { withExtendedLifetime(context) {} }
             try await WKWebsiteDataStore.remove(forIdentifier: id)
+            if FileManager.default.fileExists(atPath: directory.path) {
+                try FileManager.default.removeItem(at: directory)
+            }
             print("PASS removed temporary pilot store")
             return
         }
         guard let comet = host.console.games.first(where: { $0.id == "teleos.comet-run" }) else {
             throw CartridgeError("Missing bundled campaign")
         }
+        let mode = args[0]
+        let adoption = ["cancel", "adopt", "repeat", "changed", "erase", "verify"].contains(mode)
+        guard adoption || mode == "read" || mode == "write" else { throw SaveError("INVALID") }
+        let profile = SaveProfile(root: adoption ? directory.appendingPathComponent("cutover") : directory)
         let session = try GameSession(
-            game: comet, frames: Array(repeating: nil, count: 4), immersive: true,
-            store: WKWebsiteDataStore(forIdentifier: id))
+            game: comet, frames: Array(repeating: nil, count: 4), immersive: !adoption,
+            store: WKWebsiteDataStore(forIdentifier: id), profile: profile)
+        var prompts: [String] = []
+        if adoption {
+            session.saves?.canConfirm = { true }
+            session.saves?.decisionForChecks = { action in
+                prompts.append(action)
+                return mode != "cancel"
+            }
+        }
         let web = session.view
         let scale = host.window?.backingScaleFactor ?? 1
         let tv = args[0] == "read"
@@ -36,25 +52,34 @@ extension ConsoleChecks {
         host.window?.contentView?.addSubview(web, positioned: .below, relativeTo: host.homeView)
         session.load()
         try await wait("Persistent Comet Run") { session.ready }
-        try await webWait(web, "document.body.dataset.page === 'title'")
+        try await webWait(web, "document.body.dataset.page === 'title' && !document.body.ariaBusy")
+        if adoption {
+            try await checkLegacyPilots(mode, web, profile)
+            await withCheckedContinuation { continuation in session.close { continuation.resume() } }
+            let expected = ["cancel", "adopt", "changed"].contains(mode) ? ["adopt"] : (mode == "erase" ? ["erase"] : [])
+            try require(prompts == expected, "Unexpected pilot confirmation")
+            print("PASS pilot migration (\(mode)), protected originals and reservations")
+            return
+        }
         _ = try await js(web, "document.getElementById('campaign').click()")
         let names = "['River', 'Ace & Star', 'Pilot 03', 'Ivy', 'Sol', 'Aurora Six']"
         if args[0] == "write" {
             try await webWait(web, "document.querySelectorAll('.slot.empty').length === 6")
-            _ = try await js(
-                web,
-                """
-                \(names).forEach((name,i) => {
-                  const el = id => document.getElementById(id)
-                  el('file'+i).click()
-                  el('pilot-name').value = name
-                  el('save-name').click()
-                  el('launch').click()
-                  el('pause').click()
-                  el('exit').click()
-                  el('back').click()
-                })
-                """)
+            for i in 0..<6 {
+                _ = try await js(web, """
+                    document.getElementById('file\(i)').click()
+                    document.getElementById('pilot-name').value=\(names)[\(i)]
+                    document.getElementById('save-name').click()
+                    """)
+                try await webWait(web, "document.body.dataset.page==='map' && !document.body.ariaBusy")
+                _ = try await js(web, """
+                    document.getElementById('launch').click()
+                    document.getElementById('pause').click()
+                    document.getElementById('exit').click()
+                    """)
+                try await webWait(web, "document.body.dataset.page==='map' && !document.body.ariaBusy")
+                _ = try await js(web, "document.getElementById('back').click()")
+            }
         }
         try await webWait(
             web,
@@ -81,11 +106,78 @@ extension ConsoleChecks {
             try await webWait(web, "document.body.dataset.page === 'flight'")
             try await webWait(web, "document.querySelector('canvas[width=\"3840\"][height=\"2160\"]') !== null")
             print("PASS Comet Run restored to a 3840 × 2160 flight canvas")
+            // This synthetic origin is also used by a fresh managed profile.
+            // Recreate three pre-upgrade keys and leave them on disk for it.
+            _ = try await js(web, """
+                localStorage.setItem(Circuit.slotKey(0), JSON.stringify(Circuit.pilot('River')))
+                localStorage.setItem(Circuit.slotKey(1), 'broken')
+                localStorage.setItem(Circuit.slotKey(2), JSON.stringify({...Circuit.pilot('Future'),circuit:9}))
+                localStorage.setItem('record', '1234')
+                localStorage.setItem('comet.race.test', 'local')
+                """)
+            try await settleLegacyFixture(web, name:"River")
         }
         await withCheckedContinuation { continuation in
             session.close { continuation.resume() }
         }
         print("PASS six named files with checkpoints (\(args[0]))")
+    }
+
+    private static func checkLegacyPilots(_ mode: String, _ web: WKWebView, _ profile: SaveProfile) async throws {
+        let vault = try profile.open()
+        let query: SaveVault.Object = ["op":"snapshot", "id":"teleos.comet-run"]
+        let original = ["changed","erase","verify"].contains(mode) ? "Autumn" : "River"
+        let keys = """
+            localStorage.getItem(Circuit.slotKey(0)) === JSON.stringify(Circuit.pilot('\(original)')) &&
+            localStorage.getItem(Circuit.slotKey(1)) === 'broken' &&
+            localStorage.getItem(Circuit.slotKey(2)) === JSON.stringify({...Circuit.pilot('Future'),circuit:9}) &&
+            [3,4,5].every(i=>localStorage.getItem(Circuit.slotKey(i))===null) &&
+            localStorage.getItem('record') === '1234' && localStorage.getItem('comet.race.test') === 'local'
+            """
+        try require(try await js(web, keys) as? Bool == true, "A legacy key changed")
+        if mode == "cancel" {
+            try require(try vault.call(query) is NSNull, "Cancellation created a catalog entry")
+            _ = try await js(web, "document.getElementById('campaign').click()")
+            try await webWait(web, "document.getElementById('file0').textContent.includes('River')")
+            return
+        }
+        let valid = try await web.callAsyncJavaScript("""
+            const rows = await TeleOS.saves.list()
+            const late = mode === 'verify'
+            if (rows.map(r=>r.status).join() !== (late?'empty':'ready')+',damaged,unsupported,empty,empty,empty') return false
+            const first = await TeleOS.saves.read(1)
+            if (late) return first.entry === null
+            if (first.entry.payload.name !== 'River') return false
+            if (mode === 'erase') {
+              const empty = await TeleOS.saves.erase({slot:1,token:first.token})
+              return empty.status === 'empty'
+            }
+            return true
+            """, arguments:["mode":mode], in:nil, contentWorld:.page)
+        try require(valid as? Bool == true, "Unexpected managed pilot or reserved slot")
+        let data = try vault.object(query)
+        let history = data["history"] as? [SaveVault.Object] ?? []
+        let pins = history.filter { $0["pinned"] as? Bool == true }
+        let recovered = pins.first?["record"] as? SaveVault.Object
+        try require(pins.count == (original == "Autumn" ? 1 : 0) &&
+                    (pins.isEmpty || recovered?["label"] as? String == "Autumn"), "Legacy recovery copy mismatch")
+        try require(history.count == pins.count + (["erase","verify"].contains(mode) ? 1 : 0),
+                    "Unexpected duplicate or missing history")
+        try require(try await js(web, keys) as? Bool == true, "A managed write changed the old keys")
+        if mode == "repeat" {
+            _ = try await js(web, "localStorage.setItem(Circuit.slotKey(0),JSON.stringify(Circuit.pilot('Autumn')))")
+            try await settleLegacyFixture(web, name:"Autumn")
+        }
+    }
+
+    // This check simulates old browser data, then terminates its entire
+    // process. WebKit can acknowledge setItem before the persistent store
+    // has written it. Let the store service the change before tearing down
+    // the fixture. The next process still checks every original byte.
+    private static func settleLegacyFixture(_ web: WKWebView, name: String) async throws {
+        try await webWait(web, "localStorage.getItem(Circuit.slotKey(0)) === JSON.stringify(Circuit.pilot('\(name)'))")
+        _ = await web.configuration.websiteDataStore.dataRecords(ofTypes: [WKWebsiteDataTypeLocalStorage])
+        try await pause(1)
     }
 
     /// Exercise the bundled cartridge in its own temporary WebKit store. Only
@@ -99,11 +191,21 @@ extension ConsoleChecks {
         c.play(comet)
         let live = try await playing(c, id: comet.id)
         let web = live.view
+        live.saves?.decisionForChecks = { $0 == "erase" }
+        func saved(_ test: String) async throws {
+            try await webWait(web, "!document.body.ariaBusy")
+            let result = try await web.callAsyncJavaScript(
+                "const read=async slot=>(await TeleOS.saves.read(slot)).entry?.payload;return Boolean(\(test))",
+                arguments: [:], in: nil, contentWorld: .page)
+            try require(result as? Bool == true, "Managed pilot assertion failed")
+        }
         func click(_ id: String) async throws {
+            try await webWait(web, "!document.body.ariaBusy")
             _ = try await js(web, "document.getElementById('\(id)').click()")
+            try await webWait(web, "!document.body.ariaBusy")
         }
         func page(_ name: String, _ image: String? = nil) async throws {
-            try await webWait(web, "document.body.dataset.page === '\(name)'")
+            try await webWait(web, "document.body.dataset.page === '\(name)' && !document.body.ariaBusy")
             if let image, !quick {
                 try await advance(c)
                 try await snapshot(web, "tour-" + image)
@@ -124,7 +226,7 @@ extension ConsoleChecks {
             _ = try await js(web, "document.body.dataset.page='waiting';location.reload()")
             try await page("title")
         }
-        let save = "JSON.parse(localStorage.getItem('comet.pilot.1.1'))"
+        let save = "(await read(1))"
         try await page("title", "title")
         try await webWait(web, "TeleOS.playerCount===1 && navigator.getGamepads().filter(Boolean).length===1")
         try await tap(0, c, player: 1)
@@ -141,7 +243,7 @@ extension ConsoleChecks {
         // A, B and C on the virtual keyboard, then + to save.
         try await pad(1, 15, 1, 15, 1, 9)
         try await page("map", "map")
-        try await webWait(web, "\(save).name==='Abc' && document.querySelectorAll('.tile.locked').length===13")
+        try await saved("\(save).name==='Abc' && document.querySelectorAll('.tile.locked').length===13")
         try await pad(1)
         try await page("flight")
         try await simulate(76)
@@ -149,7 +251,7 @@ extension ConsoleChecks {
         try await checkPause(host, live)
         try await pad(9)
         try await page("paused", "pause")
-        try await webWait(web, "\(save).live.t>3 && \(save).live.pilots.length===1")
+        try await saved("\(save).live.t>3 && \(save).live.pilots.length===1")
         try await pad(13, 1)
         try await page("map", "saved")
         try await reload()
@@ -158,7 +260,7 @@ extension ConsoleChecks {
         try await webWait(web, "document.querySelector('#launch').innerText.includes('Continue')")
         try await pad(1)
         try await page("flight")
-        try await webWait(web, "\(save).live.t>3")
+        try await saved("\(save).live.t>3")
         print("PASS named controller file, P1 only, pause, checkpoint, reload and continue")
         // Let a pointer pilot follow the next visible pickup. Observe the
         // simulation without changing its clock, controls, collisions or rewards.
@@ -176,7 +278,7 @@ extension ConsoleChecks {
             """)
         try await simulate(1810)
         try await page("finish")
-        try await webWait(web, "\(save).wins[0]>=1 && \(save).credits>=45 && !\(save).live")
+        try await saved("\(save).wins[0]>=1 && \(save).credits>=45 && !\(save).live")
         try await simulate(54)
         try await checkPodium(web, image: "tour-clear")
         try await click("shop")
@@ -186,13 +288,13 @@ extension ConsoleChecks {
         try await simulate(9)
         try await pad(13, 1)
         try await page("hangar")
-        try await webWait(web, "\(save).parts.hull===1")
+        try await saved("\(save).parts.hull===1")
         try await pad(15, 1, 13)
-        try await webWait(web, "\(save).paint===1 && document.querySelector('.picked').id==='part0'")
+        try await saved("\(save).paint===1 && document.querySelector('.picked').id==='part0'")
         try await pad(0, 12, 1)
         try await page("flight")
         try await simulate(100)
-        try await webWait(web, "!document.querySelector('#split').hidden && \(save).live.maxHP===6")
+        try await saved("!document.querySelector('#split').hidden && \(save).live.maxHP===6")
         try await page("flight", "ghost")
         try await pad(9)
         try await click("ghost")
@@ -207,8 +309,7 @@ extension ConsoleChecks {
         _ = try await js(web, "document.getElementById('pilot-name').value='Scout'")
         try await key("Enter")
         try await page("map")
-        try await webWait(
-            web, "JSON.parse(localStorage.getItem('comet.pilot.1.2')).credits===0 && \(save).parts.hull===1")
+        try await saved("(await read(2)).credits===0 && \(save).parts.hull===1")
         try await pad(0, 0)
         try await page("title")
         try await click("endless")
@@ -220,7 +321,7 @@ extension ConsoleChecks {
         try await pad(9)
         try await click("exit")
         try await page("finish")
-        try await webWait(web, "\(save).seconds>=40 && \(save).endless>0")
+        try await saved("\(save).seconds>=40 && \(save).endless>0")
         try await simulate(54)
         try await click("exit")
         try await click("daily")
@@ -233,14 +334,13 @@ extension ConsoleChecks {
         try await click("exit")
         try await page("title")
         print("PASS campaign, Hangar, ghost toggle, separate pilots, Endless and Daily Run")
-        _ = try await js(
-            web,
+        _ = try await web.callAsyncJavaScript(
             """
             const ace=Circuit.pilot('Ace')
             ace.wins=Array(Circuit.tour.length).fill(7)
             ace.credits=720
-            localStorage.setItem(Circuit.slotKey(5), JSON.stringify(ace))
-            """)
+            await TeleOS.saves.write({slot:6,token:(await TeleOS.saves.list())[5].token,label:'Ace',payload:ace})
+            """, arguments: [:], in: nil, contentWorld: .page)
         try await reload()
         try await click("campaign")
         try await click("file5")
@@ -272,11 +372,12 @@ extension ConsoleChecks {
         try await click("delete")
         try await pad(1)
         try await page("manage")
-        try await webWait(web, "JSON.parse(localStorage.getItem(Circuit.slotKey(5))).name==='Test pilot'")
+        try await saved("(await read(6)).name==='Test pilot'")
         try await click("delete")
         try await simulate(9)
         try await click("proceed")
-        try await webWait(web, "!localStorage.getItem(Circuit.slotKey(5)) && \(save).parts.hull===1")
+        try await saved("!await read(6) && \(save).parts.hull===1")
+        try await webWait(web, "Array.from({length:6},(_,i)=>localStorage.getItem(Circuit.slotKey(i))).every(x=>x===null)")
         c.closeGame()
         try await wait("close campaign") { c.session == nil }
         print("PASS all seven course environments, stage switching, erase safeguard and isolation")

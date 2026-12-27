@@ -2,6 +2,12 @@
 
 This is a conversation guide for Codex, Claude Code and similar agents running on a player's Mac. Work in the chosen personal project. The game should play from disk and remain easy for its author to change.
 
+## Plan durable progress first
+
+**Strongly prefer [Universal Saves spec 1](SAVE-AUTHORING.md) for every new game with durable progress.** Decide between independent files and one shared scorebook before coding. Put the declaration, validator, persistence layer and synthetic tests in the selected game. Keep old API games usable indefinitely. For an existing game, preserve its identifiers, old keys and backup route until a reviewed migration is ready. Explain any reason to keep a game-managed format.
+
+Exercise [export, import, replay and recovery](SAVE-DATA.md) with disposable files. Keep all information available by controller. File operations and deletion require a keyboard or mouse and a clear Cancel-first warning. Never edit console code, contributor settings or personal progress to make an adapter work.
+
 ## Start with the player
 
 Read [AGENTS.md](../AGENTS.md) and [the cartridge spec](../CARTRIDGE-SPEC.md). Use the console source, Comet Run and examples as read-only references. A game never requires contributor mode. Keep the user's console, existing games, other people's repositories, saves, photos and controller settings intact.

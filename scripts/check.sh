@@ -29,7 +29,7 @@ for fixture in BadFormat BadRepository ConflictingIDs EscapingAsset; do
     fi
 done
 echo "PASS offline Gallery, example, unresolved source and four rejected catalogs"
-for check in --library --updates --shops --navigation --gallery --developer --stats --modes --shortcuts --power --players --rumble --battery --sizes --solo --campaign --flight --race; do
+for check in --library --updates --shops --navigation --settings --saves --gallery --developer --stats --modes --shortcuts --power --players --rumble --battery --sizes --solo --campaign --flight --race; do
     printf '\nChecking %s\n' "${check#--}"
     "$app" --smoke --offscreen "$check" "$@"
 done
@@ -37,6 +37,6 @@ done
 printf '\nChecking campaign saves across app launches\n'
 pilot_store="$(uuidgen)"
 trap '"$app" --smoke --offscreen --pilot-files cleanup "$pilot_store"' EXIT
-for operation in write read; do
+for operation in write read cancel adopt repeat changed erase verify; do
     "$app" --smoke --offscreen --pilot-files "$operation" "$pilot_store"
 done

@@ -32,6 +32,7 @@ enum HomeTool: Int {
 
 enum Panel {
     case library, details, controllers, controllerTypes
+    case saveData
     case addGame(fromLibrary: Bool)
     case profile(String)
     case controllerProblem(String)
@@ -42,7 +43,7 @@ enum Panel {
     case order(moving: Int?)
     case updates
     case updateItem(String)
-    case paired, settings, keyboardMouse, help, teleOSLog, stats, gallery, shops, power
+    case paired, settings, keyboardMouse, help, teleOSLog, about, stats, gallery, shops, power
     case closeGame(launch: Cartridge?, fragment: String?)
     case problem(String, String)
 }
@@ -58,6 +59,10 @@ final class Console: ObservableObject {
     let shops: ShopStore
     private var scannedFiles: [URL: Date] = [:]
     private(set) var images: [String: NSImage] = [:]
+    static let homeLimit = 20
+    // Go To and a suspended game must still be able to select a cover
+    // outside the usual first twenty. Keep that exception local to Home.
+    private var lastCoverIndex: Int?
     @Published var card = 0
     @Published var tool: HomeTool? {
         didSet {
@@ -65,15 +70,30 @@ final class Console: ObservableObject {
         }
     }
     private(set) var lastShortcut: HomeTool = .controllers
+    @Published var settingsCategory: SettingsCategory = .sound
+    @Published var settingsRail = true
+    var settingsPath: [SettingsReturn] = []
+    var settingsRows: [SettingsCategory: String] = [:]
+    var settingsInputRevision = 0
+    #if DEBUG
+    @Published var settingsLabelSamples: [String: String] = [:]
+    #endif
+    var settingsHover: String?
+    var settingsOffsets: [SettingsScroll: NSRect] = [:]
     @Published var panel: Panel? {
         didSet {
+            // A key held across a panel transition must be released first.
+            settingsInputRevision &+= 1
+            if panel == nil { settingsPath.removeAll() }
             cancelRecording()
             if case .closeGame = panel {
                 if case .shops = oldValue { returnToShop = true } else { returnToShop = false }
             } else {
                 returnToShop = false
             }
-            if case .shops = oldValue, !browsingShops { shops.leave() }
+            if case .shops = oldValue, !browsingShops {
+                shops.leave(preservingVisit: inSettings && settingsPath.first?.shop != nil)
+            }
             host?.placeBatteryHint()
         }
     }
@@ -163,6 +183,10 @@ final class Console: ObservableObject {
     let audio: MenuAudio
     let stats: PlayStats
     let gallery: Gallery
+    let saveProfile: SaveProfile
+    lazy var saves = SaveCenter(console: self)
+    @Published var savePage: SavePage?
+    var duplicateGameIDs = Set<String>()
     let defaults: UserDefaults
     let testing: Bool
     // Only scripted checks without interactive input can run behind other
@@ -196,7 +220,10 @@ final class Console: ObservableObject {
             testing
             ? Resources.project.appendingPathComponent(".build/test-" + UUID().uuidString) : Resources.personal
         hub = ControllerHub(personal: personal)
-        gallery = Gallery(store: PhotoStore(folder: personal.appendingPathComponent("MyPhotos", isDirectory: true)))
+        let profile = SaveProfile.directory(testing: testing, personal: personal)
+        saveProfile = SaveProfile(root: profile)
+        let photos = testing ? profile : personal
+        gallery = Gallery(store: PhotoStore(folder: photos.appendingPathComponent("MyPhotos", isDirectory: true)))
         self.defaults = defaults
         shortcuts = KeyboardShortcuts(defaults: defaults)
         updates = GameUpdates(defaults: defaults)
@@ -254,12 +281,34 @@ final class Console: ObservableObject {
                 self.row = 0
             }
             if !self.hub.players.contains(where: { $0 != nil }) { self.usingPad = false }
+            if !self.settingsPath.isEmpty {
+                if case .testPad(let index) = self.panel, self.hub.players[index] == nil {
+                    self.dismissPanel()
+                }
+                self.restoreSettingsFocus()
+            }
             if self.state == .home && self.panel == nil && self.reader == nil { self.notify(message) }
         }
         reloadLibrary()
     }
 
-    var selected: Cartridge? { games.indices.contains(card) ? games[card] : nil }
+    var allGamesCard: Int? { games.count > Self.homeLimit ? Self.homeLimit : nil }
+    var addGameCard: Int { allGamesCard.map { $0 + 1 } ?? games.count }
+    var selected: Cartridge? { gameOnShelf(at: card) }
+
+    func gameOnShelf(at index: Int) -> Cartridge? {
+        guard index < Self.homeLimit, games.indices.contains(index) else { return nil }
+        if index == Self.homeLimit - 1, let lastCoverIndex, games.indices.contains(lastCoverIndex) {
+            return games[lastCoverIndex]
+        }
+        return games[index]
+    }
+
+    func selectCover(_ id: String?) {
+        let index = games.firstIndex { $0.id == id } ?? 0
+        lastCoverIndex = index >= Self.homeLimit ? index : nil
+        card = min(index, Self.homeLimit - 1)
+    }
     var suspended: Bool { state == .home && session?.suspended == true }
     var atHome: Bool { state == .home && reader == nil && !poweringOff && !installing }
     func isToolEnabled(_ item: HomeTool, fromController: Bool = false) -> Bool {
@@ -279,7 +328,9 @@ final class Console: ObservableObject {
         resetPointer()
         if !allowsDesktop, case .power = panel { panel = nil }
         if !allowsDesktop && hub.scanning { hub.stopDiscovery() }
-        if panel != nil {
+        if !settingsPath.isEmpty {
+            restoreSettingsFocus()
+        } else if panel != nil {
             let rows = choices
             if !rows.indices.contains(row) || !rows[row].enabled {
                 row = rows.firstIndex(where: \.enabled) ?? 0
@@ -346,6 +397,7 @@ final class Console: ObservableObject {
     func resetPointer() {
         pointerNavigation = false
         hoverCandidate = nil
+        settingsHover = nil
     }
 
     func reloadLibrary(focus id: String? = nil) {
@@ -353,6 +405,7 @@ final class Console: ObservableObject {
         let library = Resources.library(
             external: external, lastPlayed: lastPlayed, testing: testing, testPersonal: personal)
         libraryIssues = library.issues
+        duplicateGameIDs = library.duplicateIDs
         var all = library.games
         if let game = session?.game, !all.contains(where: { $0.id == game.id }) {
             all = Library.ordered(all + [game], lastPlayed: lastPlayed)
@@ -366,7 +419,7 @@ final class Console: ObservableObject {
         scannedFiles = fileDates()
         if !software.packages.isEmpty { software.refresh(online: false) }
         refreshUpdates()
-        card = games.firstIndex(where: { $0.id == keep }) ?? 0
+        selectCover(keep)
         tool = nil
     }
 
@@ -482,7 +535,14 @@ final class Console: ObservableObject {
 
     func startSelected(fromController: Bool = false) {
         guard state == .home else { return }
-        if let selected { play(selected) } else { chooseCartridge(fromController: fromController) }
+        if let selected {
+            play(selected)
+        } else if card == allGamesCard {
+            present(.library)
+            row = Self.homeLimit - 1
+        } else {
+            chooseCartridge(fromController: fromController)
+        }
     }
 
     func play(_ game: Cartridge, fragment: String? = nil) {
@@ -505,15 +565,25 @@ final class Console: ObservableObject {
             // or moved since the library was opened.
             let cartridge = try Cartridge(at: game.manifest)
             guard cartridge.id == game.id else { throw CartridgeError("Cartridge ID changed. Refresh All Games.") }
+            if cartridge.portableSaves != nil && duplicateGameIDs.contains(cartridge.id) {
+                throw CartridgeError("Two games share this ID. Resolve the duplicate before using Save Data.")
+            }
             let live = try GameSession(
                 game: cartridge, frames: hub.frames, immersive: !allowsDesktop,
-                store: testing ? .nonPersistent() : nil)
+                store: testing ? .nonPersistent() : nil, profile: saveProfile)
+            live.saves?.canConfirm = { [weak self] in
+                guard let self else { return false }
+                return self.allowsDesktop && self.host?.window?.attachedSheet == nil && NSApp.isActive
+            }
+            live.saves?.warning = { [weak self] in
+                self?.toast = "Final save failed. Check Save Data before transferring."
+            }
             session = live
             live.didLoad = { [weak self, weak live] in
                 guard let self, let live, self.session === live, self.state == .loading else { return }
                 if let index = self.games.firstIndex(where: { $0.id == game.id }) {
                     self.games[index] = cartridge
-                    self.card = index
+                    self.selectCover(game.id)
                 }
                 // The user can switch apps or minimize while WebKit loads.
                 // In that case there was no playing game for resign to pause.
@@ -558,7 +628,7 @@ final class Console: ObservableObject {
         lastPlayed[game.id] = Date()
         defaults.set(lastPlayed, forKey: "lastPlayed")
         games = Library.ordered(games, lastPlayed: lastPlayed)
-        card = games.firstIndex { $0.id == game.id } ?? 0
+        selectCover(game.id)
         // A suspended build can be older than the cartridge on the shelf.
         updates.played(game)
         refreshUpdates()
@@ -582,12 +652,12 @@ final class Console: ObservableObject {
                 tool = nil
                 // Closing a Home panel must leave A ready to resume, even
                 // when new games sit to the left of the suspended title.
-                card = games.firstIndex { $0.id == self.session?.game.id } ?? 0
+                selectCover(session?.game.id)
             }
             return
         }
         session.suspend()
-        card = games.firstIndex { $0.id == session.game.id } ?? 0
+        selectCover(session.game.id)
         tool = nil
         panel = nil
         state = .home

@@ -80,6 +80,9 @@ enum Resources {
     static let version: String = buildInfo.version
     static let build: String = buildInfo.build
     static let versionLabel: String = buildInfo.label
+    static var copyright: String {
+        "© \(Calendar(identifier: .gregorian).component(.year, from: Date()))"
+    }
     private static let buildInfo: (version: String, build: String, label: String) = {
         var info = Bundle.main.infoDictionary
         if !bundled, let data = try? Data(contentsOf: root.appendingPathComponent("Info.plist")) {

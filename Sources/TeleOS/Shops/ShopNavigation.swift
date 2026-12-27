@@ -21,7 +21,7 @@ extension Console {
             shops.selector()
             return
         }
-        tool = .shops
+        if !inSettings { tool = .shops }
         present(.shops)
         shops.open()
         software.refresh(online: false)
@@ -38,14 +38,18 @@ extension ShopStore {
         selector()
     }
 
-    func leave() {
+    func leave(preservingVisit: Bool = false) {
         returnToSettings = false
         // A compositor may still be showing the outgoing panel. Include a
         // few frames beyond the Home transition before allowing a photo.
         captureAfter = ProcessInfo.processInfo.systemUptime + 0.30
         stopNetwork()
         invalidateConsent()
-        if [.browse, .detail, .picture, .text].contains(page) {
+        if preservingVisit {
+            // Settings has a bookmark. Its own manager may call selector()
+            // before Back, which must not clear the original shop's reminders.
+            page = .selector
+        } else if [.browse, .detail, .picture, .text].contains(page) {
             visited[source] = focus
             markVisited()
         }
@@ -429,9 +433,7 @@ extension ShopStore {
             console?.dismissPanel()
             return
         case .manage where returnToSettings:
-            guard let console else { return }
-            console.present(.settings)
-            console.row = console.choices.firstIndex { $0.id == "manageShops" } ?? 0
+            console?.dismissPanel()
             return
         case .manage, .browse, .wishlist: selector()
         case .detail:
@@ -583,5 +585,57 @@ extension ShopStore {
                 console.openLog()
             }
         }
+    }
+}
+
+/// Settings can open its own manager over a shop. Restore the route by source
+/// and item, without restoring consent, pending actions or an obsolete catalog.
+struct ShopBookmark {
+    let page: ShopPage
+    let source: String
+    let cursor: Int
+    let selector: ShopSelectorAction?
+    let focus: ShopFocus
+    let action: ShopAction?
+    let photo: Int
+    let text: ShopText?
+    let textPage: Int
+    let wishlist: Int?
+
+    @MainActor init(_ shops: ShopStore) {
+        page = shops.page
+        source = shops.source
+        cursor = shops.cursor
+        selector = shops.selectorFocus
+        focus = shops.focus
+        action = shops.preferredAction
+        photo = shops.photo
+        text = shops.text
+        textPage = shops.textPage
+        wishlist = shops.returnToWishlist
+    }
+
+    @MainActor func restore(in store: ShopStore) {
+        guard let index = store.shops.firstIndex(where: { $0.id == source }) else {
+            store.selector()
+            return
+        }
+        store.source = source
+        store.page = page
+        if page == .wishlist { store.chooseWish(cursor) } else { store.cursor = index }
+        store.selectorFocus = selector
+        store.focus = focus
+        store.preferredAction = action
+        store.returnToWishlist = wishlist
+        if [.browse, .detail, .picture, .text].contains(page) {
+            store.restoreFocus()
+            if store.focus.item != focus.item { store.page = .browse }
+            store.photo = max(0, min(photo, store.pictures.count - 1))
+            if page == .picture && store.pictures.isEmpty { store.page = .detail }
+            store.text = text
+            store.textPage = textPage
+            store.loadVisible(localOnly: true)
+        }
+        store.changedPage()
     }
 }

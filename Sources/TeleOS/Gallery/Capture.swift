@@ -22,6 +22,8 @@ extension Panel {
         case .order: return "Change Order"
         case .paired: return "Paired Controllers"
         case .settings: return "Settings"
+        case .saveData: return "Save Data"
+        case .about: return "TeleOS for Mac"
         case .keyboardMouse: return "Keyboard & Mouse"
         case .updates, .updateItem: return "Updates"
         case .help: return "Controls & AirPlay"
