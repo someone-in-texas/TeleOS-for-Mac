@@ -75,23 +75,58 @@
     by('warning').hidden = false
     by('warning').textContent = unavailable
   }
-  const files = Array.from({ length: 6 }, (_, i) => {
-    try {
-      return C.readPilot(get(C.slotKey(i)))
-    } catch {
-      return { damaged: true }
-    }
+  const library = pilotLibrary(C, window.TeleOS?.saves, {
+    getItem: k => localStorage.getItem(k),
+    setItem: (k,v) => localStorage.setItem(k,v),
+    removeItem: k => localStorage.removeItem(k)
   })
-  slot = C.clamp(parseInt(get('comet.lastPilot'), 10) || 0, 0, 5)
-  function save() {
-    if (!profile || profile !== files[slot]) return false
-    return store(C.slotKey(slot), JSON.stringify(profile))
+  const files = library.files
+  let waiting = 0
+  function failure(error) {
+    if (error?.code === 'CANCELLED') return
+    by('warning').hidden = false
+    const message = {
+      STALE: 'Pilot changed. Close and reopen Comet Run before saving.',
+      QUOTA: 'Could not save. Free disk space, then try again before leaving.',
+      DESKTOP: 'Open Comet Run in a normal window with a keyboard or mouse to review your pilot files.',
+      REOPEN: 'Check your save folder and reopen TeleOS to verify your last successful save.'
+    }
+    by('warning').textContent = message[error?.code] ||
+      'Pilot data unavailable. Your last good save is protected. Check Save Data before leaving.'
   }
-  function checkpoint() {
+  async function persist(job, done, rollback) {
+    waiting++
+    document.body.setAttribute('aria-busy', 'true')
+    try {
+      await job
+    } catch (error) {
+      rollback?.()
+      failure(error)
+      return
+    } finally {
+      if (!--waiting) document.body.removeAttribute('aria-busy')
+    }
+    done?.()
+  }
+  function finalPilot() {
+    if (!profile || profile !== files[slot] || kind === 'race') return null
+    if (run?.kind === 'tour' && !run.finished && (mode === 'flight' || mode === 'paused')) {
+      profile.live = run
+    }
+    return { i: slot, pilot: profile }
+  }
+  slot = C.clamp(parseInt(get('comet.lastPilot'), 10) || 0, 0, 5)
+  function save(done, rollback, background = false) {
+    if (!profile || profile !== files[slot]) return
+    const job = library.write(slot, profile)
+    if (background) job.catch(failure)
+    else persist(job, done, rollback)
+  }
+  function checkpoint(done) {
     if (run?.kind === 'tour' && !run.finished && (mode === 'flight' || mode === 'paused')) {
       profile.live = run
       snapshot = run.t
-      return save()
+      save(done, null, !done)
     }
   }
   function popup(text) {
@@ -362,6 +397,10 @@
     filesPage()
   }
   function filesPage(manage = false, focus = 'file' + slot) {
+    if (!library.available) {
+      popup('Pilot files unavailable. Check Save Data and reopen the game.')
+      return
+    }
     profile = null
     run = null
     scene(kind === 'daily' ? 2 : kind === 'endless' ? 3 : 1)
@@ -439,13 +478,16 @@
     const erase = () =>
       prompt(
         'Erase file ' + two(i + 1) + '?',
-        'This permanently erases this pilot’s progress, upgrades and records.',
+        (library.managed ? 'This removes the pilot from play and keeps a copy in Save History.' :
+          'This permanently erases this pilot’s progress, upgrades and records.') +
+          ' Use a mouse or keyboard in windowed mode.',
         'Erase this file',
         () => {
-          if (store(C.slotKey(i), null)) {
-            files[i] = null
-            filesPage()
+          if (padUI || window.TeleOS?.fullscreen || document.fullscreenElement) {
+            popup('Use a mouse or keyboard in windowed mode.')
+            return
           }
+          persist(library.erase(i), () => filesPage())
         },
         () => manageFile(i),
         true
@@ -459,7 +501,8 @@
         '</h2><div class="stack">' +
         action('done', 'Back to files', cancel) +
         (p.damaged ? '' : action('rename', 'Rename pilot', () => editName(i, true))) +
-        action('delete', 'Erase file…', erase, 'danger') +
+        (p.damaged && library.managed ? '<p>Protected in Save Data</p>' :
+          action('delete', 'Erase file…', erase, 'danger')) +
         '</div></section>',
       'done',
       cancel
@@ -482,15 +525,12 @@
         popup('Give your pilot a name')
         return
       }
-      if (rename) {
-        files[i].name = name
-        store(C.slotKey(i), JSON.stringify(files[i]))
-        filesPage(false, 'file' + i)
-      } else {
-        files[i] = C.pilot(name)
-        store(C.slotKey(i), JSON.stringify(files[i]))
-        openFile(i)
-      }
+      const updated = rename ? { ...files[i], name } : C.pilot(name)
+      persist(library.write(i, updated), () => {
+        files[i] = updated
+        if (rename) filesPage(false, 'file' + i)
+        else openFile(i)
+      })
     }
     page(
       'name',
@@ -748,11 +788,16 @@
                 '. Applies to your next new Campaign or Endless flight.',
               'Upgrade',
               () => {
+                const credits = profile.credits
                 if (C.buy(profile, id)) {
-                  save()
-                  sound.cue('win')
-                }
-                hangar('part' + i)
+                  save(() => {
+                    sound.cue('win')
+                    hangar('part' + i)
+                  }, () => {
+                    profile.credits = credits
+                    profile.parts[id] = n
+                  })
+                } else hangar('part' + i)
               },
               () => hangar('part' + i)
             )
@@ -792,9 +837,9 @@
               popup('Earn stars in Campaign')
               return
             }
+            const previous = profile.paint
             profile.paint = preview
-            save()
-            hangar('equip', preview)
+            save(() => hangar('equip', preview), () => { profile.paint = previous })
           }
         ) +
         '</section><section class="parts">' +
@@ -1008,7 +1053,10 @@
     launchDelay = r.pilots.length > 1 ? 2.4 : 0
     lastCount = ''
     page('flight')
-    if (r.kind === 'tour') checkpoint()
+    if (r.kind === 'tour') {
+      r.pilots[0].pad = 0
+      checkpoint()
+    }
     intro = r.t + 3
     notice = r.t ? 'Flight resumed' : kind === 'tour' ? C.tour[level].name : C.worlds[r.world].name
     scores()
@@ -1093,6 +1141,7 @@
     }
   }
   function toggle() {
+    if (waiting) return
     if (mode === 'flight') {
       checkpoint()
       const r = run
@@ -1104,8 +1153,7 @@
       }
       const leave = () => {
         if (kind === 'tour') {
-          checkpoint()
-          map()
+          checkpoint(() => map())
         } else if (kind === 'endless') finish()
         else title(modeID())
       }
@@ -1134,8 +1182,9 @@
                 'Best ghost · ' + (profile.showGhost ? 'On' : 'Off'),
                 () => {
                   profile.showGhost = !profile.showGhost
-                  save()
-                  by('ghost').textContent = 'Best ghost · ' + (profile.showGhost ? 'On' : 'Off')
+                  save(() => {
+                    by('ghost').textContent = 'Best ghost · ' + (profile.showGhost ? 'On' : 'Off')
+                  }, () => { profile.showGhost = !profile.showGhost })
                 },
                 'quiet'
               )
@@ -1336,6 +1385,7 @@
     if (target) select(target.id)
   }
   function trigger(id) {
+    if (waiting) return
     if (!id || resultDelay || (confirmDelay && id !== 'cancel') || !by(id) || by(id).disabled) return
     sound.unlock()
     sound.cue('select')
@@ -1386,7 +1436,7 @@
   }
   addEventListener('keydown', (e) => {
     if (e.metaKey || e.altKey || e.ctrlKey || e.isComposing) return
-    if (resultDelay) {
+    if (resultDelay || waiting) {
       e.preventDefault()
       return
     }
@@ -1475,16 +1525,17 @@
     if (!window.TeleOS?.suspended) sound.wake()
   })
   addEventListener('teleos:suspend', () => {
-    checkpoint()
+    if (!library.managed) checkpoint()
     release()
     sound.sleep()
   })
   addEventListener('teleos:resume', () => {
+    persist(library.resume())
     release()
     sound.wake()
   })
   function leaveSession() {
-    checkpoint()
+    if (!library.managed) checkpoint()
     sound.sleep()
   }
   addEventListener('teleos:close', leaveSession)
@@ -1535,7 +1586,7 @@
         dir,
         next: resultDelay ? Infinity : redirect ? t + (dir === prev.dir ? 115 : 330) : prev.next
       })
-      if (keysSuppressed || resultDelay || mode !== initial) continue
+      if (waiting || keysSuppressed || resultDelay || mode !== initial) continue
       if (fire < 0 && !redirect) continue
       if (mode === 'grid' && p.index !== grid[0]) {
         if (fire === 0 || fire === 1) joinGrid(p.index, fire === 1)
@@ -1589,6 +1640,11 @@
   })
   function frame(t) {
     const pads = readPads(t)
+    if (waiting) {
+      previous = 0
+      requestAnimationFrame(frame)
+      return
+    }
     const dt = previous ? C.clamp((t - previous) / 1000, 0, 0.075) : 0
     previous = t
     confirmDelay = Math.max(0, confirmDelay - dt)
@@ -1629,6 +1685,7 @@
     }
     requestAnimationFrame(frame)
   }
+  persist(library.load(finalPilot))
   title()
   requestAnimationFrame(frame)
 })()
