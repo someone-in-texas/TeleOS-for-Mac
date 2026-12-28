@@ -7,8 +7,8 @@ public struct CometRelease: Decodable, Equatable, Sendable {
     public static let source = try! GitHubSource("https://github.com/someone-in-texas/Comet-Run-for-TeleOS")
     public static let bundled = CometRelease(
         version: "5.0.0", minimumTeleOSVersion: "0.0.0",
-        commit: "b0d4a3089df35c67f3e0180a6b70256726ba7aaa", bytes: 26_081_280,
-        sha256: "621ab164a4e7b815771161a1144580885b1ab6eab36901a8e68fc4a1bdc3de6d")
+        commit: "6522459cc176377a65bc0863815d550da695644a", bytes: 26_081_280,
+        sha256: "76435ddad9d9969f65614c23e06dcd747884ecb26290668e1f5a8f37debc8efc")
 
     public let version: String
     let minimumTeleOSVersion: String
