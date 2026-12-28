@@ -55,14 +55,22 @@ public struct GitHubClient: Sendable {
         send = http
     }
 
-    private static func download(_ request: URLRequest, limit: Int) async throws -> Response {
+    /// First-run setup can fall back to a verified resource while offline.
+    /// Do not hold up the player's first launch for a full update timeout.
+    static var starter: Self {
+        Self(http: { try await Self.download($0, limit: $1, requestTimeout: 4, resourceTimeout: 6) }, token: nil)
+    }
+
+    private static func download(
+        _ request: URLRequest, limit: Int, requestTimeout: TimeInterval = 20, resourceTimeout: TimeInterval = 60
+    ) async throws -> Response {
         let config = URLSessionConfiguration.ephemeral
         config.httpShouldSetCookies = false
         config.httpCookieStorage = nil
         config.urlCredentialStorage = nil
         config.urlCache = nil
-        config.timeoutIntervalForRequest = 20
-        config.timeoutIntervalForResource = 60
+        config.timeoutIntervalForRequest = requestTimeout
+        config.timeoutIntervalForResource = resourceTimeout
         let session = URLSession(configuration: config)
         defer { session.invalidateAndCancel() }
         let (bytes, response) = try await session.bytes(for: request, delegate: RejectRedirects())

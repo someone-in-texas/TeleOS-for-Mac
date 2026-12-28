@@ -279,7 +279,7 @@ final class SoftwareUpdates {
         let ticket = serial
         let games = c.games
         let catalog = c.hub.catalog
-        let source = c.testing ? nil : Resources.checkout
+        let source = c.testing ? nil : Resources.updateCheckout
         let revision = c.testing ? nil : Resources.installedRevision
         let version = Resources.versionLabel.replacingOccurrences(of: "Version ", with: "").replacingOccurrences(
             of: "  ·  ", with: " · ")

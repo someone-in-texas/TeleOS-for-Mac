@@ -91,7 +91,11 @@ struct GameGalleryTests {
             #expect(
                 notice.contains(repo.url + "/blob/" + channel.commit + "/")
                     || notice.contains(repo.url + "/tree/" + channel.commit))
-            if entry.packageID == "teleos.comet-run" { #expect(channel.subdirectory == "Cartridges/CometRun") }
+            if entry.packageID == CometRelease.id {
+                #expect(channel.subdirectory == nil)
+                #expect(repo.matches(CometRelease.source))
+                #expect(channel.commit == CometRelease.bundled.commit)
+            }
         }
     }
 
@@ -114,7 +118,7 @@ struct GameGalleryTests {
         let upgraded = try #require(try restore(original))
         #expect(upgraded.reviewed == seed)
         #expect(upgraded.arrivals.map(\.id) == [first])
-        #expect(upgraded.catalog.version == "1.2.1")
+        #expect(upgraded.catalog.version == "1.2.2")
         #expect(try GameGallery.restore(upgraded.record, in: shops)?.arrivals.map(\.id) == [first])
         object["version"] = "1.1.0"
         object["digest"] = "85b35475c021d7ad96bdcddb387c5af02f51aa1ac8dff93d5c31a6c077f58ef1"
@@ -128,10 +132,17 @@ struct GameGalleryTests {
         #expect(try restore(former) == nil)
         object["digest"] = "b318853b366a370960ce736dd330f2c5038328df0bacd34b69f634efacecc857"
         let updated = try #require(try restore(former))
-        #expect(updated.reviewed == seed && updated.catalog.version == "1.2.1")
+        #expect(updated.reviewed == seed && updated.catalog.version == "1.2.2")
         #expect(updated.arrivals.map(\.id) == [first])
         #expect(try restore(legacy) == nil)
         #expect(try restore(original) == nil)
+        object["version"] = "1.2.1"
+        let last = "4be6c5bd381f4e9cb8ebd6fca56d5306b7027330"
+        #expect(try restore(last) == nil)
+        object["digest"] = "4d267e6694464052a7719f3bf71b7255686cd6e75290cc682ef496fb2d197608"
+        let refreshed = try #require(try restore(last))
+        #expect(refreshed.reviewed == seed && refreshed.catalog.version == "1.2.2")
+        #expect(refreshed.arrivals.map(\.id) == [first])
         object["version"] = "1.0.0"
         object["digest"] = String(repeating: "c", count: 64)
         #expect(try restore(original) == nil)

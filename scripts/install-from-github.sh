@@ -40,6 +40,7 @@ if [[ ! -f docs/agent-install-instructions.md || ! -f scripts/install.sh ||
     exit 1
 fi
 printf '\nReview %s/commit/%s\n' "$sourceURL" "$(/usr/bin/git rev-parse HEAD)"
+printf 'Setup checks the official Comet Run repository for a compatible starter game. An offline copy is included.\n'
 printf 'The build runs local code as your Mac user and installs TeleOS.app in ~/Applications.\n'
 printf 'Only build a source you trust. Type INSTALL to continue or press Return to keep only the checkout. '
 if ! IFS= read -r answer || [[ "$answer" != INSTALL ]]; then

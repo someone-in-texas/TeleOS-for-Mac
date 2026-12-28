@@ -124,7 +124,8 @@ extension ConsoleChecks {
         let c = host.console
         let fm = FileManager.default
         let root = c.personal.appendingPathComponent("MyCartridges", isDirectory: true)
-        try require(c.testing && !fm.fileExists(atPath: root.path), "Expected an isolated library")
+        try require(c.testing && Library.discover(in: root).count == 1
+            && c.games.first?.manifest.path.hasPrefix(root.path + "/") == true, "Expected one installed starter")
         // The preceding library checks leave the player-count order selected.
         c.libraryOrder = .home
         let bundled = c.games.count
@@ -184,9 +185,22 @@ extension ConsoleChecks {
         c.perform(.allGames)
         try require(c.row == 0 && c.libraryGames.count == 21, "Footer must open the full list at the top")
         c.handle(.back)
-        try fm.removeItem(at: root)
+        for i in bundled...20 {
+            try fm.removeItem(at: root.appendingPathComponent(String(format: "Sample%02d", i)))
+        }
         c.reloadLibrary()
         try require(c.games.count == bundled && c.allGamesCard == nil, "Shelf did not shrink after refresh")
+        c.focusCard(0)
+        c.handle(.details)
+        guard let remove = c.choices.first(where: { $0.title == "Remove from Library" }) else {
+            throw CartridgeError("Missing starter removal action")
+        }
+        remove.action()
+        c.reloadLibrary()
+        let setup = StarterLibrary(personal: c.personal, resources: Resources.root)
+        let reinstalled = try setup.install()
+        try require(!reinstalled && c.games.isEmpty && setup.configured, "Removed starter returned on refresh")
+        print("PASS starter removal, preserved setup marker and empty shelf")
         print("PASS 20/21 games, controller shelf, twentieth row, hidden Go To, sort, Back and footer")
     }
 

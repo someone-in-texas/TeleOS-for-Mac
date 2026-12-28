@@ -227,10 +227,9 @@ final class SaveCenter {
         guard active(number) else { throw SaveError("CANCELLED") }
         let library: [Object] = zip(installed,sizes).map { pair in
             let (g,n) = pair
-            let bundled = g.manifest.deletingLastPathComponent().deletingLastPathComponent().path == Resources.cartridges.path
             let last = console.lastPlayed[g.id] ?? console.stats.records[g.id]?.last
             var item: Object = ["id":g.id, "title":g.title, "version":g.version as Any, "size":n as Any,
-                                "origin":bundled ? "Bundled game" : "Installed game",
+                                "origin":"Installed game",
                                 "lastPlayed":last?.timeIntervalSince1970 ?? 0,
                                 "playedOn":last?.formatted(date:.abbreviated,time:.omitted) as Any,
                                 "ambiguous":console.duplicateGameIDs.contains(g.id)]

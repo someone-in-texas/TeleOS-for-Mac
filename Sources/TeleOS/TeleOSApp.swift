@@ -51,11 +51,54 @@ struct TeleOSApp {
             checkController()
             return
         }
+        if CommandLine.arguments.dropFirst().first == "--validate-starter" {
+            do {
+                _ = try CometPackage(resources: Resources.root)
+                print("Verified Comet Run " + CometRelease.bundled.version)
+            } catch {
+                FileHandle.standardError.write(Data((error.localizedDescription + "\n").utf8))
+                exit(64)
+            }
+            return
+        }
+        let setup = CommandLine.arguments.dropFirst().first == "--install-games"
+        let checks = CommandLine.arguments.contains("--smoke") || CommandLine.arguments.contains("--preview")
+        if setup || !checks {
+            let previous = setup && CommandLine.arguments.count == 3
+                ? URL(fileURLWithPath: CommandLine.arguments[2], isDirectory: true) : nil
+            let ready = prepareGames(previous: previous)
+            if setup { exit(ready ? 0 : 74) }
+        }
         let app = NSApplication.shared
         let delegate = Application()
         app.delegate = delegate
         app.setActivationPolicy(.regular)
         withExtendedLifetime(delegate) { app.run() }
+    }
+
+    // Local installation prepares the library before exchanging signed apps.
+    // A portable application or a system update can also arrive without the
+    // install script. Only its very first open needs to do this work.
+    private static func prepareGames(previous: URL?) -> Bool {
+        let external = UserDefaults.standard.stringArray(forKey: "cartridges") ?? []
+        let library = StarterLibrary(personal: Resources.personal, resources: Resources.root,
+            external: external.map { URL(fileURLWithPath: $0) })
+        if library.configured { return true }
+        let online = ProcessInfo.processInfo.environment["TELEOS_OFFLINE"] != "1"
+        var result: Bool?
+        Task {
+            do {
+                try await library.setup(host: Resources.version, online: online, previousResources: previous)
+                result = true
+            } catch {
+                FileHandle.standardError.write(Data((error.localizedDescription + "\n").utf8))
+                result = false
+            }
+        }
+        while result == nil {
+            _ = RunLoop.main.run(mode: .default, before: Date(timeIntervalSinceNow: 0.05))
+        }
+        return result == true
     }
 
     /// Read only the selected snapshot. No UI, library, network or registration.

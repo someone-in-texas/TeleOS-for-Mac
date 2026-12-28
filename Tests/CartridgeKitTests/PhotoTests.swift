@@ -44,7 +44,7 @@ private let date = Date(timeIntervalSince1970: 1_780_700_400.125)
     let (folder, store) = pictures()
     defer { try? FileManager.default.removeItem(at: folder) }
     let image = try pixels()
-    let game = try Cartridge(at: root.appendingPathComponent("Cartridges/CometRun/cartridge.xml"))
+    let game = try starterGame()
     let p = try await store.capture(
         image, origin: .init(game: game),
         consoleVersion: "1.3.0", at: date, zone: TimeZone(secondsFromGMT: -21600)!)
@@ -130,7 +130,7 @@ private let date = Date(timeIntervalSince1970: 1_780_700_400.125)
 }
 
 @Test func galleryOrdersUseCaptureLocalTimeAndKeepCopiesWithSource() throws {
-    let game = try Cartridge(at: root.appendingPathComponent("Cartridges/CometRun/cartridge.xml"))
+    let game = try starterGame()
     let midday = Date(timeIntervalSince1970: 20_000 * 86400 + 12 * 3600)
     func sample(_ source: PhotoOrigin, _ hours: Int, _ offset: Int) -> Photo {
         let metadata = PhotoMetadata(

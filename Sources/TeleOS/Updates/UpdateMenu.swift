@@ -89,7 +89,7 @@ extension Console {
                     self.present(
                         .problem(
                             "Local installations",
-                            "A normal GitHub checkout or a repository URL in a shared package enables updates. Bundled games and controllers update with TeleOS. A portable app has no linked checkout."
+                            "A normal GitHub checkout or a repository URL in a shared package enables updates. Comet Run updates separately. Built-in controllers update with TeleOS. A portable app has no linked checkout."
                         ))
                 })
         }

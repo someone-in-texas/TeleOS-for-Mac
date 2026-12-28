@@ -16,9 +16,6 @@ enum Resources {
         if bundled, let url = Bundle.main.resourceURL { return url }
         return project.appendingPathComponent("Resources")
     }
-    static var cartridges: URL {
-        (bundled ? root : project).appendingPathComponent("Cartridges")
-    }
     static var controllers: URL {
         (bundled ? root : project).appendingPathComponent("Controllers", isDirectory: true)
     }
@@ -43,6 +40,13 @@ enum Resources {
         return directory
     }
 
+    static var updateCheckout: URL? {
+        if bundled, FileManager.default.fileExists(atPath: root.appendingPathComponent("SeparateLibrary.txt").path) {
+            return nil
+        }
+        return checkout
+    }
+
     static var installedRevision: GitRevision? {
         guard bundled, let data = try? Data(contentsOf: root.appendingPathComponent("Repository.json"))
         else { return nil }
@@ -65,7 +69,6 @@ enum Resources {
     ) -> Library {
         let fm = FileManager.default
         var candidates = (testing ? testPersonal : checkout).map { localManifests(in: $0) } ?? []
-        candidates += Library.discover(in: cartridges)
         if !testing {
             if checkout == nil { candidates += localManifests(in: personal) }
             candidates += Library.discover(

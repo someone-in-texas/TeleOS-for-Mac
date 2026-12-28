@@ -32,7 +32,11 @@ fi
 cp Resources/*.js Resources/*.png "$resources/"
 if [[ -f Resources/TeleOS.icns ]]; then cp Resources/TeleOS.icns "$resources/"; fi
 cp -R Resources/Audio "$resources/"
-cp -R Cartridges "$resources/"
+# The game repository owns the source. Verify the reviewed offline package
+# without touching the player's library or making a network request.
+[[ -f Resources/CometRun.tar && ! -L Resources/CometRun.tar && "$(stat -f '%l' Resources/CometRun.tar)" == 1 ]]
+"$binary" --validate-starter
+install -m 644 Resources/CometRun.tar "$resources/"
 cp -R Controllers "$resources/"
 # Bundle only reviewed catalogs and their named assets. Never copy a shop
 # workspace, subscription, nested Git folder or cache into a signed bundle.
@@ -72,8 +76,16 @@ if [[ "${CHECKS:-0}" == 1 ]]; then "$binary" --validate-shop "$resources/$shop";
 find "$contents" -name .DS_Store -delete
 # Point at the local library, keeping its repositories out of the signed app.
 if [[ "${PORTABLE:-0}" != "1" ]]; then
-    printf '%s\n' "$PWD/MyCartridges" > "$resources/LocalCartridges.txt"
-    if ! "$binary" --source-info "$PWD" > "$resources/Repository.json"; then
+    library="${TELEOS_LOCAL_LIBRARY:-$PWD}/MyCartridges"
+    if [[ "$library" != /* || "$library" == *$'\n'* || -L "$library" || ! -d "${library%/*}" ]]; then
+        echo "Check the local TeleOS library path." >&2
+        exit 1
+    fi
+    printf '%s\n' "$library" > "$resources/LocalCartridges.txt"
+    # A separately linked library must never be treated as this checkout.
+    if [[ -n "${TELEOS_LOCAL_LIBRARY:-}" ]]; then
+        printf '1\n' > "$resources/SeparateLibrary.txt"
+    elif ! "$binary" --source-info "$PWD" > "$resources/Repository.json"; then
         rm -f "$resources/Repository.json"
     fi
 fi

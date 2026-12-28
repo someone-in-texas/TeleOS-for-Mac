@@ -219,6 +219,10 @@ final class Console: ObservableObject {
         personal =
             testing
             ? Resources.project.appendingPathComponent(".build/test-" + UUID().uuidString) : Resources.personal
+        if testing {
+            do { try StarterLibrary(personal: personal, resources: Resources.root).install() }
+            catch { assertionFailure("Cannot prepare the isolated starter game: \(error)") }
+        }
         hub = ControllerHub(personal: personal)
         let profile = SaveProfile.directory(testing: testing, personal: personal)
         saveProfile = SaveProfile(root: profile)
@@ -519,9 +523,22 @@ final class Console: ObservableObject {
         } catch { present(.problem("Can’t add this game", error.localizedDescription)) }
     }
 
+    private var starter: StarterLibrary { StarterLibrary(personal: personal, resources: Resources.root) }
+
+    private func gamePin(_ game: Cartridge) -> ShopPin? {
+        software.packages.first {
+            $0.kind == .game && $0.itemID == game.id && $0.folder.path == game.manifest.deletingLastPathComponent().path
+        }?.pin
+    }
+
     func forgetSelected() {
-        guard let game = selected, external.contains(game.manifest.path), game.id != session?.game.id else {
-            return
+        guard let game = selected, canForget(game) else { return }
+        if starter.canRemove(game, pin: gamePin(game)) {
+            do { try starter.remove(game, pin: gamePin(game)) }
+            catch {
+                present(.problem("Can’t remove this game", error.localizedDescription))
+                return
+            }
         }
         external = external.filter { $0 != game.manifest.path }
         panel = nil
@@ -530,7 +547,8 @@ final class Console: ObservableObject {
     }
 
     func canForget(_ game: Cartridge) -> Bool {
-        external.contains(game.manifest.path) && session?.game.id != game.id
+        guard session?.game.id != game.id, software.installing == nil, !software.reviewing else { return false }
+        return external.contains(game.manifest.path) || starter.canRemove(game, pin: gamePin(game))
     }
 
     func startSelected(fromController: Bool = false) {

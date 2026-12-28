@@ -254,6 +254,9 @@ struct PanelScreen: View {
             VStack(alignment: .leading, spacing: 3.5 * l.s) {
                 release(
                     Resources.version, Resources.build,
+                    "Comet Run now lives in MyCartridges and updates independently.")
+                release(
+                    "3.0.0", "21",
                     "Browse saves and storage in Settings. Move Comet Run pilots between computers.")
                 release(
                     "2.1.0", "20",

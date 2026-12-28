@@ -353,7 +353,6 @@ final class ShopStore: ObservableObject {
         if item.kind == .game, let game = console?.games.first(where: { $0.id == item.packageID }) {
             if case .repository(let repo) = item.source,
                 game.repository?.matches(repo) == true
-                    || game.manifest.path.hasPrefix(Resources.cartridges.path + "/")
             {
                 return game.icon
             }

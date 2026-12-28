@@ -29,8 +29,23 @@ cleanup() {
 trap cleanup EXIT
 ditto build/TeleOS.app "$staging/TeleOS.app"
 codesign --verify --strict "$staging/TeleOS.app"
+# Prepare the new game before replacing the old signed app. A previous
+# bundle is read-only, including any extra games from a custom build.
+"$staging/TeleOS.app/Contents/MacOS/TeleOS" --install-games "$app/Contents/Resources"
 if [[ -d "$app" ]]; then mv "$app" "$staging/previous.app"; fi
-mv "$staging/TeleOS.app" "$app"
+# Keep the old signed copy on the first migration, including conflicts,
+# edited projects and games newer versions can no longer read.
+if [[ -e "$staging/previous.app/Contents/Resources/Cartridges" ]]; then
+    recovery="$(mktemp -d "$there/.TeleOS-Recovery.XXXXXX")"
+    mv "$staging/previous.app" "$recovery/Previous.app"
+    if ! mv "$staging/TeleOS.app" "$app"; then
+        mv "$recovery/Previous.app" "$app"
+        exit 1
+    fi
+    printf 'Kept the previous app and its original games in %s\n' "$recovery"
+else
+    mv "$staging/TeleOS.app" "$app"
+fi
 printf 'Installed %s\n' "$app"
 if [[ "${DESKTOP_SHORTCUT:-1}" == 1 ]]; then
     if [[ -L "$shortcut" && "$(readlink "$shortcut")" == "$app" ]]; then

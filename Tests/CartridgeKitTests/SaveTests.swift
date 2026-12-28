@@ -13,9 +13,7 @@ struct SaveTests {
     }
 
     @Test func bundledPilotsUseVersionedUpdates() throws {
-        let manifest = path.deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
-            .appendingPathComponent("Cartridges/CometRun/cartridge.xml")
-        let game = try Cartridge(at: manifest)
+        let game = try starterGame()
         #expect(game.id == "teleos.comet-run")
         #expect(game.updatePolicy == .version)
         let version = try #require(game.version)

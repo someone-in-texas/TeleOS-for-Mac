@@ -33,7 +33,7 @@ final class SaveProfile {
     static func contract(_ game: Cartridge) -> SaveVault.Object? {
         guard let save = game.portableSaves else { return nil }
         let folder = game.manifest.deletingLastPathComponent().standardizedFileURL
-        let trusted = folder.deletingLastPathComponent().path == Resources.cartridges.standardizedFileURL.path
+        let trusted = StarterLibrary.reviewed(game, resources: Resources.root)
         let source = trusted ? "bundle" : SaveVault.digest(Data(folder.path.utf8))
         return ["api":1, "id":game.id, "title":game.title, "version":game.version as Any,
                 "source":source, "model":save.model, "slots":save.slots, "schema":save.schema,

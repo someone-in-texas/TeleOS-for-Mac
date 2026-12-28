@@ -104,8 +104,17 @@ extension ConsoleChecks {
             try await webWait(web, "document.querySelector('#launch').innerText.includes('Continue')")
             _ = try await js(web, "document.getElementById('launch').click()")
             try await webWait(web, "document.body.dataset.page === 'flight'")
-            try await webWait(web, "document.querySelector('canvas[width=\"3840\"][height=\"2160\"]') !== null")
-            print("PASS Comet Run restored to a 3840 × 2160 flight canvas")
+            try await webWait(web, """
+                (() => {
+                  const scene = document.querySelector('canvas')
+                  const hud = document.getElementById('hud')
+                  return innerWidth * devicePixelRatio === 3840 && innerHeight * devicePixelRatio === 2160 &&
+                    scene.clientWidth === innerWidth && scene.clientHeight === innerHeight &&
+                    [1280,1600,1920].includes(scene.width) && scene.height * 16 === scene.width * 9 &&
+                    !hud.hidden && hud.getBoundingClientRect().width > 0
+                })()
+                """)
+            print("PASS 4K output with adaptive flight resolution and full-size HUD")
             // This synthetic origin is also used by a fresh managed profile.
             // Recreate three pre-upgrade keys and leave them on disk for it.
             _ = try await js(web, """
