@@ -2,7 +2,7 @@
 
 [Official website · teleos.games](https://teleos.games/)
 
-Turn a Mac into a living-room console. Pick a game, play solo or with friends, and press Home to suspend and resume. Comet Run and two controller profiles are included. Open [Discover](#browse-shops) to browse free games in the [TeleOS Game Gallery](https://teleos.games/game-gallery/). See [what’s new in TeleOS 3.0](docs/releases/v3.0.0.md).
+Turn a Mac into a living-room console. Pick a game, play solo or with friends, and press Home to suspend and resume. Comet Run and two controller profiles are included. Open [Discover](#browse-shops) to browse free games in the [TeleOS Game Gallery](https://teleos.games/game-gallery/). See [what’s new in TeleOS 3.0.1](docs/releases/v3.0.1.md).
 
 On Windows or Linux? Try the [TeleOS Universal development preview](https://github.com/someone-in-texas/TeleOS-Universal).
 
@@ -12,11 +12,11 @@ On Windows or Linux? Try the [TeleOS Universal development preview](https://gith
 
 **[Pass the controller](https://teleos.games/overview/)** · 2:55 · See TeleOS on Mac and the Universal development preview for Windows and Linux.
 
-[Download in 1080p](https://github.com/someone-in-texas/TeleOS-for-Mac/releases/download/v3.0.0/TeleOS-3.0.0-Overview.mp4) · [Transcript](docs/overview/Transcript.md) · [English captions](docs/overview/TeleOS.en.vtt)
+[Download in 1080p](https://github.com/someone-in-texas/TeleOS-for-Mac/releases/download/v3.0.1/TeleOS-3.0.1-Overview.mp4) · [Transcript](docs/overview/Transcript.md) · [English captions](docs/overview/TeleOS.en.vtt)
 
 **[Follow the compass](https://teleos.games/overview/release/)** · 1:21 · Move a pilot between computers and back up the Gallery.
 
-[Download the trailer](https://github.com/someone-in-texas/TeleOS-for-Mac/releases/download/v3.0.0/TeleOS-3.0.0-Trailer.mp4) · [Transcript](docs/overview/Trailer.md) · [English captions](docs/overview/Trailer.en.vtt)
+[Download the trailer](https://github.com/someone-in-texas/TeleOS-for-Mac/releases/download/v3.0.1/TeleOS-3.0.1-Trailer.mp4) · [Transcript](docs/overview/Trailer.md) · [English captions](docs/overview/Trailer.en.vtt)
 
 ## How to install
 
@@ -98,6 +98,8 @@ Console maintainers can end a commit message with [`TeleOS-Update: quiet`](docs/
 Close any suspended game first. For [games from trusted shops](#install-with-a-controller), choose **Update** in Discover with your controller. For updates in **Settings**, use a mouse or keyboard in a normal window and review the exact GitHub address and commit. A TeleOS update asks again before building native code and restarting. The built-in game and controllers update with TeleOS. Independent projects follow their own GitHub origins, including forks. A shared folder can supply an optional `<repository>` URL. You can keep playing offline if a repository is unavailable.
 
 ![Settings shows an available update for an example game](docs/images/updates.jpg)
+
+Setup puts the latest compatible [Comet Run](https://github.com/someone-in-texas/Comet-Run-for-TeleOS) in `MyCartridges`. It includes an offline copy and checks the game’s public GitHub repository once. Later game updates are independent of TeleOS. To uninstall, close the game and choose **Game Details → Remove from Library**. Your pilots stay in Save Data. You can reinstall from **Discover → Game Gallery**.
 
 For manual updates, quit TeleOS and run the following commands in the original checkout after reviewing your origin and confirming you have no local edits. See [source checks and recovery](docs/UPDATES.md) before resolving local changes.
 
@@ -245,13 +247,13 @@ In full screen, **Add Game** lets you browse **Discover**. You can [install and 
 
 ## Games and logs
 
-**[Comet Run](docs/COMET-RUN.md)** opens with the Starfall Circuit. Bank through a gold ring in First Light or take the headlights out on Moonwake’s fractured ice. Version 4 gives all seven worlds new scenery and keeps your checkpoints, upgrades and best ghosts. Name one of six pilots and collect up to 42 stars across 14 courses. Endless and Daily Run use the same pilot files. For a quick race, choose **Fly now** or **Start together** with up to four players. The [game entry](Cartridges/CometRun/site/index.html) also runs directly in a browser.
+**[Comet Run](docs/COMET-RUN.md)** opens with the Starfall Circuit. Bank through a gold ring in First Light or take the headlights out on Moonwake’s fractured ice. Version 5 lights the track with passing reflections in seven worlds and keeps your checkpoints, upgrades and best ghosts. Name one of six pilots and collect up to 42 stars across 14 courses. Endless and Daily Run use the same pilot files. For a quick race, choose **Fly now** or **Start together** with up to four players. The [game entry](https://github.com/someone-in-texas/Comet-Run-for-TeleOS/blob/main/site/index.html) also runs directly in a browser.
 
 ### Local game repositories
 
 Keep independent game checkouts in `MyCartridges/` at the root of this project. The console repository tracks only `.gitkeep` inside `MyCartridges/`, `MyControllers/`, `MyPhotos/` and `MyShops/`. Each game keeps its own history, dependencies and build. Run Git and game-specific commands inside the corresponding checkout.
 
-[Lantern Isles](Examples/LanternIsles/cartridge.xml) is a sample manifest with a cover embedded in the XML. [Comet Run](Cartridges/CometRun) is the bundled, playable example.
+[Lantern Isles](Examples/LanternIsles/cartridge.xml) is a sample manifest with a cover embedded in the XML. [Comet Run](https://github.com/someone-in-texas/Comet-Run-for-TeleOS) is the bundled, playable example.
 
 A local build scans the immediate subfolders of `MyCartridges/` whenever you refresh the library. Use **All Games → Refresh Library** after adding or rebuilding a game. If you move the whole console checkout, run `make install` again to update the installed path. Use **Add Game → Add Manually… → Choose Local** to register a folder elsewhere on disk.
 

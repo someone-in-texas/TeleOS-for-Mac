@@ -2,7 +2,7 @@
 
 A cartridge is a folder containing a UTF-8 file named **cartridge.xml** and a browser-ready game. It can live alongside an existing web project. TeleOS reads the project in place and has no build step inside it.
 
-[Comet Run](Cartridges/CometRun) is a complete offline example. [The Lantern Isles manifest](Examples/LanternIsles/cartridge.xml) shows a large embedded cover, a compiled game, and a separate developer log.
+[Comet Run](https://github.com/someone-in-texas/Comet-Run-for-TeleOS) is a complete offline example. [The Lantern Isles manifest](Examples/LanternIsles/cartridge.xml) shows a large embedded cover, a compiled game, and a separate developer log.
 
 ## Smallest game
 
@@ -331,7 +331,7 @@ window.addEventListener('teleos:close', saveProgress)
 
 ## Saves and activity
 
-**Use [Universal Saves spec 1](docs/SAVE-AUTHORING.md) by default for persistent progress.** Add one optional declaration next to `runtime`. The bundled [Comet Run](Cartridges/CometRun/cartridge.xml) uses six independent files.
+**Use [Universal Saves spec 1](docs/SAVE-AUTHORING.md) by default for persistent progress.** Add one optional declaration next to `runtime`. The bundled [Comet Run](https://github.com/someone-in-texas/Comet-Run-for-TeleOS/blob/main/cartridge.xml) uses six independent files.
 
 ```xml
 <portableSaves api="1" model="independent" slots="6" schema="1" validator="validators/pilot-v1.json"/>

@@ -19,6 +19,8 @@ Playing or making games needs one console edition. Platform maintains shared spe
 
 Use macOS 14 or newer. Check `sw_vers -productVersion`, `xcode-select -p`, `xcrun swift --version` and `git --version`. Use Swift 6 from Xcode or the Command Line Tools. If the tools are missing, explain the macOS installation dialog, run `xcode-select --install` with the user's agreement, and recheck when installation finishes. Building the console needs no Node packages, Blender, developer account, API key or administrator install.
 
+Tell the player that setup checks the [public Comet Run repository](https://github.com/someone-in-texas/Comet-Run-for-TeleOS) once for a compatible version, without credentials. An offline package is included. For an offline install use `TELEOS_OFFLINE=1 make install`. Keep existing game folders and the hidden setup marker. Never reset the marker to force a reinstall. Use Game Gallery when a player asks to restore the game. A previous app containing a legacy library stays in the recovery directory printed by the installer.
+
 From the repository root, after any running copy has been saved and closed, run the following commands. Check each exit status.
 
 ```sh

@@ -6,7 +6,7 @@ Run commands at the repository root. App checks need a macOS login session and W
 
 | Command | Checks |
 | --- | --- |
-| `make test` | Swift Testing plus JavaScript syntax checks and Comet Run course tests when Node is installed |
+| `make test` | Swift Testing plus JavaScript syntax checks and save conformance tests when Node is installed |
 | `make check` | Unit tests, packaged offscreen scenarios and the campaign save test across two app launches |
 | `make previews` | The same suite with app and web view captures in `.build/previews/` |
 | `make fullscreen` | Enter and exit a real macOS full-screen Space. Leave the test app in the foreground during the transition |
@@ -134,9 +134,13 @@ For a visual check, use `scripts/smoke.sh --offscreen --gallery`. Inspect `shot-
 
 To inspect your own cartridge, run `scripts/smoke.sh --offscreen --capture-game teleos.comet-run` with your cartridge ID in place of the sample. List additional IDs separated by spaces. The check takes a screenshot shortly after each game loads, before any controller input. Find the PNGs under `.build/previews/shot-<id>.png`. These images stay out of MyPhotos. A deliberately blank or solid-color opening frame can fail the pixel check.
 
+### Comet Run setup
+
+Check the signed starter offline with `build/TeleOS.app/Contents/MacOS/TeleOS --validate-starter`. The library smoke check removes the installed game from a disposable library and verifies that refresh and setup leave it removed. `swift test --filter StarterTests` covers compatible releases with synthetic GitHub responses, malformed archives, migration, save identity and preservation of personal projects.
+
 ### Campaign and saves
 
-Run `node --test Tests/CometRun/*.test.cjs` for a fast check of the course rules. An automated pilot uses steering and boost to earn all 42 stars with a stock ship. Other tests cover the version 2 save migration, night formations, steering, the position of the contact plane at every camera angle, six save keys, identical checkpoint playback, upgrades, daily courses, survival, ghost scores and multiplayer rules.
+In a separate [game checkout](https://github.com/someone-in-texas/Comet-Run-for-TeleOS), run `node --test Tests/CometRun/*.test.cjs` for a fast check of the course rules. An automated pilot uses steering and boost to earn all 42 stars with a stock ship. Other tests cover the version 2 save migration, night formations, steering, the position of the contact plane at every camera angle, six save keys, identical checkpoint playback, upgrades, daily courses, survival, ghost scores and multiplayer rules.
 
 Use `scripts/smoke.sh --offscreen --campaign` to exercise the packaged game and capture each world. This scenario uses a nonpersistent store and a simulated clock. Its first pilot earns the credits spent in the Hangar. A prepared sixth file opens late courses for screenshots.
 
@@ -146,7 +150,7 @@ Run these only in an authorized disposable development copy with Node installed.
 
 ```sh
 node --test Tests/Saves/conformance.cjs
-node --test Tests/CometRun/*.test.cjs
+swift test --filter StarterTests
 make test
 scripts/smoke.sh --offscreen --settings
 scripts/smoke.sh --offscreen --saves
@@ -160,8 +164,8 @@ Repeat the [player procedure](SAVE-DATA.md) with a real controller and removable
 
 #### Phase 7 release checklist for Comet Run
 
-1. Run `node --test Tests/CometRun/*.test.cjs`. The drawing checks exercise checkpoint continuity, shared road and wing lighting, steep banks, Reduce Motion, the perfect-pass glint, nozzle positions and the last visible frames of missed rows. Inspect screenshots separately for visual quality.
-2. With `PORTABLE=1`, run `scripts/smoke.sh --offscreen --campaign`, then `--solo` and `--flight` separately. Inspect the title, seven worlds, Hangar, grid, paused flight and unlocked podiums in `.build/previews`. Repeat on an offline browser from the bundled `site/index.html`.
+1. In the [game repository](https://github.com/someone-in-texas/Comet-Run-for-TeleOS/blob/main/docs/TESTING.md), run `node --test Tests/CometRun/*.test.cjs`. The drawing checks exercise checkpoint continuity, shared road and wing lighting, steep banks, Reduce Motion, the perfect-pass glint, nozzle positions and the last visible frames of missed rows. Inspect screenshots separately for visual quality.
+2. With `PORTABLE=1`, run `scripts/smoke.sh --offscreen --campaign`, then `--solo` and `--flight` separately. Inspect the title, seven worlds, Hangar, grid, paused flight and unlocked podiums in `.build/previews`. Repeat on an offline browser from the game’s `site/index.html`.
 3. Use a disposable older pilot with a checkpoint and ghost. Fly First Light through the first hoop, resume Moonwake at a gate and suspend and resume during a sector change. Check the gate opening, attached exhaust, ghosts, finish order and score with the same starting state and inputs.
 4. Compare an 850 × 480 window, 1080p and a 4K backing buffer where available. Include Reduce Motion, missing sheets, sharp turns, Whiteout’s steep rise and four simultaneous night boosts. Look for clipped focus, unfinished skies or corners, flickering rails and false pickup reflections. Check frame intervals and the actual canvas dimensions on the same Mac at real speed. A stepped test clock cannot establish display performance.
 5. Compare the title with the cover. Both cyan trails should disappear behind the rim nearest the ship and emerge over the opposite rim. Check the lower racing nose and attached exhaust through both banks, on the Starting Grid and on the podium.

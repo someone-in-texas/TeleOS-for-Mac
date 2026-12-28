@@ -2,6 +2,8 @@
 
 ![Twin cyan trails pass through the gold ring beside Campaign, Endless, Daily Run and Quick Race](images/comet-run.jpg)
 
+Version 5 brings seven new skies, banked turns, lit road surfaces and a clearer view of the next gate. The cover, course layouts and controls stay the same.
+
 Choose **Campaign → New pilot** and give your pilot a name. In the first course, First Light, catch four rings and stay in the air for 90 seconds. A red rock in the way? Tap boost just before it reaches your ship. The shield lasts a little under a second.
 
 ![First Light on the ceramic course with a gold ring ahead and a magnet to the right](images/comet-canyon.jpg)
@@ -14,7 +16,7 @@ Your ship points farther down the track. Line up with the center of the hoop as 
 
 ## Six pilot files
 
-Starting with 4.1.0, Comet Run uses [Universal Saves](SAVE-DATA.md) on a compatible host. The bundled game updates with TeleOS. For a separate installation from a shop, a higher game version signals an update. Review the first prompt to bring existing pilots into **Settings → Save Data**. The console leaves the original keys in place. Close the game and open **Game Details → Save Data** to see file sizes or move a pilot. Use a keyboard or mouse in a window to transfer or erase. A controller can browse every file. Keep a verified export before changing consoles or trying an older version.
+Starting with 4.1.0, Comet Run uses [Universal Saves](SAVE-DATA.md) on a compatible host. TeleOS 3.0.1 installs the game in `MyCartridges`. Look for new versions under **Updates**. To remove the game, close it and choose **Game Details → Remove from Library**. You can get it back from **Discover → Game Gallery**. Review the first prompt to bring existing pilots into **Settings → Save Data**. The console leaves the original keys in place. Close the game and open **Game Details → Save Data** to see file sizes or move a pilot. Use a keyboard or mouse in a window to transfer or erase. A controller can browse every file. Keep a verified export before changing consoles or trying an older version.
 
 An exported pilot carries the campaign, Hangar, records, ghost choices and any resumable flight. Your last selected pilot, general record and Quick Race results stay on the device. Playing in a standalone browser continues to use its own storage.
 
@@ -27,7 +29,7 @@ Each file keeps a name, stars, credits, upgrades, paint, course records, persona
 * **Name a pilot** with up to 14 characters. Type and press Return or use the on-screen keys. With a controller, A types, X deletes, + saves and B cancels.
 * **Take a break** with Pause → Save & leave. Choose the same pilot and **Continue flight** to pick up in the same lane with your score, hull, items and approaching obstacles intact.
 * **Autosave** runs when a course starts, every ten seconds of campaign flight, on pause, on Home and when the game closes normally. Course results and Hangar purchases save immediately. Starting another campaign flight asks before replacing a checkpoint. Other modes leave it intact.
-* **Storage** is local to the cartridge in TeleOS. The [standalone game](../Cartridges/CometRun/site/index.html) uses the browser’s own storage. If saving is unavailable the game warns you. Keep the cartridge ID `teleos.comet-run` when updating.
+* **Storage** is local to the cartridge in TeleOS. The [standalone game](https://github.com/someone-in-texas/Comet-Run-for-TeleOS/blob/main/site/index.html) uses the browser’s own storage. If saving is unavailable the game warns you. Keep the cartridge ID `teleos.comet-run` when updating.
 
 ## Controls
 
@@ -116,4 +118,4 @@ Choose **Radio** from the title screen. **By world** follows the course, or pick
 
 The ship banks into a turn while the road twists, rises and dips ahead. With **System Settings → Accessibility → Display → Reduce motion** enabled, title and Hangar poses hold still, the camera stays level and lighting and scenery stay steady. The ghost flies level too. The game skips speed streaks, screen shake, glint sweeps and drifting smoke. Targets, controls, collision points and countdowns stay the same.
 
-[TeleOS Home](../README.md) · [Cartridge manifest](../Cartridges/CometRun/cartridge.xml) · [Flight log](../Cartridges/CometRun/site/flight-log.html) · [Artwork and sound](ART.md)
+[TeleOS Home](../README.md) · [Cartridge manifest](https://github.com/someone-in-texas/Comet-Run-for-TeleOS/blob/main/cartridge.xml) · [Flight log](https://github.com/someone-in-texas/Comet-Run-for-TeleOS/blob/main/site/flight-log.html) · [Artwork and sound](ART.md)
