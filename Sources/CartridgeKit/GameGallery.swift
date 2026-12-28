@@ -7,7 +7,7 @@ public enum GameGallery {
     public static let folder = "Game Gallery"
     public static let seed: ShopRevision = {
         let source = try! GitHubSource(address)
-        let commit = "f12d4fc5a9246528ef37f6295d3999ce1e081c03"
+        let commit = "1a9021fcd656c63bcdce39b9383766e200dcd0e9"
         let revision = try! GitRevision(source: source, branch: "main", commit: commit)
         return try! ShopRevision(ownerID: 225_304_264, repositoryID: 1_504_715_970, revision: revision)
     }()
@@ -66,7 +66,7 @@ public enum GameGallery {
             [entry.presentation.artwork].compactMap { $0 } + entry.presentation.images
         }
         let media = ReleaseInfo.hash(Data(artwork.map(ReleaseInfo.hash).joined().utf8))
-        guard catalog.manifestDigest == "64bc0a6ea59215a1c268daff0f9fab1791083dcfaf93753711307469ac74ea6e",
+        guard catalog.manifestDigest == "332a852eb11746e38283e3b41b862992fca617e25747386c969a12cda69862f6",
             media == "97ffd491434736637d8252b3c843313fa12e13a7212365b6b76edd459ccec800",
             let theme = catalog.theme, let logo = theme.logo, let backdrop = theme.background,
             let music = theme.music,
