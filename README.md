@@ -179,7 +179,7 @@ Select a title to **Play**, **Go To** its Home cover, read its **Developer Log**
 
 Press **Capture** on a controller or **⇧⌘S** while playing or browsing TeleOS. Each press saves the foreground game or TeleOS screen. TeleOS pauses capture in Discover and during software reviews. Home, All Games, Settings, Gallery and the developer log reader all record **TeleOS** and the screen name, even with a game selected or suspended. During play, screenshots identify the running game's ID, title and version when supplied. A confirmation appears after the file is saved.
 
-![Gallery sorted by game with a filtered copy and TeleOS menu screenshots](docs/images/gallery.jpg)
+![Gallery with a Comet Run flight and TeleOS menu screenshots](docs/images/gallery.jpg)
 
 Choose **Gallery** on Home. Use the arrows, stick, mouse wheel or trackpad to move. Change pages with L and R, Page Up and Page Down or `[` and `]`. X or I cycles through newest, oldest, game, time of day, last saved and filter. Click a photo or press A or Return to view it. A short shutter chime plays when a screenshot saves successfully. **Settings → Sound → Menu sounds** controls the chime.
 
