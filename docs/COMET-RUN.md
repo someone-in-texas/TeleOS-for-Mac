@@ -6,7 +6,7 @@ Version 5 brings seven new skies, banked turns, lit road surfaces and a clearer 
 
 Choose **Campaign → New pilot** and give your pilot a name. In the first course, First Light, catch four rings and stay in the air for 90 seconds. A red rock in the way? Tap boost just before it reaches your ship. The shield lasts a little under a second.
 
-![First Light on the ceramic course with a gold ring ahead and a magnet to the right](images/comet-canyon.jpg)
+![An orange ship banks toward a gold ring between two rocks in First Light](images/comet-canyon.jpg)
 
 Watch for a glint circling the hoop on a perfect pass. On the red fences, arrows point into the opening. The lit rails, overhead structures and reflections are scenery.
 
@@ -67,7 +67,7 @@ Returning from version 3? Continue your flight or take your favorite paint back 
 | **Glow Gardens** | **Black Sun** |
 | ![Gathering a crystal trail with a magnet](images/comet-gardens.jpg) | ![Dodging rocks under an eclipse](images/comet-eclipse.jpg) |
 | **Ember Gorge** | **Midnight Fjord** |
-| ![Flying under the crescent over Ember Gorge](images/comet-ember.jpg) | ![A clean gate on the ice at midnight](images/comet-midnight.jpg) |
+| ![Two rings ahead under the crescent over Ember Gorge](images/comet-ember.jpg) | ![A gold ring marks the opening in a red gate on the ice at midnight](images/comet-midnight.jpg) |
 
 ## Scoring and upgrades
 

@@ -132,7 +132,7 @@ struct StarterTests {
     @Test func checkDigestAndCanonicalRegularFiles() throws {
         let x = StarterExample()
         var plain = try Data(contentsOf: x.resources.appendingPathComponent("CometRun.tar"))
-        #expect(try CometPackage.unpack(plain).count == 89)
+        #expect(try CometPackage.unpack(plain).count == 105)
         plain[514] ^= 1
         #expect(throws: CartridgeError.self) { try CometPackage(plain, release: .bundled) }
         for (offset, change) in [(0, "../hack"), (156, "2"), (156, "1"), (345, "Elsewhere"), (124, "77777777777")] {
@@ -147,7 +147,7 @@ struct StarterTests {
 
     @Test func latestCompatibleIsNumericAndNeverDowngrades() throws {
         func entry(_ v: String, _ minimum: String) -> [String: Any] {
-            ["version":v, "minimumTeleOSVersion":minimum, "bytes":22261760,
+            ["version":v, "minimumTeleOSVersion":minimum, "bytes":CometRelease.bundled.bytes,
                 "commit":CometRelease.bundled.commit, "sha256":CometRelease.bundled.sha256]
         }
         func choose(_ entries: [[String: Any]]) throws -> String? {
