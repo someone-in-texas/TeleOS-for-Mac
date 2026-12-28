@@ -7,16 +7,18 @@ public struct StarterLibrary: Sendable {
     public let personal: URL
     public let resources: URL
     public let external: [URL]
+    private let standalone: URL?
     public var games: URL { personal.appendingPathComponent("MyCartridges", isDirectory: true) }
     public var destination: URL { games.appendingPathComponent("CometRun", isDirectory: true) }
     private var marker: URL { games.appendingPathComponent(".teleos-comet-run-v1") }
     private var fm: FileManager { .default }
     private let unsafe = CartridgeError("Check the local MyCartridges folder. Your game files have been kept.")
 
-    public init(personal: URL, resources: URL, external: [URL] = []) {
+    public init(personal: URL, resources: URL, external: [URL] = [], standalone: URL? = nil) {
         self.personal = personal.standardizedFileURL
         self.resources = resources.standardizedFileURL
         self.external = external
+        self.standalone = standalone
     }
 
     private func present(_ url: URL) -> Bool {
@@ -142,7 +144,8 @@ public struct StarterLibrary: Sendable {
     }
 
     private func knownIDs() -> Set<String> {
-        let manifests = Library.discover(in: games) + external
+        var manifests = Library.discover(in: games) + external
+        if let standalone { manifests += Library.standaloneGames(in: standalone) }
         return Set(manifests.compactMap { url -> String? in
             guard let xml = try? LocalFile.read(url, limit: 8 * 1024 * 1024) else { return nil }
             return try? ReleaseInfo(kind: .game, data: xml).id

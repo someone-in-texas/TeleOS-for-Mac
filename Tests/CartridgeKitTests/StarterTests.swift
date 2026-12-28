@@ -83,6 +83,25 @@ struct StarterTests {
         #expect(Library.discover(in: install.games).count == 2)
     }
 
+    @Test func respectStandaloneAndExternalGamesWhenTheAppHasALinkedCheckout() throws {
+        let x = StarterExample()
+        defer { x.remove() }
+        let own = try x.example("Home/Local", id: CometRelease.id)
+        let shop = try x.example("Home/MyShops", id: "demo.shop")
+        let outside = try x.example("Elsewhere/Game", id: "demo.other")
+        let old = try x.example("Cartridges/Duplicate", id: "demo.other")
+        let move = try x.example("Cartridges/Move", id: "demo.shop")
+        let home = own.deletingLastPathComponent()
+        let install = StarterLibrary(personal: x.personal, resources: x.resources,
+            external: [outside.appendingPathComponent("cartridge.xml")], standalone: home)
+        #expect(try !install.install())
+        #expect(install.configured && !fm.fileExists(atPath: install.destination.path))
+        #expect(!fm.fileExists(atPath: move.path))
+        for folder in [own, shop, outside, old, install.games.appendingPathComponent("Move")] {
+            #expect(fm.fileExists(atPath: folder.appendingPathComponent("cartridge.xml").path))
+        }
+    }
+
     @Test func moveLooseGamesButCopyOnlyFromOldApplications() throws {
         let x = StarterExample()
         defer { x.remove() }

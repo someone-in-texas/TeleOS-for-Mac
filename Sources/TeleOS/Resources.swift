@@ -53,11 +53,11 @@ enum Resources {
         return try? JSONDecoder().decode(GitRevision.self, from: data)
     }
 
-    static var personal: URL {
-        checkout
-            ?? FileManager.default.homeDirectoryForCurrentUser.appendingPathComponent(
-                "Games/TeleOS", isDirectory: true)
+    static var defaultLibrary: URL {
+        FileManager.default.homeDirectoryForCurrentUser.appendingPathComponent("Games/TeleOS", isDirectory: true)
     }
+
+    static var personal: URL { checkout ?? defaultLibrary }
 
     // Never walk sibling repositories looking for personal projects.
     static func localManifests(in checkout: URL) -> [URL] {
@@ -67,13 +67,10 @@ enum Resources {
     static func library(
         external: [String], lastPlayed: [String: Date], testing: Bool = false, testPersonal: URL? = nil
     ) -> Library {
-        let fm = FileManager.default
         var candidates = (testing ? testPersonal : checkout).map { localManifests(in: $0) } ?? []
         if !testing {
             if checkout == nil { candidates += localManifests(in: personal) }
-            candidates += Library.discover(
-                in: fm.homeDirectoryForCurrentUser.appendingPathComponent("Games/TeleOS"),
-                excluding: ["myshops"])
+            candidates += Library.standaloneGames(in: defaultLibrary)
         }
         candidates += external.map { URL(fileURLWithPath: $0) }
         return Library(manifests: candidates, lastPlayed: lastPlayed)

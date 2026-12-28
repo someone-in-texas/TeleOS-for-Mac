@@ -378,6 +378,12 @@ public struct Library {
         }
     }
 
+    // Home also accepts standalone games directly in ~/Games/TeleOS.
+    // Keep those IDs reserved during first installation, even with a linked checkout.
+    public static func standaloneGames(in directory: URL) -> [URL] {
+        discover(in: directory, excluding: ["myshops"])
+    }
+
     public static func discover(in directory: URL, excluding reserved: Set<String> = []) -> [URL] {
         let fm = FileManager.default
         let direct = directory.appendingPathComponent("cartridge.xml")

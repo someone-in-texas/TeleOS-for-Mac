@@ -82,7 +82,7 @@ struct TeleOSApp {
     private static func prepareGames(previous: URL?) -> Bool {
         let external = UserDefaults.standard.stringArray(forKey: "cartridges") ?? []
         let library = StarterLibrary(personal: Resources.personal, resources: Resources.root,
-            external: external.map { URL(fileURLWithPath: $0) })
+            external: external.map { URL(fileURLWithPath: $0) }, standalone: Resources.defaultLibrary)
         if library.configured { return true }
         let online = ProcessInfo.processInfo.environment["TELEOS_OFFLINE"] != "1"
         var result: Bool?
