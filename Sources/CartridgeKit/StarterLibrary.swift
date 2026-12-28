@@ -50,7 +50,7 @@ public struct StarterLibrary: Sendable {
 
     // Scan regular files only. Never inherit save trust from a matching
     // folder name, image or XML alone. Refuse a changed runtime or extra code.
-    static func contents(of root: URL) throws -> [String: String] {
+    static func contents(of root: URL, packageOnly: Bool = false) throws -> [String: String] {
         let bad = CometRelease.invalid
         var failed = false
         guard root.resolvingSymlinksInPath().path == root.standardizedFileURL.path,
@@ -67,12 +67,20 @@ public struct StarterLibrary: Sendable {
             visits += 1
             var st = stat()
             guard visits <= 1024, lstat(url.path, &st) == 0 else { throw bad }
-            if (st.st_mode & S_IFMT) == S_IFDIR { continue }
-            guard (st.st_mode & S_IFMT) == S_IFREG, st.st_nlink == 1,
-                st.st_size <= remaining, url.path.hasPrefix(root.path + "/")
-            else { throw bad }
-            if url.lastPathComponent == ".DS_Store" { continue }
+            guard url.path.hasPrefix(root.path + "/") else { throw bad }
             let name = String(url.path.dropFirst(root.path.count + 1))
+            let kind = st.st_mode & S_IFMT
+            if kind == S_IFDIR {
+                // Gallery installs include the repository. Only known top-level
+                // development folders are outside the signed-off game tree.
+                if packageOnly && [".git", "Tests", "docs", "scripts"].contains(name) {
+                    walk.skipDescendants()
+                }
+                continue
+            }
+            guard kind == S_IFREG, st.st_nlink == 1, st.st_size <= remaining else { throw bad }
+            if url.lastPathComponent == ".DS_Store" { continue }
+            if packageOnly && [".gitignore", "README.md", "installer.json"].contains(name) { continue }
             let data = try LocalFile.read(url, limit: remaining)
             remaining -= data.count
             hashes[name] = ReleaseInfo.hash(data)
@@ -94,7 +102,7 @@ public struct StarterLibrary: Sendable {
         let root = game.manifest.deletingLastPathComponent()
         guard game.id == CometRelease.id, game.version == CometRelease.bundled.version,
             root.deletingLastPathComponent().lastPathComponent == "MyCartridges",
-            let files = try? contents(of: root),
+            let files = try? contents(of: root, packageOnly: true),
             let starter = try? CometPackage(resources: resources)
         else { return false }
         return files == starter.files.mapValues(ReleaseInfo.hash)

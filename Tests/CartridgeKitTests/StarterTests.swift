@@ -165,6 +165,29 @@ struct StarterTests {
         let local = try Cartridge(at: fresh.appendingPathComponent("cartridge.xml"))
         #expect(!x.library.canRemove(local, pin: nil))
         #expect(throws: CartridgeError.self) { try x.library.remove(local) }
+
+        // The official Gallery checks out the entire repository at its pin.
+        // Its tools and documentation must not change the original pilot source.
+        let shops = x.resources.deletingLastPathComponent().appendingPathComponent("Shops")
+        let gallery = try GameGallery.bundled(in: shops)
+        let entry = try #require(gallery.catalog.entries.first { $0.expectedID == game.id })
+        let pin = try #require(try gallery.pin(for: entry))
+        #expect(pin.subdirectory == nil && pin.commit == CometRelease.bundled.commit)
+        for name in [".git/HEAD", ".gitignore", "README.md", "Tests/input.cjs", "scripts/art.py", "docs/images/test.jpg"] {
+            let file = fresh.appendingPathComponent(name)
+            try fm.createDirectory(at: file.deletingLastPathComponent(), withIntermediateDirectories: true)
+            try Data("fixture".utf8).write(to: file)
+        }
+        #expect(StarterLibrary.reviewed(local, resources: x.resources))
+        #expect(x.library.canRemove(local, pin: pin))
+        let nested = local.site.appendingPathComponent("docs/extra.js")
+        try fm.createDirectory(at: nested.deletingLastPathComponent(), withIntermediateDirectories: true)
+        try Data("custom".utf8).write(to: nested)
+        #expect(!StarterLibrary.reviewed(local, resources: x.resources))
+        let saved = try x.library.remove(local, pin: pin)
+        #expect(try Data(contentsOf: saved.appendingPathComponent(".git/HEAD")) == Data("fixture".utf8))
+        #expect(try !x.library.install())
+        #expect(Library.discover(in: x.library.games).isEmpty)
     }
 
     @Test func willNotClaimAnExistingOfficialProjectOrFollowAHardLink() throws {
