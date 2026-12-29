@@ -249,12 +249,9 @@ final class ConsoleWindow: NSWindowController, NSWindowDelegate {
     }
     func windowDidDeminiaturize(_ notification: Notification) { console.updateAudio() }
     func windowShouldClose(_ sender: NSWindow) -> Bool {
-        if console.poweringOff || console.installing { return false }
-        if console.session != nil {
-            console.requestClose()
-            return false
-        }
-        return true
+        if console.shutdownComplete { return true }
+        console.requestQuit()
+        return false
     }
     func windowWillClose(_ notification: Notification) {
         console.shops.invalidateConsent()

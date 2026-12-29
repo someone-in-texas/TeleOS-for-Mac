@@ -72,6 +72,8 @@ The manifest, title, identifier and runtime are required. Optional elements may 
 | `developerLog` | A distinct, local HTML file relative to the runtime root. See below. |
 | `portableSaves` | Recommended for persistent progress. Declare `api="1"`, `model`, `slots`, `schema` and a local `validator` under the runtime root. See [Universal Saves](#saves-and-activity). |
 
+Since TeleOS 3.0.2, games with `portableSaves` can include [`teleos-save-migration.json`](docs/save-migration.md) in the runtime root to declare older save keys and their limits.
+
 Paths use plain relative names, forward slashes and no URL escaping. Use `root="."` for the cartridge directory. Paths with absolute references, empty components, traversal or escaping symbolic links are rejected. The runtime can request files under its root. **Ship a dedicated public directory** and keep secrets, private notes and source control files outside it. Only add trusted cartridges.
 
 The app refuses duplicate IDs in one library. The ID owns the save store, play history and recency. Keep it unchanged across game updates, title changes and moves. Choosing a different ID starts with a separate store.

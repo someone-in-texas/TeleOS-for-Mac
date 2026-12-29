@@ -82,7 +82,7 @@ struct HomeScreen: View {
                     } else if let message = console.shutdownMessage {
                         VStack(spacing: 23 * l.s) {
                             Image(systemName: "power").font(l.font(59, .light)).foregroundStyle(Color.ice)
-                            Text("Powering off TeleOS").font(l.font(37, .semibold))
+                            Text("Shutting down TeleOS").font(l.font(37, .semibold))
                             Text(message).font(l.font(22)).foregroundStyle(Color.mist)
                             ProgressView().controlSize(.regular)
                         }
@@ -231,15 +231,16 @@ struct HomeScreen: View {
                         .foregroundStyle(Color(red: 1, green: 0.76, blue: 0.8))
                         .frame(width: 46 * l.s, height: 46 * l.s)
                         .background(.white.opacity(0.10), in: Circle())
-                        .overlay(Circle().strokeBorder(.white.opacity(0.23), lineWidth: 1.3 * l.s))
+                        .overlay(Circle().strokeBorder(console.tool == .power ? Color.ice : .white.opacity(0.23),
+                                                       lineWidth: (console.tool == .power ? 3 : 1.3) * l.s))
+                        .scaleEffect(console.tool == .power ? 1.12 : 1)
                         .contentShape(Circle())
                 }
                 .buttonStyle(.plain)
-                .disabled(!console.allowsDesktop)
-                .saturation(console.allowsDesktop ? 1 : 0)
-                .opacity(!console.allowsDesktop || console.usingPad ? 0.48 : 1)
+                .disabled(!console.canPowerOff)
                 .accessibilityLabel("Power Off TeleOS")
-                .help(console.allowsDesktop ? "Power Off TeleOS…  ·  P" : "Available in windowed mode")
+                .accessibilityAddTraits(console.tool == .power ? .isSelected : [])
+                .help("Power Off TeleOS  ·  P")
             }
         }
         .shadow(color: .black.opacity(0.26), radius: l.s * 5, y: l.s * 2)
@@ -417,7 +418,7 @@ struct HomeScreen: View {
 
     private func toolColor(_ item: HomeTool) -> Color {
         switch item {
-        case .controllers, .allGames: return .ice
+        case .controllers, .allGames, .power: return .ice
         case .gallery: return Color(red: 0.96, green: 0.79, blue: 1)
         case .stats: return Color(red: 1, green: 0.81, blue: 0.47)
         case .shops: return Color(red: 0.49, green: 1, blue: 0.87)
@@ -475,6 +476,9 @@ struct HomeScreen: View {
                     }
                 }
                 Spacer()
+                if pad && console.tool == nil {
+                    Legend(l: l, pad: true, key: "↑", label: "Power") { console.focusTool(.power) }
+                }
                 if console.suspended {
                     Legend(l: l, pad: pad, key: pad ? "Y" : "⌫", label: "Close Game") { console.requestClose() }
                 }
@@ -483,7 +487,7 @@ struct HomeScreen: View {
                 }
                 Legend(
                     l: l, pad: pad, key: pad ? "A" : "↵",
-                    label: console.tool != nil || console.card == console.allGamesCard
+                    label: console.tool == .power ? "Power Off" : console.tool != nil || console.card == console.allGamesCard
                         ? "Select" : console.selected == nil ? addLabel : resume ? "Resume" : "Play"
                 ) {
                     console.handle(.select)

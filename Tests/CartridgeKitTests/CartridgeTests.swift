@@ -355,3 +355,43 @@ private final class Fixture {
     #expect(order(.updated) == [d.id, c.id, a.id, b.id])
     #expect(order(.players) == [d.id, b.id, c.id, a.id])
 }
+
+@Test func migrationNeedsAValidSaveContractAndOnlyBoundedLocalKeys() throws {
+    let fixture = try Fixture()
+    let rules = #"{"type":"object","properties":{},"additionalProperties":false}"#
+    try Data(rules.utf8).write(to: fixture.site.appendingPathComponent("rules.json"))
+    let saves = #"<portableSaves api="1" model="independent" slots="2" schema="1" validator="rules.json"/>"#
+    let text = #"{"version":1,"slots":[{"slot":2,"keys":["old","copy"],"maxBytes":512,"versions":{"v":1}}]}"#
+    let file = fixture.site.appendingPathComponent("teleos-save-migration.json")
+    let original = try fixture.read(saves)
+    #expect(original.portableSaves?.migration == nil)
+    #expect(original.saveInputsMatch())
+    try Data(text.utf8).write(to: file)
+    #expect(!original.saveInputsMatch())
+    let checked = try fixture.read(saves)
+    #expect(checked.portableSaves?.migration == text)
+    #expect(checked.saveInputsMatch())
+    try Data((rules + " ").utf8).write(to: fixture.site.appendingPathComponent("rules.json"))
+    #expect(!checked.saveInputsMatch())
+    try Data(rules.utf8).write(to: fixture.site.appendingPathComponent("rules.json"))
+    try Data(text.replacing("512", with: "513").utf8).write(to: file)
+    #expect(!checked.saveInputsMatch())
+    #expect(throws: (any Error).self) { try fixture.read() }
+    for invalid in [
+        text + text, "", String(repeating: " ", count: 32769),
+        text.replacing("old", with: "teleos://other/key"), text.replacing("copy", with: "old"),
+        text.replacing("512", with: "0"), text.replacing(#""slot":2"#, with: #""slot":3"#)
+    ] {
+        try Data(invalid.utf8).write(to: file)
+        #expect(throws: (any Error).self) { try fixture.read(saves) }
+    }
+    try Data([0xff]).write(to: file)
+    #expect(throws: (any Error).self) { try fixture.read(saves) }
+    try fixture.fm.removeItem(at: file)
+    #expect(!checked.saveInputsMatch())
+    let other = fixture.root.appendingPathComponent("other.json")
+    try Data(text.utf8).write(to: other)
+    try fixture.fm.createSymbolicLink(at: file, withDestinationURL: other)
+    #expect(!original.saveInputsMatch())
+    #expect(throws: (any Error).self) { try fixture.read(saves) }
+}

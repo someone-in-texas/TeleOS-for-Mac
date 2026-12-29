@@ -38,6 +38,7 @@ public final class SaveVault {
     private var touched = [String: String]()
     private var failure: SaveError?
     private var uncertain = false
+    private var currentSource: (() -> Bool)?
     private let mutex = NSLock()
     public var member: ((Int) throws -> String)?
     public var emit: ((Int, String) throws -> Void)?
@@ -224,13 +225,14 @@ public final class SaveVault {
             do { try writer(Int(index), text); return true }
             catch { self?.failure = error as? SaveError ?? SaveError(); return false }
         }
+        let current: @convention(block) () -> Bool = { [weak self] in self?.currentSource?() ?? true }
         let host = JSValue(newObjectIn: context)!
         for (key, value) in [("sha", sha as Any), ("uuid", uuid as Any), ("now", now as Any),
                              ("free", free as Any), ("read", get as Any), ("write", set as Any),
-                             ("member", input as Any), ("emit", output as Any)] {
+                             ("member", input as Any), ("emit", output as Any), ("currentSource", current as Any)] {
             host.setObject(value, forKeyedSubscript: key as NSString)
         }
-        for name in ["SaveCodec","SaveValidator","SavePlanner","SaveCatalog","SaveArchive",
+        for name in ["SaveCodec","SaveLegacy","SaveValidator","SavePlanner","SaveCatalog","SaveArchive",
                      "SaveGallery","SaveDesk","SaveService"] {
             context.evaluateScript(try SaveDeclaration.program(name))
             guard context.exception == nil else { throw SaveError() }
@@ -250,9 +252,10 @@ public final class SaveVault {
 
     /// JSON strings cross the native boundary intact, including binary64
     /// numbers, distinct Unicode spellings and sparse-array nulls.
-    public func raw(_ command: Object) throws -> String {
+    public func raw(_ command: Object, currentSource: (() -> Bool)? = nil) throws -> String {
         guard mutex.try() else { throw SaveError("BUSY") }
-        defer { mutex.unlock() }
+        self.currentSource = currentSource
+        defer { self.currentSource = nil; mutex.unlock() }
         guard !uncertain else { throw SaveError("REOPEN") }
         try verify()
         let encoded = try JSONSerialization.data(withJSONObject: command)

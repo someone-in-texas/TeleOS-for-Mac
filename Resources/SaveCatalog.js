@@ -153,61 +153,103 @@ function saveCatalog(host, codec, validator, planner) {
     check(host.free() >= required, 'QUOTA')
   }
 
-  // Even an automatic first import requires the same second inventory.
-  // An existing catalog (including an empty or retired slot) is never a
-  // clean destination for new legacy data.
+  // A receipt belongs to one installation, destination slot and ordered
+  // set of keys. Keep the last row for older hosts and remember previously
+  // accepted inputs even after a source switch, History cleanup or erasure.
+  const scope = (c,i,names) => hash([c.source,i+1,names])
+  const receipt = (origin,digest) => hash([origin,digest])
+  function assess(c,b,inventory) {
+    const prior = b && validator.groups(b.contract)
+    return inventory.map((x,i) => {
+      if (!x.key) return {...x,skip:true}
+      const origin = scope(c,i,x.names || [x.key])
+      const previous = b?.ledger?.[i]
+      const keys = prior?.[i]
+      const before = previous && (previous.scope || scope(b.contract,i,Array.isArray(keys) ? keys : keys?.keys || [previous.key]))
+      const same = before === origin
+      const current = same && previous.digest === x.digest
+      const accepted = b?.adoptions?.[receipt(origin,x.digest)] || (current && previous.status)
+      const known = accepted && (accepted === x.status || ['ready','adopted','deleted'].includes(accepted))
+      const slot = b?.slots[i]
+      // Games with an existing catalog may already have handled a transfer.
+      // A game marker has no power to write, restore or erase an active save.
+      const handled = x.status === 'deleted' || x.status === 'adopted'
+      const matching = x.status === 'ready' && slot?.record?.state === fingerprint(c.id,{schema:c.schema,payload:x.payload})
+      const changed = x.status === 'empty' ? same && !current :
+        !known && !(b && (handled || matching && !previous))
+      const copy = changed && x.status === 'ready' && !matching
+      return {...x,origin,before,changed,copy,matching,skip:current && !!known && !!previous.scope}
+    })
+  }
   function review(c, values, inspected) {
     validator.contract(c)
     const b = read(c.id)
     check(!b || compatible(b, c), 'UNSUPPORTED')
-    const inventory = validator.inventory(c, values, inspected)
-    const changed = inventory.filter((x,i) => b ? b.ledger[i]?.digest !== x.digest : x.status !== 'empty')
+    const inventory = assess(c,b,validator.inventory(c,values,inspected))
+    const changed = inventory.filter(x => x.changed)
     const sourceChanged = !!b && b.contract.source !== c.source
-    const readable = changed.filter(x => x.status === 'ready').length
-    const blocked = inventory.filter(x => x.status === 'damaged' || x.status === 'unsupported').length
+    const readable = changed.filter(x => x.copy).length
+    const blocked = inventory.filter(x => ['damaged','unsupported','adopted'].includes(x.status)).length
     const issues = { damaged: [], unsupported: [], recovered: [] }
     const name = i => validator.slotName(c,i+1) || 'File ' + (i+1)
+    const sources = []
     inventory.forEach((x,i) => {
-      if (!changed.includes(x)) return
+      if (!x.changed) return
       if (x.status === 'damaged' || x.status === 'unsupported') issues[x.status].push(name(i))
-      // A usable fallback can mask a damaged copy in the original set.
       if (x.status === 'ready' && inspected?.[i].states.includes('damaged')) issues.recovered.push(name(i))
+      if (c.migration !== undefined) {
+        const from = x.sourceKey ? x.sourceKey + ' (' + x.source + ')' : x.key
+        const conflict = b?.slots[i]?.status
+        const to = x.copy ? (b ? 'pinned History' : 'Save Data') :
+          x.matching ? 'already saved' : x.status === 'empty' ? 'original removed' :
+          x.status === 'deleted' ? 'previously deleted' : x.status === 'adopted' ? 'prior transfer reported, file protected' :
+          x.status + (b ? '' : ', file protected')
+        const keep = !b ? '' : conflict === 'ready' ? ', current save stays active' :
+          conflict === 'empty' ? ', file stays empty' : ', current files unchanged'
+        sources.push(from + ' → ' + name(i) + (x.label ? ' · ' + x.label : '') + ' · ' + to + keep)
+      } else if (x.source) sources.push(inventory.length === 1 ? x.source : name(i) + ' · ' + x.source)
     })
-    const automatic = !b && c.schema === 1 && c.slots === inventory.length &&
+    const automatic = c.migration === undefined && !b && c.schema === 1 && c.slots === inventory.length &&
       readable > 0 && readable === changed.length && !issues.recovered.length
     return { needsApproval: !!changed.length || sourceChanged, adopted: !!b, sourceChanged,
-      warning: b?.warning || false, changed: changed.length, blocked, readable, issues, automatic,
-      sources: inventory.flatMap((x,i) => {
-        if (!x.source || !changed.includes(x)) return []
-        if (inventory.length === 1 || validator.slotKind(c,i+1) === 'calendar') return [x.source]
-        return [name(i) + ' · ' + x.source]
-      }),
-      digest: hash([c, b?.generation ?? null, inventory.map(x => x.source
-        ? [x.key,x.digest,x.status,x.sourceKey,x.label,hash(x.payload)] : [x.key,x.digest,x.status])]) }
+      warning: b?.warning || false, changed: changed.length, blocked, readable, issues, automatic, sources,
+      managed:inventory.some(x => x.status === 'adopted' || x.status === 'deleted'),
+      digest: hash([c,b?.generation ?? null,inventory.map(x =>
+        [x.key,x.digest,x.marker ?? null,x.status,x.sourceKey ?? null,x.label ?? null,x.payload ? hash(x.payload) : null])]) }
   }
   function adopt(c, values, consent, inspected) {
     const preview = review(c, values, inspected)
     check(!preview.needsApproval || consent === preview.digest, 'CANCELLED')
     const prior = read(c.id)
-    if (prior && !preview.needsApproval && prior.contract.slots === c.slots &&
-        prior.contract.version === c.version && prior.contract.title === c.title) return
+    const inventory = assess(c,prior,validator.inventory(c, values, inspected))
+    if (prior && !preview.needsApproval && inventory.every(x=>x.skip) && prior.contract.slots === c.slots &&
+        prior.contract.version === c.version && prior.contract.title === c.title && prior.contract.migration === c.migration) return
     const b = prior || { format: 1, contract: c, slots: [], history: [], sequence: 0, retired: [],
       ledger: [], receipts: Object.create(null), warning: false, recovery: [] }
-    const inventory = validator.inventory(c, values, inspected)
-    space(b, inventory.reduce((n,i) => n + (i.payload ? bytes(canonical(i.payload)) : 0), 0))
+    space(b, inventory.reduce((n,i) => n + (i.copy ? bytes(canonical(i.payload)) : 0), 0))
     transaction(b, () => {
       if (!prior) put(registry, [...games(), c.id])
       b.contract = c
+      b.adoptions ??= Object.create(null)
+      b.ledger ??= []
       while (b.slots.length < c.slots) b.slots.push(newSlot())
-      inventory.forEach(({ key, digest, status, label, payload, sourceKey }, i) => {
-        if (prior && b.ledger[i].digest === digest) return
-        const ledger = { key, digest, status }
+      while (b.ledger.length < inventory.length) b.ledger.push(null)
+      inventory.forEach(({key,digest,status,label,payload,sourceKey,origin,before,skip,copy}, i) => {
+        if (skip) return
+        const old = b.ledger[i]
+        if (old) {
+          b.adoptions[receipt(before,old.digest)] = old.status
+          b.recovery.push(old)
+        }
+        const token = receipt(origin,digest)
+        const ledger = {key,digest,status,scope:origin}
         if (sourceKey) ledger.source = sourceKey
-        if (prior) b.recovery.push(b.ledger[i])
         b.ledger[i] = ledger
-        if (status === 'empty') return
-        if (status !== 'ready') {
-          if (!prior) b.slots[i] = newSlot(status)
+        b.adoptions[token] = status
+        if (!copy) {
+          if (!prior && !['empty','deleted'].includes(status)) {
+            b.slots[i] = newSlot(status === 'adopted' ? 'unsupported' : status)
+          }
           return
         }
         const saveId = ledger.saveId = identity()
@@ -247,8 +289,9 @@ function saveCatalog(host, codec, validator, planner) {
     check(label === null || display(label, 64))
     const saveId = current.record?.saveId || identity()
     const savedAt = host.now()
+    const {labelField} = validator.presentation(c)
     const entry = stamp(c.id, c.model, { slot, saveId, savedAt,
-      label: c.id === 'teleos.comet-run' ? payload.name : label,
+      label: labelField ? payload[labelField] : label,
       gameVersion: display(c.version, 32) ? c.version : null, schema: c.schema, payload }, current.sealed)
     space(b, bytes(canonical(payload)))
     return transaction(b, () => {
@@ -285,7 +328,7 @@ function saveCatalog(host, codec, validator, planner) {
       cleanup: expired(b).length, damaged: b.slots.filter(s => !s.record && s.status !== 'empty').length }
   }
   // Capture only sealed heads. A failure publishing the file may leave a
-  // seal, but cannot change a pilot, its slot, or its gameplay token.
+  // seal, but cannot change a save, its slot, or its gameplay token.
   function exportRecords(id, generation, selection, emit) {
     const b = read(id)
     check(b && b.generation === generation && !b.warning, 'STALE')

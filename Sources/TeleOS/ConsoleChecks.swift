@@ -80,9 +80,7 @@ enum ConsoleChecks {
                         "Preview must have a quit handler and no hardware outputs during checks")
                     console.handle(.back)
                     console.requestPowerOff()
-                    console.handle(.down)
-                    console.handle(.select)
-                    try require(console.poweringOff, "Preview did not confirm power off")
+                    try require(console.poweringOff, "Desktop Power did not start shutdown")
                     print("Confirmed Power Off in Settings preview")
                     try await pause(5)
                     throw CartridgeError("Settings preview did not quit")
@@ -309,6 +307,9 @@ enum ConsoleChecks {
         try require(c.stats.history.titles.isEmpty, "Checks must use an isolated play history")
         try await pause(0.33)
         try capture(host.homeView, "stats-empty")
+        for action in [ConsoleAction.select, .down, .select] { c.handle(action, fromController: true) }
+        try require(c.stats.focus == .periods && c.stats.filter == nil, "Empty totals selected a game")
+        c.handle(.back, fromController: true)
         c.handle(.back)
         var history = PlayHistory()
         let calendar = c.stats.calendar
@@ -321,6 +322,9 @@ enum ConsoleChecks {
                 history.record(
                     id: last.id, title: last.title, seconds: 1320, endingAt: date.addingTimeInterval(3600))
             }
+        }
+        for n in 1...12 {
+            history.record(id: "example.stats-\(n)", title: "Test Game \(n)", seconds: Double(n * 30), endingAt: today)
         }
         c.stats.setFixture(history)
         c.perform(.stats)
@@ -336,12 +340,24 @@ enum ConsoleChecks {
         try await pause(0.35)
         try capture(host.homeView, "stats-day")
         try await tap(1, c)
-        try require(c.stats.period == .month, "Stats period not updated")
+        try require(c.stats.focus == .periods && c.stats.period == .day, "Totals did not preserve the day")
+        try await tap(15, c)
+        try require(c.stats.period == .month && c.stats.day == today, "Stats period moved the date")
         try capture(host.homeView, "stats-month")
-        try await tap(1, c)
+        try await tap(15, c)
         try require(c.stats.period == .lifetime, "All-time view not reachable")
+        for _ in 0..<15 { c.handle(.down, fromController: true) }
+        try require(c.stats.focus == .game("example.stats-1") && c.stats.day == today, "Long list navigation")
+        try await pause(0.3)
+        try capture(host.homeView, "stats-ranked")
         try await tap(1, c)
-        try require(c.stats.period == .day, "Could not return to the selected day")
+        try require(c.stats.filter == "example.stats-1", "Selected game not filtered")
+        try await tap(1, c)
+        try require(c.stats.filter == nil, "Filter not cleared")
+        try await tap(15, c)
+        try require(c.stats.period == .day && c.stats.focus == .periods, "Period did not reset list focus")
+        try await tap(0, c)
+        try require(c.stats.focus == .calendar && c.panel != nil, "Back did not return to calendar")
         try await tap(4, c)
         try require(calendar.component(.month, from: c.stats.day) == 11, "Month navigation")
         try await tap(5, c)

@@ -80,10 +80,9 @@ function saveDesk(host, codec, validator, planner, db, busy) {
         catch { reason='unsupported'; status='Check game version' }
       } else status='Uninstalled'
       const capacity = s?.capacity || g.c?.slots || 0
-      const count = validator.slotName(g,1) ?
-        active.filter(s=>s.slot<=3).length+'/3 journeys · '+active.filter(s=>s.slot>3).length+'/3 calendars' :
-        shared && active.length ? '1 scorebook · ' + active[0].record.summary :
-        active.length + '/' + capacity + (capacity === 1 ? ' file' : ' files')
+      const count = validator.presentation(g).counts?.(active) ??
+        (shared && active.length ? '1 scorebook · ' + active[0].record.summary :
+        active.length + '/' + capacity + (capacity === 1 ? ' file' : ' files'))
       const last = active.map(r=>r.record.savedAt).filter(Boolean).sort().at(-1)
       return {...g,title,s,active,bytes,history,shared,reason,status,running,count,last}
     })
@@ -159,7 +158,7 @@ function saveDesk(host, codec, validator, planner, db, busy) {
       const title = g.shared ? 'Scorebook' : file(g,slot.slot)
       const note = slot.slot > s.capacity ? 'Outside current capacity' :
         slot.status === 'empty' ? 'Empty' : slot.status === 'ready' ? '' : 'Protected · ' + slot.status
-      row(title + (r && r.label && validator.slotKind(g,r.slot)!=='calendar' ? ' · ' + r.label : ''),note || r.summary,r ? size(r.size) : '',
+      row(title + (r && r.label && !validator.presentation(g,validator.slotKind(g,r.slot)).fixedLabel ? ' · ' + r.label : ''),note || r.summary,r ? size(r.size) : '',
         r ? ()=>child('record',{id:g.id,slot:slot.slot}) : null)
     }
     if (g.active.length && !g.reason) row('Export Selected','Choose files from this game.','',chooser(g,'pick'))
@@ -260,7 +259,7 @@ function saveDesk(host, codec, validator, planner, db, busy) {
     const id=g.id + '/' + key
     if (selection.has(id)) selection.delete(id)
     else selection.set(id,{ id:g.id, title:g.title, generation:g.s.generation, key,
-      label:label(r,g), calendar:validator.slotKind(g,r.slot)==='calendar', summary:r.summary, bytes:r.size })
+      label:label(r,g), notice:validator.presentation(g,validator.slotKind(g,r.slot)).notice, summary:r.summary, bytes:r.size })
   }
   function pick(g) {
     page('Export Selected',g.title + ' · '+g.status)
@@ -291,10 +290,10 @@ function saveDesk(host, codec, validator, planner, db, busy) {
     const all=p.kind==='backup'
     const excluded=all?backup(games):[]
     const records=[...selection.values()]
-    const calendars=records.some(item=>item.calendar)
+    const notices=[...new Set(records.map(item=>item.notice).filter(Boolean))].join(' ')
     page((excluded.length?'Partial · ':'')+(all?'Back Up All Saves':'Review export'),
       quantity(records.length,'file')+' · '+size(records.reduce((n,r)=>n+r.bytes,0))+' · '+excluded.length+
-      ' excluded · Plaintext. '+(calendars ? 'Includes mindfulness activities and dates.' : 'Share only with people you trust.'))
+      ' excluded · Plaintext. '+(notices || 'Share only with people you trust.'))
     const groups=new Map()
     for (const r of records) {
       if (!groups.has(r.id)) groups.set(r.id,{ id:r.id, generation:r.generation, selection:[] })
@@ -305,7 +304,7 @@ function saveDesk(host, codec, validator, planner, db, busy) {
       'Choose a folder. Existing files are never replaced.',()=>{
         return ask('Export '+quantity(records.length,'file')+'?',
           'Anyone with this copy can read the selected progress, names and whole scorebooks. '+
-          (calendars?'Includes mindfulness activities and dates. ':'')+
+          (notices ? notices+' ' : '')+
           (all?'History and pins stay here. ':'') + excluded.length+' excluded.','Choose Folder',()=>{
             stage={ type:'export',groups:[...groups.values()],excluded,all,count:records.length }
             return effect('destination')
@@ -347,7 +346,7 @@ function saveDesk(host, codec, validator, planner, db, busy) {
       ()=>child('changes',{id:g.id,compare:p}))
     for (const r of review.rows) {
       const choice=choices.get(r.key)
-      row((g.shared?'Whole scorebook':r.role==='calendar'?'Mindfulness calendar':r.label||'Incoming save')+(r.count>1?' ×'+r.count:''),
+      row((g.shared?'Whole scorebook':validator.presentation(g,r.role).fixedLabel||r.label||'Incoming save')+(r.count>1?' ×'+r.count:''),
         r.kind+' · '+(r.summary||'Unavailable'),choice ? (choice.slot?file(g,choice.slot):'Archive') : 'Skip',
         ()=>child('incoming',{id:g.id,r,compare:p}))
     }
@@ -355,7 +354,7 @@ function saveDesk(host, codec, validator, planner, db, busy) {
   function incoming(p,g) {
     const {r,compare}=p
     const choices=compare.choices
-    page(r.role==='calendar'?'Mindfulness calendar':r.label || g.title,r.kind+' · '+(r.gameVersion?'v'+r.gameVersion:'Version unknown')+' · '+date(r.savedAt))
+    page(validator.presentation(g,r.role).fixedLabel || r.label || g.title,r.kind+' · '+(r.gameVersion?'v'+r.gameVersion:'Version unknown')+' · '+date(r.savedAt))
     row('Incoming'+(r.sourceSlot?' · '+file(g,r.sourceSlot):''),r.summary||r.disabled,size(r.length))
     if (r.current) row('Current · '+file(g,r.current.slot),r.current.summary,date(r.current.savedAt))
     if (g.shared) row('All players switch together','Includes shared records and unlocks. Local settings stay here.')

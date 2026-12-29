@@ -5,6 +5,14 @@ public enum PlayPeriod: String, CaseIterable, Sendable {
     case month = "Month"
     case lifetime = "All time"
 
+    public var previous: Self {
+        switch self {
+        case .day: return .lifetime
+        case .month: return .day
+        case .lifetime: return .month
+        }
+    }
+
     public var next: Self {
         switch self {
         case .day: return .month

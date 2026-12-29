@@ -108,7 +108,7 @@ struct PanelScreen: View {
         case .profile(let id): return hub.catalog.profiles.first { $0.id == id }?.name ?? "Controller"
         case .controllerProblem: return "Controller Profiles"
         case .order: return "Change Order"
-        case .power: return "Power off TeleOS?"
+        case .power(_, let controller): return controller ? "Power off TeleOS?" : "Quit TeleOS?"
         case .paired: return "Paired Controllers"
         case .player(let i): return "Player \(i+1)"
         case .testPad(let i): return "Player \(i+1)  ·  Test Controls"
@@ -130,14 +130,13 @@ struct PanelScreen: View {
     @ViewBuilder private var header: some View {
         switch console.panel {
         case .saveData: note(console.savePage?.detail ?? "Checking local storage…")
-        case .power:
-            note(
-                "TeleOS will put supported controllers to sleep, disconnect other compatible gamepads and quit. Your Mac will stay on."
-            )
+        case .power(_, let controller):
+            if controller {
+                note("TeleOS will try to disconnect supported controllers before it quits. Your Mac will stay on.")
+            }
             if let game = console.session?.game {
                 note("This closes \(game.title). Unsaved progress may be lost.")
             }
-            note("Use the mouse or keyboard to confirm.")
         case .library:
             HStack {
                 Text("\(console.games.count) \(console.games.count == 1 ? "game" : "games")  ·  ← → Sort").font(
@@ -254,6 +253,9 @@ struct PanelScreen: View {
             VStack(alignment: .leading, spacing: 3.5 * l.s) {
                 release(
                     Resources.version, Resources.build,
+                    "Use a pad for Power and Play Stats. Review older saves from compatible games.")
+                release(
+                    "3.0.1", "27",
                     "Comet Run now lives in MyCartridges and updates independently.")
                 release(
                     "3.0.0", "21",

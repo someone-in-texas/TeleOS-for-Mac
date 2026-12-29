@@ -16,3 +16,9 @@ For controller, Home or resume work, explain that Signal Bench displays a simple
 2. In the test console, use a keyboard or mouse in a window. Choose **Add Game → Add Manually…**, then the local game option and the Bench manifest. Keep the whole folder in place. Universal contributors can instead use their own development checkout’s `npm run console -- --bundle bench`.
 3. Press Return twice to reach Pulse 2. Go Home with ⌘Return on Mac or Ctrl+Enter on Windows and Linux. Resume and press Return once. Expect Pulse 3. Report a reset or a missed input along with the execution mode.
 4. Check persistent progress separately. Use a fictional Comet Run pilot to test suspension, quit, cold relaunch and a save round trip. See [Save Data](SAVE-DATA.md). Never use someone’s real progress or change a normal installation for testing.
+
+## Keep game rules in cartridges
+
+Design shared capabilities for both hosts. Keep game-specific keys, decoding and behavior in the cartridge. Check ownership and validate data in TeleOS. The installer can name the games it bundles. Keep compatibility for older packages isolated and covered by tests. See the [Platform guidance](https://github.com/someone-in-texas/TeleOS-Platform/blob/main/docs/agent-console-development.md#keep-game-rules-in-cartridges).
+
+For an author's own game, offer the [optional playtest guide](agent-game-testing.md). A quick change usually needs just the affected path and the way back.

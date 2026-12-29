@@ -414,7 +414,12 @@ function harness(initial = {}) {
   const state={data:new Map(),members:[],free:2**40,...initial}
   const host={uuid:randomUUID,sha,now:()=> '2026-12-25T19:30:00.000Z',free:()=>state.free,
     member:i=>state.members[i],emit(i,text){state.members[i]=text;return true},
-    read:k=>state.data.get(k)??null,write(k,v){if(v===null)state.data.delete(k);else state.data.set(k,v);return true}}
+    read:k=>state.data.get(k)??null,write(k,v){
+      if (state.failWrite && --state.failWrite===0) throw Error('Interrupted')
+      if(v===null)state.data.delete(k);else state.data.set(k,v)
+      return true
+    }}
+  if (initial.currentSource) host.currentSource=initial.currentSource
   const service=source('SaveService')(host)
   const run=command=>{
     const before=new Map(state.data)
@@ -504,6 +509,8 @@ test('S06 problems name the affected files, cancel is lossless and later changes
   first.call('end')
   assert.equal(d.state.data.size,0)
   const approved=d.begin(comet)
+  assert.throws(()=>approved.send({method:'inventory',values},true),{code:'STALE'})
+  assert.equal(approved.send({method:'inventory',values}).ask,'adopt')
   approved.send({method:'inventory',values},true)
   assert.deepEqual(approved.send({method:'adopt',values}),{value:true})
   approved.call('end')
@@ -1019,4 +1026,284 @@ test('S06/S15 reviewed club recovery sets, ownership, retired credits and frozen
     Array.from({length:6},()=>['{"curve":3}','{"version":2}']))[0].states,['unsupported','ok'])
   assert.deepEqual(validator.probe({...c,id:'games.sustain',model:'independent'},
     [['{"version":2}','{"version":3}']])[0].states,['ok','unsupported'])
+})
+
+// The same unrelated package exercises both hosts. It never supplies a
+// game ID, a storage origin or an instruction to write in its proposal.
+const oldScore = {slot:1,keys:['run','run.good'],maxBytes:256,versions:{version:2}}
+const declared = (slots=[oldScore],c=single) => ({...c,migration:JSON.stringify({version:1,slots})})
+const oldFile = score => JSON.stringify({version:2,score})
+function decodeScore({copies,propose}) {
+  const index = copies.findIndex(x => x !== null)
+  const value = {index,label:'Sky',payload:{score:JSON.parse(copies[index]).score}}
+  propose(value)
+  value.payload.score = 999
+}
+function documentGame(d,c,values) {
+  const prompts=[], reads=[]
+  const snapshot=()=>d.run({op:'snapshot',id:c.id})
+  async function launch({answer=true,decode=decodeScore,afterReview,play,drop}={}) {
+    const {session,call}=d.begin(c)
+    const before=Object.getOwnPropertyDescriptors(globalThis)
+    const window=new EventTarget()
+    const storage={getItem(key) {
+      reads.push(key)
+      if (values.get(key) instanceof Error) throw values.get(key)
+      return values.get(key) ?? null
+    }}
+    for (const [key,value] of Object.entries({window,localStorage:storage,Storage:undefined}))
+      Object.defineProperty(globalThis,key,{value,configurable:true})
+    if (decode) window.addEventListener('teleos:saves-legacy-v1',event=>decode(event.detail))
+    try {
+      const {api}=source('SaveBridge')({id:c.id,saves:{session,capacity:c.slots,schema:c.schema,model:c.model}},
+        async text=>{
+          try {
+            let result=call('message',{text})
+            if (result.ask) {
+              prompts.push(result)
+              result=answer ? call('message',{text,confirmed:true}) : call('cancel',{legacy:result.ask==='adopt'})
+              afterReview?.()
+            }
+            if (drop && JSON.parse(text).request.method==='adopt') throw Error('Lost reply')
+            return JSON.stringify(result)
+          } catch (e) {return JSON.stringify({error:e.code||'IO'})}
+        },()=>false)
+      const rows=await api.list()
+      return play ? await play(api,rows) : rows
+    } finally {
+      call('end')
+      for (const key of ['window','localStorage','Storage']) {
+        if (before[key]) Object.defineProperty(globalThis,key,before[key])
+        else delete globalThis[key]
+      }
+    }
+  }
+  return {launch,prompts,reads,snapshot}
+}
+
+test('S06 generic declaration is bounded, literal, unique and tied to declared slots',()=>{
+  for (const invalid of [
+    {keys:[]},{keys:['a','b','c','d','e']},{keys:['k','k']},{labels:['One']},{labels:['OK','\nBad']},{receipt:'run'},{receipt:null},
+    {keys:['teleos://other/']},{keys:['../file']},{keys:['*']},{keys:['a'.repeat(129)]},
+    {slot:0},{slot:2},{maxBytes:0},{maxBytes:8388609},{versions:{}},{versions:{v:-1}},
+    {versions:{v:1.1}},{wrapped:'a.b'},{origin:'other'},{versions:{v:1,a:2,b:3,c:4,d:5}}
+  ]) assert.throws(()=>validator.contract(declared([{...oldScore,...invalid}])))
+  const two={...single,slots:2}
+  for (const row of [{...oldScore,slot:2},{...oldScore,keys:['different']},
+    {...oldScore,slot:2,keys:['different'],receipt:'run'}])
+    assert.throws(()=>validator.contract(declared([oldScore,row],two)))
+  for (const migration of ['{}',' '.repeat(32769),declared().migration.replace('"version":1','"version":1,"version":1'),
+    declared().migration.replace('"version":1','"version":2')])
+    assert.throws(()=>validator.contract({...single,migration}))
+  const c=declared([{...oldScore,slot:2,wrapped:'data'}],two)
+  assert.deepEqual(validator.groups(c),[[],oldScore.keys])
+  const probe=raw=>validator.probe(c,[[],[raw,oldFile(1)]])[1].states[0]
+  assert.equal(probe('{"data":"{\\"version\\":3}"}'),'unsupported')
+  assert.equal(probe('{"version":3,"data":"{}"}'),'unsupported')
+  assert.equal(probe('{"version":1,"version":2}'),'damaged')
+  assert.equal(probe(JSON.stringify({text:'é'.repeat(128)})),'damaged')
+})
+
+test('S06 clean declared migration is reviewed, detached, cancelable and exact on both passes',async()=>{
+  const d=harness(),c=declared(),first=oldFile(9)
+  const data=new Map([['run',first],['unrelated','private']])
+  const game=documentGame(d,c,data)
+  await assert.rejects(game.launch({answer:false}),{code:'LEGACY'})
+  assert.equal(game.snapshot(),null)
+  assert.match(game.prompts[0].reason,/run \(Primary\) → File 1 · Sky · Save Data/)
+  assert.deepEqual(game.reads,['run','run.good','run','run.good'])
+  await assert.rejects(game.launch({decode:null}),{code:'UNSUPPORTED'})
+  await assert.rejects(game.launch({decode:detail=>{
+    decodeScore(detail)
+    try { decodeScore(detail) } catch {}
+  }}),{code:'INVALID'})
+  await assert.rejects(game.launch({decode:detail=>{
+    decodeScore(detail)
+    data.set('run.good',oldFile(7))
+  }}),{code:'STALE'})
+  data.delete('run.good')
+  await assert.rejects(game.launch({afterReview:()=>data.set('run.good',oldFile(6))}),{code:'STALE'})
+  data.delete('run.good')
+  let pass=0
+  await assert.rejects(game.launch({decode:({propose})=>propose({index:0,label:'Try '+(++pass),payload:{score:9}})}),
+    {code:'STALE'})
+  assert.equal(game.snapshot(),null)
+  data.set('run.good',new Error('Read failed'))
+  await assert.rejects(game.launch(),{code:'IO'})
+  data.delete('run.good')
+  const score=await game.launch({play:async api=>(await api.read(1)).entry.payload.score})
+  assert.equal(score,9)
+  assert.deepEqual([...data],[['run',first],['unrelated','private']])
+  assert.deepEqual([...new Set(game.reads)],oldScore.keys)
+})
+
+test('S06 fallback, sparse slots, future versions, decoder reports and closed payloads',async()=>{
+  const slots=[1,3,4,5,6].map(slot=>({...oldScore,slot,keys:['a'+slot,'b'+slot]}))
+  const c=declared(slots,{...single,slots:6,schema:2})
+  const data=new Map([['a1','x'.repeat(257)],['b1',oldFile(2)],['a3',oldFile(3)],['b3','{"version":4}'],
+    ['a4','{}'],['a5','{}'],['a6','{}']])
+  const game=documentGame(harness(),c,data)
+  const seen=[]
+  const rows=await game.launch({decode:detail=>{
+    const {slot,propose,copies,states}=detail
+    seen.push(slot)
+    if (slot===1) {
+      assert.ok([detail,copies,states].every(Object.isFrozen))
+      assert.deepEqual(copies,[null,oldFile(2)])
+      assert.deepEqual(states,['damaged','ok'])
+      decodeScore(detail)
+    } else if (slot===6) propose({index:0,label:'Bad',payload:{score:-1}})
+    else propose({status:slot===4?'damaged':'unsupported'})
+  }})
+  assert.deepEqual(rows.map(r=>r.status),['ready','empty','unsupported','damaged','unsupported','damaged'])
+  assert.deepEqual(seen,[1,4,5,6,1,4,5,6])
+  assert.match(game.prompts[0].reason,/b1 \(Backup 1\) → File 1/)
+  assert.match(game.prompts[0].reason,/File 3.*unsupported/)
+  assert.equal(game.reads.includes('a2'),false)
+})
+
+test('S06 interrupted adoption, lost reply, retirement, changed originals and return to an earlier source',async()=>{
+  const c=declared(),d=harness({failWrite:2}),data=new Map([['run',oldFile(4)]])
+  const a=documentGame(d,c,data)
+  await assert.rejects(a.launch(),{code:'IO'})
+  assert.equal(d.state.data.size,0)
+  await assert.rejects(a.launch({drop:true}),{code:'IO'})
+  const saved=a.snapshot()
+  assert.equal(saved.slots[0].status,'ready')
+  await a.launch()
+  assert.deepEqual(a.snapshot(),saved)
+  assert.equal(a.prompts.length,2)
+  data.set('run',oldFile(5))
+  await assert.rejects(a.launch({answer:false}),{code:'CANCELLED'})
+  assert.deepEqual(a.snapshot(),saved)
+  await a.launch()
+  assert.match(a.prompts.at(-1).reason,/pinned History, current save stays active/)
+  const extra=a.snapshot()
+  assert.equal(extra.history.length,1)
+  assert.equal(extra.history[0].pinned,true)
+  assert.deepEqual(extra.slots,saved.slots)
+  await a.launch({play:(api,[{slot,token}])=>api.erase({slot,token})})
+  const erased=a.snapshot()
+  assert.equal(erased.slots[0].status,'empty')
+  data.delete('run')
+  await a.launch()
+  assert.match(a.prompts.at(-1).reason,/original removed/)
+  const reviewed=a.prompts.length
+  for (const score of [4,5,4]) { data.set('run',oldFile(score)); await a.launch() }
+  assert.equal(a.prompts.length,reviewed)
+  assert.deepEqual(a.snapshot().history,erased.history)
+  assert.deepEqual(a.snapshot().slots,erased.slots)
+  const second=documentGame(d,{...c,source:'other'},data)
+  await second.launch()
+  assert.match(second.prompts[0].reason,/trust this replacement game/)
+  assert.equal(a.snapshot().history.length,erased.history.length+1)
+  assert.equal(a.snapshot().slots[0].status,'empty')
+  await a.launch()
+  assert.equal(a.prompts.at(-1).info.sourceChanged,true)
+  assert.equal(a.snapshot().history.length,erased.history.length+1)
+  data.set('run',oldFile(6))
+  await a.launch()
+  assert.equal(a.snapshot().history.length,erased.history.length+2)
+  assert.equal(a.snapshot().slots[0].status,'empty')
+})
+
+test('S06 an existing managed game keeps its active file and can report its own receipts',async()=>{
+  const d=harness(),existing=d.start(single)
+  const [{token}]=existing.send({method:'list'}).value
+  existing.send({method:'write',slot:1,token,label:'Current',payload:{score:7}})
+  existing.call('end')
+  const c=declared([{...oldScore,receipt:'mark'}])
+  const data=new Map([['run',oldFile(1)],['mark','adopted']])
+  const game=documentGame(d,c,data)
+  const original=game.snapshot()
+  const decode=detail=>detail.receipt ? detail.propose({status:detail.receipt}) : decodeScore(detail)
+  await game.launch({decode})
+  assert.equal(game.prompts.length,0)
+  assert.deepEqual(game.snapshot().slots,original.slots)
+  assert.equal(game.snapshot().history.length,0)
+  data.delete('mark')
+  await game.launch({decode})
+  assert.equal(game.prompts.length,0)
+  data.set('run',oldFile(2))
+  await assert.rejects(game.launch({decode,afterReview:()=>data.set('mark','deleted')}),{code:'STALE'})
+  assert.equal(game.snapshot().history.length,0)
+  await game.launch({decode})
+  data.delete('mark')
+  await game.launch({decode})
+  assert.deepEqual(game.snapshot().slots,original.slots)
+  assert.equal(game.snapshot().history.length,0)
+  data.set('run',oldFile(3))
+  await game.launch({decode})
+  assert.equal(game.snapshot().history.length,1)
+  assert.deepEqual(game.snapshot().slots,original.slots)
+  data.set('mark','x'.repeat(4097))
+  await assert.rejects(game.launch({decode}),{code:'INVALID'})
+  data.delete('mark')
+  await assert.rejects(game.launch({decode:({propose})=>propose({status:'deleted'})}),{code:'INVALID'})
+  const missing=documentGame(harness(),c,data)
+  data.set('mark','adopted')
+  await assert.rejects(missing.launch({decode,answer:false}),{code:'CANCELLED'})
+  assert.equal((await missing.launch({decode}))[0].status,'unsupported')
+})
+
+test('S06 a prior positional receipt upgrades once, even after an intentional deletion',async()=>{
+  const d=harness(),c=lanternFiles(),raw=oldFile(3),link=d.begin(c)
+  const groups=validator.groups(c)
+  const copies=groups.map(keys=>keys.map(()=>null)),results=groups.map(()=>null)
+  copies[0][0]=raw
+  results[0]={index:0,label:'Sky',payload:visitFile}
+  for (const method of ['inventory','adopt']) {
+    link.send({method:'probe',values:copies})
+    link.send({method,values:results})
+  }
+  const [{token}]=link.send({method:'list'}).value
+  link.send({method:'erase',slot:1,token},true)
+  link.call('end')
+  // Recreate the shipped catalog shape and checksum, without new fields.
+  const key=codec.hash(['catalog',1,c.id])
+  const before=parse(d.state.data.get(key)).data
+  delete before.adoptions
+  for (const row of before.ledger) delete row.scope
+  d.state.data.set(key,canonical({data:before,checksum:codec.hash(before)}))
+  const next=declared(groups.map((keys,i)=>({...oldScore,slot:i+1,keys})),c)
+  const game=documentGame(d,next,new Map([[groups[0][0],raw]]))
+  for (let i=0;i<2;i++) await game.launch({decode:({propose})=>propose(results[0])})
+  assert.equal(game.prompts.length,0)
+  assert.equal(game.snapshot().slots[0].status,'empty')
+  assert.equal(game.snapshot().history.length,1)
+})
+
+test('S06 approval must refer to the same proposal and a fresh second probe',()=>{
+  const c=declared(),d=harness(),{send}=d.begin(c),copies=[[oldFile(2),null]]
+  const values=[{label:'Two',index:0,payload:{score:2}}]
+  send({method:'probe',values:copies})
+  assert.equal(send({method:'inventory',values}).ask,'adopt')
+  assert.throws(()=>send({method:'inventory',values:[{...values[0],label:'Other'}]},true),{code:'STALE'})
+  send({method:'inventory',values},true)
+  assert.throws(()=>send({method:'adopt',values}))
+  assert.equal(d.state.data.size,0)
+})
+
+test('S06 replacement of a reviewed cartridge aborts before the first write',async()=>{
+  let current=true
+  const d=harness({currentSource:()=>current}),game=documentGame(d,declared(),new Map([['run',oldFile(5)]]))
+  await assert.rejects(game.launch({afterReview:()=>{current=false}}),{code:'STALE'})
+  assert.equal(d.state.data.size,0)
+})
+
+test('S06 large reviews fit native dialogs and show every source before consent',async()=>{
+  const slots=Array.from({length:32},(_,i)=>({...oldScore,slot:i+1,keys:['save.'+i+'.'+'x'.repeat(112)]}))
+  const c=declared(slots,{...single,slots:32})
+  const game=documentGame(harness(),c,new Map(slots.map(({keys,slot})=>[keys[0],oldFile(slot)])))
+  await assert.rejects(game.launch({answer:false}),{code:'LEGACY'})
+  assert.equal(game.snapshot(),null)
+  const {pages,info}=game.prompts[0]
+  assert.ok(pages.length>1)
+  assert.equal(info.sources.length,32)
+  assert.deepEqual(pages.flatMap(p=>p.reason.split('\n').filter(line=>line.includes(' → '))),info.sources)
+  for (const [i,page] of pages.entries()) {
+    assert.ok(page.reason.length <= 640)
+    assert.match(page.title,new RegExp((i+1)+' of '+pages.length))
+    assert.equal(page.accept,i===pages.length-1?'Continue':'Next')
+  }
 })

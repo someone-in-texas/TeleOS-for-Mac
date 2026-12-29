@@ -35,9 +35,13 @@ final class SaveProfile {
         let folder = game.manifest.deletingLastPathComponent().standardizedFileURL
         let trusted = StarterLibrary.reviewed(game, resources: Resources.root)
         let source = trusted ? "bundle" : SaveVault.digest(Data(folder.path.utf8))
-        return ["api":1, "id":game.id, "title":game.title, "version":game.version as Any,
-                "source":source, "model":save.model, "slots":save.slots, "schema":save.schema,
-                "rules":save.rules]
+        var contract: SaveVault.Object = [
+            "api":1, "id":game.id, "title":game.title, "version":game.version as Any,
+            "source":source, "model":save.model, "slots":save.slots, "schema":save.schema,
+            "rules":save.rules
+        ]
+        if let migration = save.migration { contract["migration"] = migration }
+        return contract
     }
 
     func launch(_ game: Cartridge) throws -> GameSaveLink? {
@@ -137,7 +141,7 @@ final class GameSaveLink {
     private func handle(_ text: String, reply: @escaping Reply) {
         do {
             var command: SaveVault.Object = ["op":"message","session":options.session,"text":text]
-            let raw = try store.raw(command)
+            let raw = try store.raw(command, currentSource: game.saveInputsMatch)
             // Only the host sees this receipt, after commit and readback.
             // Keep ordinary game payloads byte-for-byte intact.
             if raw.hasPrefix(#"{"value":true,"imported":"#) {
@@ -154,15 +158,17 @@ final class GameSaveLink {
             prompting = true
             defer { prompting = false }
             let serial = generation
-            let accepted: Bool
-            #if DEBUG
-            if let decisionForChecks, Bundle.main.bundleIdentifier == "com.someoneintexas.TeleOS.Checks",
-               CommandLine.arguments.contains("--smoke") {
-                accepted = decisionForChecks(prompt)
-            } else { accepted = canConfirm() && Self.alert(prompt) && canConfirm() }
-            #else
-            accepted = canConfirm() && Self.alert(prompt) && canConfirm()
-            #endif
+            let pages = prompt["pages"] as? [SaveVault.Object] ?? [prompt]
+            let accepted = !pages.isEmpty && pages.allSatisfy { page in
+                guard live, !frozen, serial == generation else { return false }
+                #if DEBUG
+                if let decisionForChecks, Bundle.main.bundleIdentifier == "com.someoneintexas.TeleOS.Checks",
+                   CommandLine.arguments.contains("--smoke") {
+                    return decisionForChecks(page)
+                }
+                #endif
+                return canConfirm() && Self.alert(page) && canConfirm()
+            }
             guard live, !frozen, serial == generation else { throw SaveError("STALE") }
             if !accepted {
                 guard canConfirm() else { throw SaveError("DESKTOP") }
@@ -191,6 +197,9 @@ final class GameSaveLink {
         alert.informativeText = prompt["reason"] as? String ?? ""
         let cancel = alert.addButton(withTitle: "Cancel")
         alert.addButton(withTitle: prompt["accept"] as? String ?? "Continue")
+        // AppKit can change the initial responder when a long message
+        // wraps on first layout. Choose Cancel after it lays out the buttons.
+        alert.layout()
         alert.window.defaultButtonCell = cancel.cell as? NSButtonCell
         alert.window.initialFirstResponder = cancel
         return alert

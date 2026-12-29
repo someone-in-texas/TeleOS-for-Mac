@@ -224,6 +224,7 @@ extension Console {
             config.activates = true
             try await ApplicationRestart.launch(replacement, using: config)
             software.installing = nil
+            restartingForUpdate = true
             NSApp.terminate(nil)
             return
         }

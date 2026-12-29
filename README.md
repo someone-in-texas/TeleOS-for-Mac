@@ -2,7 +2,7 @@
 
 [Official website · teleos.games](https://teleos.games/)
 
-Turn a Mac into a living-room console. Pick a game, play solo or with friends, and press Home to suspend and resume. Comet Run and two controller profiles are included. Open [Discover](#browse-shops) to browse free games in the [TeleOS Game Gallery](https://teleos.games/game-gallery/). See [what’s new in TeleOS 3.0.1](docs/releases/v3.0.1.md).
+Turn a Mac into a living-room console. Pick a game, play solo or with friends, and press Home to suspend and resume. Comet Run and two controller profiles are included. Open [Discover](#browse-shops) to browse free games in the [TeleOS Game Gallery](https://teleos.games/game-gallery/). See [what’s new in TeleOS 3.0.2](docs/releases/v3.0.2.md).
 
 On Windows or Linux? Try the [TeleOS Universal development preview](https://github.com/someone-in-texas/TeleOS-Universal).
 
@@ -70,7 +70,9 @@ The installer checks the local signature and makes a Desktop shortcut when possi
 
 ## Make Your First Game
 
-Paste this prompt into Codex or Claude Code in your TeleOS checkout. The [game creation guide](docs/agent-game-instructions.md) walks you through the design and playtests.
+Paste this prompt into Codex or Claude Code in your TeleOS checkout.
+
+The [optional game-testing guide](docs/agent-game-testing.md) has a one-minute check for quick edits and a longer checklist for playtests. The [game creation guide](docs/agent-game-instructions.md) walks you through the design and playtests.
 
 > Read AGENTS.md and docs/agent-game-instructions.md. Ask me about my idea, players and controls. Guide me from a small playable prototype to a tested, polished game in a new MyCartridges folder. Let me play and give feedback along the way.
 
@@ -140,7 +142,7 @@ Use a mouse, trackpad, keyboard or controller. The letter prompts follow the but
 | Play Stats | S on Home or ⌘Y | Play Stats |
 | Discover | ⌘B or Game → Discover | Discover on Home |
 | Settings | ⌘, | Settings |
-| Power Off TeleOS | P or the power button beside the clock, windowed only | Mouse or keyboard only |
+| Power Off TeleOS | P or the power icon on Home | Up from a game cover, then A |
 | Toggle full screen | ⌃⌘F, green window button or display button | Mouse or keyboard only |
 
 Move the pointer near the top edge of a game to reveal **Home**. Escape stays available to the game. Press **⌘H** to suspend, then press it again on Home to resume. Hiding TeleOS or switching apps also suspends play. Return to TeleOS and choose **Resume Game** when ready.
@@ -231,9 +233,11 @@ Disconnecting a pad leaves its number open. A returning controller can reclaim i
 
 ## Power off
 
-On Home in windowed mode, select the power button beside the clock or press **P**. The prompt starts on **Cancel**. Choose **Power Off TeleOS** with the mouse or press Down and Return. A gamepad cannot open or confirm it. Escape cancels and keeps any suspended game available.
+On Home, press **P** or click the power icon beside the clock, even in full screen. With a controller, press **Up** from a game cover, then **A**. TeleOS warns that it will try to disconnect supported controllers. **Cancel** is selected first. Press **Down**, then **A** to confirm. Press **B** to cancel.
 
-TeleOS asks each supported Bluetooth Switch Pro Controller and HORIPAD to sleep. For other compatible gamepads it requests a [Bluetooth disconnect](https://developer.apple.com/documentation/iobluetooth/iobluetoothdevice/closeconnection%28%29) when the paired Classic Bluetooth name and device class match. This preserves pairing. The console waits up to six seconds for disconnects and lets you know if a pad may need to be turned off manually. After a successful disconnect, the shutdown screen stays visible for another 1.8 seconds before TeleOS closes the game through its normal save hooks and quits. **The Mac stays on.** Ordinary ⌘Q leaves controller power alone.
+Closing the window or choosing Quit also shows **Shutting down TeleOS**. Mouse and keyboard users skip the controller warning. If a game is open, TeleOS still asks before closing it because you could lose unsaved progress. You can also use **⌘Q**.
+
+TeleOS asks each supported Bluetooth Switch Pro Controller and HORIPAD to sleep. For other compatible gamepads it requests a [Bluetooth disconnect](https://developer.apple.com/documentation/iobluetooth/iobluetoothdevice/closeconnection%28%29) when the paired Classic Bluetooth name and device class match. This preserves pairing. The console waits up to six seconds for disconnects and lets you know if a pad may need to be turned off manually. After a successful disconnect, the shutdown screen stays visible for another 1.8 seconds before TeleOS closes the game through its normal save hooks and quits. **The Mac stays on.**
 
 ## On a TV
 
@@ -353,8 +357,10 @@ The calendar shows **time played per day and per game**. The example above uses 
 | Move by day or week | Arrows | D-pad or stick |
 | Previous or next month | [ or ] | L or R |
 | Change game filter | I | X |
-| Change period | Return | A |
+| Change period | Return | A from a date, then Left or Right |
 | Today | T | Y |
+
+With a controller, use the D-pad or stick to move around the calendar. Press **A** to move to the totals on the right. **Left** and **Right** switch between Day, Month and All Time. Press **Down** or **A** to enter the game list, then **Up** and **Down** to scroll. Press **A** on a game to filter, then **A** again to clear the filter. **B** returns to the selected date. Press **B** again to leave Play Stats.
 
 Time starts when a game loads and includes its own title screen and menus. TeleOS stops counting when you suspend, leave the app or open a native sheet. Counts are saved locally by calendar day. Existing saves do not add play time retroactively.
 

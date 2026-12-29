@@ -69,6 +69,7 @@ public struct Cartridge: Identifiable, Sendable {
     public let players: ClosedRange<Int>
     public let icon: Data?
     public let manifest: URL
+    private let manifestDigest: SHA256.Digest
     public let site: URL
     public let entry: String
     let entryDigest: String?
@@ -125,7 +126,31 @@ public struct Cartridge: Identifiable, Sendable {
         try self.init(file: folder.root.appendingPathComponent("cartridge.xml"), bytes: snapshot, shop: folder)
     }
 
+    /// Check the same manifest, migration file, entry and validator after an adoption
+    /// prompt. Never follow replacement links or use a new declaration here.
+    public func saveInputsMatch() -> Bool {
+        guard let declaration = portableSaves,
+            manifest.standardizedFileURL == manifest.resolvingSymlinksInPath(),
+            let xml = try? LocalFile.read(manifest, limit: 8 * 1_048_576),
+            SHA256.hash(data: xml) == manifestDigest,
+            let file = try? LocalFile.resolve(declaration.path, under: site),
+            file.path == site.appendingPathComponent(declaration.path).standardizedFileURL.path,
+            let data = try? LocalFile.read(file, limit: SaveDeclaration.limit),
+            data.elementsEqual(declaration.rules.utf8)
+        else { return false }
+        do {
+            let current = try SaveDeclaration.migrationData(in: site)
+            guard current == declaration.migration.map({ Data($0.utf8) }) else { return false }
+        } catch { return false }
+        guard let entryDigest else { return true }
+        guard let page = try? LocalFile.resolve(entry, under: site),
+            let contents = try? LocalFile.read(page, limit: 2 * 1_048_576)
+        else { return false }
+        return Data(SHA256.hash(data: contents)).base64EncodedString() == entryDigest
+    }
+
     private init(file: URL, bytes: Data, shop: ShopResources?) throws {
+        manifestDigest = SHA256.hash(data: bytes)
         guard let xml = String(data: bytes, encoding: .utf8),
             !xml.contains("\0"), !xml.contains("<!DOCTYPE"), !xml.contains("<!ENTITY")
         else {
@@ -172,8 +197,13 @@ public struct Cartridge: Identifiable, Sendable {
             throw CartridgeError("The game entry must be an HTML file.")
         }
         let page = try asset(start)
-        portableSaves = try one("portableSaves").map { node in
-            try SaveDeclaration(node: node) { name in
+        let migration = try SaveDeclaration.migrationData(in: gameRoot, shop: shop, folder: path)
+        let saves = try one("portableSaves")
+        guard saves != nil || migration == nil else {
+            throw CartridgeError("A save migration file requires portableSaves.")
+        }
+        portableSaves = try saves.map { node in
+            try SaveDeclaration(node: node, migration: migration) { name in
                 if let shop {
                     let relative = path == "." ? name : path + "/" + name
                     return try shop.read(relative, limit: SaveDeclaration.limit)

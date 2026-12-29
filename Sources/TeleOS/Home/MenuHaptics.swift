@@ -36,7 +36,7 @@ extension Console {
         case settings(SettingsCategory, Bool, Int, Int)
         case shop(Int, ShopSelectorAction?, String, String, ShopAction?, Int, Int)
         case photos(Int, PhotoEffect)
-        case stats(Date)
+        case stats(Date, PlayPeriod, PlayStats.Focus)
     }
 
     private var menuPosition: Position {
@@ -48,7 +48,7 @@ extension Console {
                 shops.preferredAction, shops.photo, shops.textPage)
         case .settings: return .settings(settingsCategory, settingsRail, row, music)
         case .gallery: return .photos(gallery.cursor, gallery.effect)
-        case .stats: return .stats(stats.day)
+        case .stats: return .stats(stats.day, stats.period, stats.focus)
         default: return .panel(row, libraryOrder, music)
         }
     }

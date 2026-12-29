@@ -3,6 +3,8 @@ import CartridgeKit
 
 @MainActor
 final class PlayStats: ObservableObject {
+    enum Focus: Equatable { case calendar, periods, game(String) }
+    @Published var focus: Focus = .calendar
     @Published var day = Date()
     @Published var period: PlayPeriod = .month
     @Published var filter: String?
@@ -58,6 +60,7 @@ final class PlayStats: ObservableObject {
     }
 
     func open(_ games: [Cartridge]) {
+        focus = .calendar
         titles = history.titles
         for game in games { titles[game.id] = game.title }
         gameIDs = games.map(\.id)
@@ -85,7 +88,40 @@ final class PlayStats: ObservableObject {
         filter = gameIDs.indices.contains(next) ? gameIDs[next] : nil
     }
 
-    func handle(_ action: ConsoleAction) {
+    // Keep the date anchored while the controller browses totals. Keyboard
+    // and pointer shortcuts retain their original calendar behavior.
+    func handle(_ action: ConsoleAction, fromController: Bool) {
+        if fromController && focus != .calendar {
+            switch action {
+            case .back: focus = .calendar
+            case .left, .right:
+                period = action == .right ? period.next : period.previous
+                focus = .periods
+            case .up, .down, .select:
+                let games = history.summary(for: period, on: day, game: filter, calendar: calendar).ranked
+                if case .game(let id) = focus, let index = games.firstIndex(of: id) {
+                    if action == .select {
+                        filter = filter == id ? nil : id
+                    } else if action == .up {
+                        focus = index == 0 ? .periods : .game(games[index - 1])
+                    } else if index + 1 < games.count {
+                        focus = .game(games[index + 1])
+                    }
+                } else if action != .up, let first = games.first {
+                    focus = .game(first)
+                }
+            case .details: cycleGame(); focus = .periods
+            case .previous, .next:
+                move(.month, by: action == .previous ? -1 : 1)
+                focus = .periods
+            case .close:
+                select(calendar.startOfDay(for: Date()))
+                focus = .calendar
+            case .home, .capture: break
+            }
+            return
+        }
+        focus = .calendar
         switch action {
         case .up: move(.day, by: -7)
         case .down: move(.day, by: 7)
@@ -93,7 +129,8 @@ final class PlayStats: ObservableObject {
         case .right: move(.day, by: 1)
         case .previous: move(.month, by: -1)
         case .next: move(.month, by: 1)
-        case .select: period = period.next
+        case .select:
+            if fromController { focus = .periods } else { period = period.next }
         case .details: cycleGame()
         case .close: select(calendar.startOfDay(for: Date()))
         case .home, .back, .capture: break

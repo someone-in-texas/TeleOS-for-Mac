@@ -310,9 +310,9 @@ final class ControllerHub: NSObject, ObservableObject {
         return nil
     }
 
-    /// Only called after confirming Power Off. Stop the console's routing
+    /// Called when orderly shutdown starts. Stop the console's routing
     /// immediately, but keep input links alive to observe actual removals.
-    func powerDown() async -> Int {
+    func powerDown(now: () -> ContinuousClock.Instant = { .now }) async -> Int {
         guard !shuttingDown else { return devices.count }
         shuttingDown = true
         active = false
@@ -320,7 +320,7 @@ final class ControllerHub: NSObject, ObservableObject {
         stopDiscovery()
         let targets = devices
         guard !targets.isEmpty, let powerOutputs else { return targets.count }
-        let started = ContinuousClock.now
+        let started = now()
         for (key, device) in targets where device.model != nil {
             powerOutputs.sleep(key)
         }
@@ -332,13 +332,15 @@ final class ControllerHub: NSObject, ObservableObject {
         var triedFallback = false
         while true {
             let remaining = targets.filter { devices[$0.key] === $0.value }
-            let elapsed = started.duration(to: .now)
-            if remaining.isEmpty || elapsed >= .seconds(6) || Task.isCancelled { return remaining.count }
+            if remaining.isEmpty || Task.isCancelled { return remaining.count }
+            let elapsed = started.duration(to: now())
+            // A late wake can cross both deadlines. Still dispatch the fallback once.
             if !triedFallback && elapsed >= .seconds(4) {
                 triedFallback = true
                 let names = Set(remaining.values.compactMap { $0.model?.name })
                 if !names.isEmpty { powerOutputs.disconnect(names) }
             }
+            if elapsed >= .seconds(6) { return remaining.count }
             try? await Task.sleep(for: .milliseconds(75))
         }
     }

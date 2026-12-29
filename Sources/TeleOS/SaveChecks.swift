@@ -7,6 +7,10 @@ extension ConsoleChecks {
     static func checkSaves(_ host: ConsoleWindow) async throws {
         let c = host.console, gameID = "teleos.comet-run"
         guard c.testing, !c.interactive, let game = c.games.first(where: { $0.id == gameID }) else { throw SaveError() }
+        if CommandLine.arguments.contains("--transfer-only") {
+            try await checkDeclaredTransfer(host, folder: c.personal.appendingPathComponent("transfer"))
+            return
+        }
         c.play(game)
         let live = try await playing(c,id:gameID)
         let web = live.view
@@ -257,7 +261,99 @@ extension ConsoleChecks {
         try await wait("closed after rapid resume") { c.session == nil }
         try require(try snapshot()["warning"] as? Bool == false,"Rapid resume lost a checkpoint")
         print("PASS immutable 40-second Ivy package, cancel-first import, exact payload, Continue flight and rapid Home")
+        try await checkDeclaredTransfer(host, folder: folder)
         try await checkSharedCapacity(host, folder: folder)
+    }
+
+    // Exercise the real main-frame decoder, WebKit store and native review
+    // path with an unrelated cartridge and an isolated profile.
+    private static func checkDeclaredTransfer(_ host: ConsoleWindow, folder: URL) async throws {
+        let root = folder.appendingPathComponent("scores")
+        let site = root.appendingPathComponent("site")
+        try FileManager.default.createDirectory(at: site, withIntermediateDirectories: true)
+        let manifest = root.appendingPathComponent("cartridge.xml")
+        let rows = (1...8).map { slot in
+            #"{"slot":\#(slot),"keys":["run.\#(slot)","copy.\#(slot)"],"maxBytes":256,"versions":{"version":1}}"#
+        }.joined(separator: ",")
+        let xml = """
+            <cartridge schema="1" id="checks.old-scores"><title>Stored scores</title>
+              <runtime type="web" root="site" entry="index.html" network="offline"/>
+              <portableSaves api="1" model="independent" slots="8" schema="1" validator="score.json"/>
+            </cartridge>
+            """
+        let migration = #"{"version":1,"slots":[\#(rows)]}"#
+        try Data(migration.utf8).write(to: site.appendingPathComponent("teleos-save-migration.json"),
+            options: .withoutOverwriting)
+        let rules = """
+            {"type":"object","properties":{"score":{"type":"integer","minimum":0}},"required":["score"],"additionalProperties":false}
+            """
+        try Data(xml.utf8).write(to: manifest, options: .withoutOverwriting)
+        try Data(rules.utf8).write(to: site.appendingPathComponent("score.json"), options: .withoutOverwriting)
+        try Data("<!doctype html><title>Scores</title>".utf8).write(to: site.appendingPathComponent("index.html"),
+            options: .withoutOverwriting)
+        let game = try Cartridge(at: manifest)
+        let store = WKWebsiteDataStore.nonPersistent()
+        let vault = try host.console.saveProfile.open()
+        for attempt in 1...3 {
+            let session = try GameSession(game: game, frames: Array(repeating: nil, count: 4),
+                immersive: false, store: store, profile: host.console.saveProfile)
+            var prompts: [SaveVault.Object] = []
+            session.saves?.canConfirm = { true }
+            session.saves?.decisionForChecks = { page in
+                prompts.append(page)
+                return attempt != 1 || prompts.count != 2
+            }
+            session.view.frame = CGRect(x: 0, y: 0, width: 850, height: 480)
+            host.window?.contentView?.addSubview(session.view, positioned: .below, relativeTo: host.homeView)
+            session.load()
+            try await wait("score game") { session.ready }
+            let result = try await session.view.callAsyncJavaScript("""
+                if (first) {
+                  for (let i=1; i<=8; i++) localStorage.setItem('copy.'+i,JSON.stringify({version:1,score:i}))
+                  localStorage.setItem('run.1','broken')
+                }
+                window.addEventListener('teleos:saves-legacy-v1',({detail}) => {
+                  const {slot,copies,states,propose} = detail
+                  if (!Object.isFrozen(copies) || copies[0] !== null ||
+                      states[0] !== (slot===1 ? 'damaged' : 'empty')) return
+                  const row = {index:1,label:'Run '+slot,payload:{score:JSON.parse(copies[1]).score}}
+                  propose(row)
+                  row.payload.score = 200
+                })
+                try {
+                  const rows = await TeleOS.saves.list()
+                  const {entry} = await TeleOS.saves.read(8)
+                  return rows.every(r=>r.status==='ready') && entry.payload.score===8 &&
+                    localStorage.getItem('run.1')==='broken' && JSON.parse(localStorage.getItem('copy.8')).score===8
+                    ? 'ready' : 'wrong copy'
+                } catch (e) { return e.code }
+                """, arguments: ["first": attempt == 1], in: nil, contentWorld: .page)
+            try require(result as? String == (attempt == 1 ? "LEGACY" : "ready"),
+                "Unexpected declared transfer result \(String(describing: result))")
+            await withCheckedContinuation { continuation in session.close { continuation.resume() } }
+            if attempt == 1 {
+                try require(try vault.call(["op":"snapshot","id":game.id]) is NSNull,
+                    "Intermediate consent wrote a catalog")
+            }
+            if attempt == 3 {
+                try require(prompts.isEmpty, "An accepted transfer prompted again")
+            } else {
+                try require(prompts.count == 2, "Expected two short review pages")
+                for (i, page) in prompts.enumerated() {
+                    let alert = GameSaveLink.reviewAlert(page)
+                    alert.layout()
+                    try require(alert.buttons.map(\.title) == ["Cancel", i == 0 ? "Next" : "Continue"],
+                        "Wrong buttons on page \(i+1): \(alert.buttons.map(\.title))")
+                    try require(alert.window.defaultButtonCell === alert.buttons[0].cell,
+                        "Cancel must be the default on page \(i+1)")
+                    try require(alert.window.initialFirstResponder === alert.buttons[0],
+                        "Cancel must have focus on page \(i+1)")
+                    try require(alert.informativeText.contains("copy."),
+                        "Missing source on page \(i+1): \(alert.informativeText)")
+                }
+            }
+        }
+        print("PASS WebKit declared transfer, protected backup, cancel on page two, commit and reopen")
     }
 
     private static func checkSharedCapacity(_ host: ConsoleWindow, folder: URL) async throws {

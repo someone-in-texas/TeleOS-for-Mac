@@ -35,39 +35,46 @@ function saveBridge(options, post, unavailable) {
       return response.value
     } finally { active-- }
   }
-  // The host validates the legacy JSON first. Let the game use its own
-  // format-specific decoder, in its original origin, on detached copies.
-  // No new API member, file access or cross-cartridge storage is exposed.
-  async function inventory() {
-    const get = key => {
-      try { return localStorage.getItem(key) } catch { fail('IO') }
-    }
-    if (options.id === 'teleos.comet-run')
-      return Array.from({length:6},(_,i) => get('comet.pilot.1.' + (i+1)))
-    if (schema !== 1 || !['games.splitstone','games.lantern-isles',
-      'games.soccer-breaker','games.sustain'].includes(options.id)) return []
+  // Capture the native reader in the live game document. The channel
+  // supplies literal keys only, never an origin, a path or a storage object.
+  const readItem = typeof window !== 'undefined' && window.Storage?.prototype.getItem
+  function get(key) {
+    try { return readItem ? readItem.call(localStorage,key) : localStorage.getItem(key) }
+    catch { fail('IO') }
+  }
+  function proposeCopy(slot, rows, states, hasReceipt) {
+    if (states.includes('unsupported') || !states.includes('ok')) return null
+    const copies = states.map((state,j) => state === 'ok' ? rows[j] : null)
+    let result, called = false, invalid = false, open = true
+    const detail = Object.freeze({slot, copies:Object.freeze(copies), states:Object.freeze(states),
+      ...(hasReceipt ? {receipt:rows[states.length]} : {}),
+      propose(value) {
+        if (!open || called) { invalid = true; fail('INVALID') }
+        called = true
+        // Snapshot synchronously, before the decoder can mutate the value.
+        try { result = decode(body({method:'inventory',values:[value]})).request.values[0] }
+        catch { invalid = true }
+      }})
+    try { window.dispatchEvent(new CustomEvent('teleos:saves-legacy-v1',{detail})) }
+    finally { open = false }
+    if (invalid) fail('INVALID')
+    if (result == null) fail('UNSUPPORTED')
+    return result
+  }
+  async function inventory(method) {
     const groups = await exchange({method:'groups'})
-    const values = groups.map(keys => keys.map(get))
-    const states = await exchange({method:'probe',values})
-    const results = states.map((row,i) => {
-      if (row.includes('unsupported') || !row.includes('ok')) return null
-      let result
-      const copies = values[i].map((value,j) => row[j] === 'ok' ? value : null)
-      const detail = Object.freeze({slot:i+1,copies:Object.freeze(copies),states:Object.freeze(row),
-        propose(value) {
-          if (result !== undefined) fail('INVALID')
-          result = value
-        }})
-      window.dispatchEvent(new CustomEvent('teleos:saves-legacy-v1',{detail}))
-      if (result == null) fail('UNSUPPORTED')
-      return result
-    })
-    if (groups.some((keys,i) => keys.some((key,j) => get(key) !== values[i][j]))) fail('STALE')
-    return results
+    if (!groups.length) return exchange({method,values:[]})
+    if (typeof groups[0] === 'string') return exchange({method,values:groups.map(get)})
+    const keys = groups.map(row => Array.isArray(row) ? row : [...row.keys,row.receipt])
+    const raw = keys.map(names => names.map(get))
+    const states = await exchange({method:'probe',values:raw})
+    const values = states.map((row,i) => proposeCopy(i+1,raw[i],row,!Array.isArray(groups[i])))
+    if (keys.some((names,i) => names.some((key,j) => get(key) !== raw[i][j]))) fail('STALE')
+    return exchange({method,values})
   }
   async function start() {
-    await exchange({ method: 'inventory', values: await inventory() })
-    await exchange({ method: 'adopt', values: await inventory() })
+    await inventory('inventory')
+    await inventory('adopt')
     caughtUp = true
   }
   function clean(method, value) {

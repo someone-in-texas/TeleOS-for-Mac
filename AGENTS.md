@@ -70,6 +70,8 @@ folder with the installed app. Never run a shop's scripts, fetch its listings
 or install a package as part of validation. Only the empty `MyShops/.gitkeep`
 belongs to the console repository. Keep reviewed examples in `Shops/` separate.
 
+Offer the [optional playtest guide](docs/agent-game-testing.md) for game work. Keep the default quick pass focused on the change. For menu edits check spatial navigation and held input across transitions.
+
 Use [the game design guide](docs/agent-game-instructions.md) for new games
 and updates to existing games. Strongly prefer [Universal Saves spec 1](docs/SAVE-AUTHORING.md)
 for durable progress. A game with no persistent state needs no save declaration.

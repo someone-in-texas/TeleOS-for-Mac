@@ -34,6 +34,9 @@ for check in --library --updates --shops --navigation --settings --saves --galle
     "$app" --smoke --offscreen "$check" "$@"
 done
 
+printf '\nChecking window close through shutdown\n'
+"$app" --smoke --offscreen --power --window-close "$@"
+
 printf '\nChecking campaign saves across app launches\n'
 pilot_store="$(uuidgen)"
 trap '"$app" --smoke --offscreen --pilot-files cleanup "$pilot_store"' EXIT

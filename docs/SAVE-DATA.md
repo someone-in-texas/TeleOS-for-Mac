@@ -4,7 +4,7 @@ Open **Settings → Save Data**. Choose **All Saves** to browse by title, last p
 
 Use a controller to browse the lists, enter details, scroll and go back. To pick a file, export, import from disk, pin, restore, switch books or delete anything, use a **keyboard or mouse in a normal window**. Leave full screen first. Review the game, file, proposed change and any expiring versions. Cancel is selected first. A held button cannot approve a change.
 
-**Coming back to an older game?** TeleOS 3.0.1 can [bring your progress into Save Data](#older-games-and-rollback) as you start playing, even in full screen.
+**Coming back to an older game?** Open it in a window to [review older progress](#older-games-and-rollback). Leave your original files in place.
 
 ## What is taking up space?
 
@@ -56,7 +56,9 @@ To remove one screenshot, open it first. **Delete all screenshots in group** cov
 
 ## Older games and rollback
 
-When you open a [supported game](#what-travels-with-each-game) with no existing Save Data in this profile, TeleOS checks that game's old files twice. If both checks find the same readable progress and no damaged or unsupported files, TeleOS copies your progress automatically. For one pilot, you'll see **1 save imported** with a checkmark. You can keep playing with your controller.
+In TeleOS 3.0.2, games can declare the files to check. Use a keyboard or mouse in a normal window. Check the original source, file number and any conflicts. **Cancel** is selected first. On a first transfer, Cancel usually keeps the old files active. **Continue** copies readable progress, reserves damaged or newer files and leaves the originals in place. If a transfer is interrupted, reopen the same game. Previously accepted files stay accounted for, even after you remove a managed save.
+
+Older cartridges can still use the automatic import introduced in 3.0.1. When you open a [supported game](#what-travels-with-each-game) with no existing Save Data in this profile, TeleOS checks that game's old files twice. If both checks find the same readable progress and no damaged or unsupported files, TeleOS copies your progress automatically. For one pilot, you'll see **1 save imported** with a checkmark. You can keep playing with your controller.
 
 The originals stay in place and new progress goes to Save Data. There's no notice if there's nothing to copy or you reopen the game with the same files. In Lantern Isles, eligible calendars become separate saves and **Back Up All Saves** includes their dates and activities.
 

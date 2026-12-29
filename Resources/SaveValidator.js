@@ -80,265 +80,16 @@ function saveValidator(codec) {
     check(object(c) && id(c.id) && c.api === 1 && ['independent','shared'].includes(c.model) &&
       integer(c.slots, 1, c.model === 'shared' ? 1 : 32) && integer(c.schema), 'UNSUPPORTED')
     compile(c.rules)
+    if (c.migration !== undefined) migration(c.migration,c.slots)
     return c
   }
 
-  const comet = 'teleos.comet-run'
-  const courses = [[90,0],[105,0],[100,5],[110,1],[120,1],[130,6],[125,2],
-    [135,2],[140,3],[150,3],[155,4],[165,4],[210,0],[240,0]]
-  const oldOrder = [0,1,3,4,6,7,8,9,10,11,12,13]
-  function validDay(n) {
-    const d = String(n)
-    const value = d.slice(0,4) + '-' + d.slice(4,6) + '-' + d.slice(6,8)
-    return d.length === 8 && Number.isFinite(Date.parse(value)) && new Date(value).toISOString().startsWith(value)
-  }
+  const legacy = (typeof require === 'function' ? require('./SaveLegacy.js') : saveLegacy)(codec)
   const quantity = (n, noun) => n + ' ' + noun + (n === 1 ? '' : 's')
-  function pilot(p) {
-    check(display(p.name, 14) && p.name.length <= 14 && p.circuit === 2)
-    check(!p.daily || validDay(p.daily.day))
-    function replay(g) {
-      if (g) check(g.lanes.length === g.scores.length && g.lanes.length <= 1201)
-    }
-    p.ghosts.forEach(replay)
-    const r = p.live
-    if (r) {
-      const [duration, world] = courses[r.level]
-      check(r.seconds === duration && r.t < duration && !r.finished && r.kind === 'tour' &&
-        r.pilots.length === 1 && r.maxHP === r.specs.hull + 5 && r.pilots[0].hp <= r.maxHP &&
-        r.startWorld === world && r.world === (world + r.sector) % 7 && validDay(r.date))
-      check(!r.layout || r.layout === 2)
-      check(r.rows.every(row => owns(row, 'gap') === owns(row, 'half')))
-      replay(r.trace)
-    }
-    const stars = p.wins.reduce((n, v) => n + (v & 1) + ((v >> 1) & 1) + ((v >> 2) & 1), 0)
-    return stars + '/42 stars · ' + quantity(p.credits,'credit') +
-      (r ? ' · Course ' + (r.level + 1) + ' at ' + Math.floor(r.t) + 's' : '')
-  }
-
-  function migratePilot(text) {
-    const p = parse(text, 8 * codec.MiB)
-    check(object(p))
-    if (owns(p, 'circuit')) check(p.circuit === 2, 'UNSUPPORTED')
-    p.ghosts ??= []
-    p.showGhost ??= true
-    if (!owns(p, 'circuit')) {
-      check(Array.isArray(p.wins))
-      p.openThrough = oldOrder[Math.min(oldOrder.length - 1, p.wins.filter(mask => mask & 1).length)]
-      for (const key of ['wins', 'best', 'ghosts']) {
-        const old = p[key]
-        check(Array.isArray(old) && old.length <= oldOrder.length)
-        p[key] = []
-        oldOrder.forEach((at, i) => { if (old[i] != null) p[key][at] = old[i] })
-      }
-      if (p.live) {
-        check(integer(p.live.level, 0, 11))
-        p.live.level = oldOrder[p.live.level]
-        p.openThrough = Math.max(p.live.level, p.openThrough)
-      }
-      p.circuit = 2
-    }
-    return parse(canonical(p))
-  }
-
-  function unique(list) { check(new Set(list).size === list.length) }
-  function campaign(p) {
-    check(display(p.name,14) && p.reached.includes(p.node))
-    for (const list of [p.reached,p.cleared,p.bars]) unique(list)
-    check(!p.world || (p.world.id === p.node && p.world.rocks.every((r,i) => r.id === i)))
-    check(p.party.every((member,i) => member.id === i && display(member.name,9)))
-    for (const member of p.party) unique(member.perks)
-    for (const key of Object.keys(p.lamps)) check(p.cleared.includes(key))
-    for (const card of Object.values(p.club.cards)) check(card.history.length + card.redo.length <= 256 &&
-      (!card.clean || (card.best > 0 && card.clean >= card.best)))
-    return quantity(p.cleared.length,'room') + ' cleared · ' + p.xp + ' XP' + (p.route ? ' · ' + p.route : '')
-  }
-
-  // The two independent series cannot overwrite one another. The slot is
-  // a placement hint, while the validated payload determines file type.
-  function slotKind(c,n) {
-    if (c.id !== lantern || (c.schema ?? c.c?.schema ?? 1) !== 1) return null
-    return n >= 1 && n <= 3 ? 'journey' : n >= 4 && n <= 6 ? 'calendar' : 'invalid'
-  }
-  function slotName(c,n) {
-    const role = slotKind(c,n)
-    if (!role || role === 'invalid') return null
-    return ['Willow','Alder','Birch'][(n-1)%3] + (role === 'calendar' ? ' Calendar' : ' Journey')
-  }
-  function calendar(p) {
-    let previous = '', total = 0
-    for (const day of p.days) {
-      const stamp = day.date.split('-').join('')
-      check(day.date > previous && /^\d{4}-\d\d-\d\d$/.test(day.date) && validDay(stamp))
-      unique(day.activities)
-      previous = day.date
-      total += day.activities.length
-    }
-    return p.days.length + (p.days.length === 1 ? ' day' : ' days') + ' · ' + total +
-      (total === 1 ? ' activity' : ' activities') + (previous ? ' · Latest ' + previous : '')
-  }
-  function journey(p) {
-    unique(p.visited)
-    unique(p.done)
-    check(p.visited.includes(p.chapter) && p.done.every(k => p.visited.includes(k)))
-    check(p.replay === null || (p.replay === p.chapter && p.done.includes(p.replay)))
-    check(!p.visit || (p.mode === 'walk' && p.bookmark === null))
-    return quantity(p.done.length,'chapter') + ' complete · ' + quantity(Object.keys(p.puzzles).length,'puzzle board')
-  }
-
-  function cassette(p) {
-    const modes = [['walk','piano','scope','duet'],['walk','piano','scope','duet'],
-      ['walk','piano','scope','duet'],['walk','piano','scope','duet','echo','coda','exit'],
-      ['turn'],['wide','foot','chord','credits']]
-    function walk(w) {
-      const h = w.history, count = w.tapCount, done = w.taps.length === count
-      const ordered = (a,limit) => a.every((v,i) => v <= limit && (!i || v >= a[i-1]))
-      const end = w.t + .001
-      check(w.pos.local < 256 && modes[w.part].includes(w.mode) &&
-        w.age === (w.part === 5 ? (w.mode === 'wide' ? 3 : 0) : Math.min(3,w.part)))
-      check(w.chapterT <= end && w.roomT <= end && (w.mode === 'coda' || w.modeT <= end))
-      check(w.taps.length <= count && ordered(w.taps,end) && (!w.taps.length || w.tape) &&
-        (!w.noteCount || done) && (!w.part || (done && w.noteCount)))
-      check(h.knocks.length === (done ? count-1 : 0) &&
-        h.knocks.every((v,i) => Math.abs(w.taps[i+1]-w.taps[i]-v) <= .001))
-      check((h.kept === undefined || h.kept <= h.keys.length) && w.echoCount <= count &&
-        (!w.echoPlan.length || w.echoPlan.length === count) && ordered(w.echoPlan,Infinity))
-      check(w.draftKeys.length === (w.retaking === 'play' ? w.draft.length : 0) && ordered(w.draft,end))
-      check(w.retaking ? w.mode === 'piano' && w.age === 0 && w.tape &&
-        (w.retaking === 'play' ? done : w.draft.length <= 5) : !w.draft.length)
-      check(w.selected < h.traces.length && w.heardMoments.every(i=>i<h.traces.length))
-      check(h.traces.every(r=>!owns(r,'house') || r.house && r.kind === 'look' && r.place === 'ridge'))
-      check(!w.onBench || (!w.inside && w.mode === 'walk'))
-      check(!w.onBed || (w.inside === 'motel' && w.mode === 'walk'))
-      check(w.mode !== 'scope' || w.inside === 'observatory')
-      if (w.inside) {
-        const x = w.pos.segment*256+w.pos.local
-        check(x >= 24 && x <= 601 && w.part < 4 && (w.mode === 'walk' || w.mode === 'scope'))
-      }
-      if (w.sequenceTime !== -1) check(w.sequenceTime >= 0 && w.sequenceTime <= end &&
-        !w.reached && w.opened && w.angle === 1 && (w.mode === 'turn' || w.mode === 'wide'))
-    }
-    walk(p.story)
-    if (p.first) { walk(p.first); check(p.first.mode === 'credits') }
-    // No chapter count, elapsed time or later story details in Settings.
-    return p.first ? 'Current walk · First recording preserved' : 'Current walk'
-  }
-
-  // The shared book contains active references as well as immutable score
-  // credits for people who have since left the club. Only the latter may
-  // refer to retired IDs. The schema fixes the campaign and layout table.
-  function scoreBook(book) {
-    const players = new Map()
-    const playerID = id => /^player[1-9][0-9]*$/.test(id) && Number(id.slice(6)) <= book.serial
-    function each(rows, use) {
-      let last = ''
-      for (const {key,value} of rows) {
-        check(key > last && /^[a-z0-9][a-z0-9.-]*$/.test(key) &&
-          key !== 'constructor' && key !== 'prototype')
-        last = key
-        if (use) use(value,key)
-      }
-    }
-    function safe(v) {
-      if (typeof v === 'string') check(!v.includes('<'))
-      if (v && typeof v === 'object') for (const key of Object.keys(v)) {
-        check(!['__proto__','constructor','prototype'].includes(key))
-        safe(v[key])
-      }
-    }
-    function stamp(s) { check(validDay(s.date.replace(/-/g,''))) }
-    function picture(r, image, layout) {
-      if (!image) return
-      const g = parse(image.model,codec.MiB)
-      check(object(g) && canonical(g) === image.model && object(g.map) && object(g.ball))
-      safe(g)
-      const m = g.map, b = g.ball
-      check(!g.trial && !g.level && g.done === null && typeof g.started === 'boolean' &&
-        image.id === r.room && String(image.version) === layout[2] &&
-        m.w === Number(layout[3]) && m.h === Number(layout[4]))
-      for (const [i,k] of ['tiles','devices','hazards','items'].entries())
-        check(Array.isArray(m[k]) && m[k].length === Number(layout[5+i]) && m[k].every(object))
-      for (const k of ['elapsed','marks','keys','turns','failures','split','items','warps'])
-        check(Number.isSafeInteger(g[k]) && g[k]>=0)
-      check(['x','y','vx','vy','spin','angle'].every(k=>Number.isFinite(b[k])) &&
-        b.x>=0 && b.x<=m.w*32 && b.y>=0 && b.y<=m.h*32 && integer(b.skin,1,64))
-      if (b.held!=null) check(['up','down','left','right'].includes(b.held.dir) && integer(b.held.ticks,0))
-      check(Array.isArray(g.weights) && g.weights.every(w=>object(w) &&
-        ['x','y','vx','vy','angle','age'].every(k=>Number.isFinite(w[k]))))
-      check(Array.isArray(g.ring) && g.ring.every(v=>typeof v==='string') &&
-        (g.kit==null || typeof g.kit==='string'))
-    }
-    safe(book)
-    for (const list of [book.rack.order,book.rack.pair,book.history]) unique(list)
-    const standard = 'regulation cherry away custard grounds grape bubblegum tangerine mint walnut nickel midnight'.split(' ')
-    check(standard.every((v,i)=>book.rack.order[i] === 'club.'+v))
-    each(book.rack.hints)
-    each(book.cabinet,c=>{
-      unique(c.open); unique(c.clears)
-      check(c.clears.every(k=>c.open.includes(k)))
-    })
-    const visits = new Set()
-    for (const [i,p] of book.players.entries()) if (p) {
-      check(p.slot===i && playerID(p.id) && !players.has(p.id) && display(p.name,32) && p.name.length<=32)
-      players.set(p.id,i)
-      for (const list of [p.shirts,p.earned,p.party.shirts,p.party.wins]) unique(list)
-      check(p.ballIcon==null || book.rack.order.includes(p.ballIcon))
-      each(p.arcade,t=>{ unique(t.improved); each(t.bests) })
-      each(p.trips,(t,key)=>{
-        unique(t.practice)
-        each(t.bests,b=>{
-          check(!b.sweep || (b.time!==null && b.marks===3000))
-          check(!owns(b,'sweepTime') || (b.sweep && b.sweepTime>=b.time))
-        })
-        const r=t.run
-        if (!r) return
-        unique(r.cleared)
-        const layout=r.layout.split('/')
-        check(r.campaign===key && r.owner===p.id && layout.length===9 &&
-          String(r.index)===layout[0] && r.room===layout[1] && !visits.has(r.runID))
-        visits.add(r.runID)
-        picture(r,r.snapshot,layout)
-        picture(r,r.checkpoint,layout)
-      })
-    }
-    each(book.boards,board=>each(board,entry=>{
-      stamp(entry.first)
-      if (entry.people) each(entry.people,(date,id)=>{ check(players.has(id)); stamp(date) })
-    }))
-    each(book.results,(sheet,key)=>{
-      check(sheet.key===key && display(sheet.title,160))
-      const used = new Set()
-      for (const row of sheet.rows) {
-        check(display(row.name,32) && row.name.length<=32)
-        if (row.retired!==undefined) check(row.id===null && playerID(row.retired) && !players.has(row.retired))
-        else if (row.id!==null) check(players.get(row.id)===row.slot)
-        else check(row.slot===-1)
-        const id=row.id??row.retired
-        if (id) { check(!used.has(id)); used.add(id) }
-      }
-    })
-    return players.size + '/12 players · ' + quantity(book.results.length,'record sheet')
-  }
-
-  // ID-specific semantic checks live in the trusted host. Fixtures prove
-  // whole-book validation without teaching the host to guess a game's format.
   function validate(c, payload, slot) {
     check(compile(c.rules)(payload))
-    if (c.id === comet && c.schema === 1) return pilot(payload)
-    if (c.id === splitstone && c.schema === 1) return campaign(payload)
-    if (c.id === soccer && c.schema === 1) return scoreBook(payload)
-    if (c.id === sustain && c.schema === 1) return cassette(payload)
-    if (c.id === lantern && c.schema === 1) {
-      const kind = owns(payload,'calendar') ? 'calendar' : 'journey'
-      keys(payload,kind)
-      check(slot === undefined || slotKind(c,slot) === kind)
-      return kind === 'calendar' ? calendar(payload.calendar) : journey(payload.journey)
-    }
-    if (c.id === 'example.scorebook' && c.schema === 1) {
-      const players = new Set(payload.players.map(p => p.id))
-      check(players.size === payload.players.length && payload.rooms.every(room =>
-        room.version === 1 && room.players.every(player => players.has(player))))
-      check(payload.records.every(record => players.has(record.player)))
-    }
+    const summary = legacy.validate(c,payload,slot)
+    if (summary !== undefined) return summary
     if (c.model === 'shared' && Array.isArray(payload.players)) {
       const unlocks = Array.isArray(payload.unlocks) ? ' · ' + quantity(payload.unlocks.length,'unlock') : ''
       return quantity(payload.players.length,'player') + unlocks
@@ -346,113 +97,120 @@ function saveValidator(codec) {
     return 'Schema ' + c.schema + ' · ' + bytes(canonical(payload)) + ' bytes'
   }
 
-  // Only the host chooses storage keys. These are the original, ordered
-  // recovery sets for schema 1, with one set per logical slot.
-  const splitstone = 'games.splitstone', soccer = 'games.soccer-breaker'
-  const lantern = 'games.lantern-isles', sustain = 'games.sustain'
-  function groups(c) {
-    if (c.schema !== 1) return null
-    let list
-    switch (c.id) {
-      case splitstone:
-        list = Array.from({length:6}, (_,i) => {
-          const key = 'splitstone.campaign.v2.' + (i+1)
-          return [key,key+'.good']
-        })
-        break
-      case lantern:
-        const names = ['willow','alder','birch']
-        list = names.map(name => {
-          const key = 'lantern-isles.' + name
-          return [key,key+'.bak',key+'.tmp']
-        }).concat(names.map(name => ['lantern-isles.mindfulness.' + name]))
-        break
-      case soccer: list = [['games.soccer-breaker.book.0','games.soccer-breaker.book.1']]; break
-      case sustain: list = [['sustain.story','sustain.first']]; break
-      default: return null
+  // An optional, bounded data declaration, independent of the payload
+  // schema. Slot numbers are explicit so a cartridge can migrate a subset.
+  function migration(text, slots) {
+    check(integer(slots,1,32))
+    const declaration = parse(text,32*1024,6,1024,128)
+    keys(declaration,'version slots')
+    check(declaration.version === 1,'UNSUPPORTED')
+    check(Array.isArray(declaration.slots) && integer(declaration.slots.length,1,slots))
+    const seen = new Set()
+    const result = Array.from({length:slots}, () => ({keys:[]}))
+    function literal(key) {
+      check(typeof key === 'string' && /^[A-Za-z0-9_.:-]{1,128}$/.test(key) && !seen.has(key))
+      seen.add(key)
     }
-    check(c.slots === list.length && c.model === (c.id === soccer ? 'shared' : 'independent'), 'UNSUPPORTED')
-    return list
+    const field = s => typeof s === 'string' && /^[A-Za-z_][A-Za-z0-9_]{0,31}$/.test(s)
+    for (const row of declaration.slots) {
+      check(object(row))
+      keys(row,'slot keys maxBytes versions' + (owns(row,'wrapped') ? ' wrapped' : '') +
+        (owns(row,'receipt') ? ' receipt' : '') + (owns(row,'labels') ? ' labels' : ''))
+      check(integer(row.slot,1,slots) && !result[row.slot-1].keys.length)
+      check(Array.isArray(row.keys) && integer(row.keys.length,1,4))
+      row.keys.forEach(literal)
+      if (owns(row,'labels')) check(Array.isArray(row.labels) && row.labels.length === row.keys.length &&
+        row.labels.every(s => display(s,32)))
+      if (owns(row,'receipt')) literal(row.receipt)
+      if (owns(row,'wrapped')) check(field(row.wrapped))
+      check(integer(row.maxBytes,1,8*codec.MiB))
+      check(object(row.versions) && integer(Object.keys(row.versions).length,1,4))
+      for (const name of Object.keys(row.versions)) check(field(name) && integer(row.versions[name],0))
+      result[row.slot-1] = row
+    }
+    return result
+  }
+  function sources(c) {
+    return c.migration === undefined ? legacy.sources(c) : migration(c.migration,c.slots)
+  }
+  function groups(c) {
+    return sources(c)?.map(row => row.receipt ? {keys:row.keys,receipt:row.receipt} : row.keys) ?? null
   }
 
-  // Parse with the same strict limits as imports *before* the game's own
-  // decoder sees a copy. A future version protects the entire recovery set.
+  // Scope and syntax come from the installed declaration, never from a
+  // decoder. A future version in ANY copy protects the entire slot.
+  function inspect(text, row) {
+    if (text === null) return 'empty'
+    check(typeof text === 'string')
+    try {
+      const raw = parse(text,row.maxBytes)
+      function versions(doc) {
+        check(object(doc))
+        for (const field of Object.keys(row.versions)) {
+          if (!owns(doc,field)) continue // Older formats can predate this field.
+          check(Number.isSafeInteger(doc[field]) && doc[field] >= 0)
+          check(doc[field] <= row.versions[field],'UNSUPPORTED')
+        }
+      }
+      versions(raw)
+      if (row.wrapped && owns(raw,row.wrapped)) versions(parse(raw[row.wrapped],row.maxBytes))
+      return 'ok'
+    } catch (e) { return e.code === 'UNSUPPORTED' ? 'unsupported' : 'damaged' }
+  }
   function probe(c, values) {
-    const list = groups(c)
+    const list = sources(c)
     check(list && Array.isArray(values) && values.length === list.length)
-    return list.map((names, i) => {
-      const raw = values[i]
-      check(Array.isArray(raw) && raw.length === names.length)
-      const states = raw.map(text => {
-        if (text === null) return 'empty'
-        check(typeof text === 'string')
-        try {
-          const doc = parse(text, 8 * codec.MiB)
-          check(object(doc))
-          if (slotKind(c,i+1) === 'calendar') check(!(doc.version > 1), 'UNSUPPORTED')
-          else if (c.id === lantern) {
-            const j = owns(doc,'payload') ? parse(doc.payload) : doc
-            check(object(j))
-            check(!(j.version > 4 || j.layout > 1), 'UNSUPPORTED')
-          } else if (c.id === soccer) check(!(doc.format > 1), 'UNSUPPORTED')
-          else check(!(doc.version > 2 || (c.id === splitstone && doc.curve > 2)), 'UNSUPPORTED')
-          return 'ok'
-        } catch (e) { return e.code === 'UNSUPPORTED' ? 'unsupported' : 'damaged' }
-      })
+    return list.map((row,i) => {
+      const names = row.keys, input = values[i]
+      check(Array.isArray(input) && input.length === names.length + (row.receipt ? 1 : 0))
+      const raw = input.slice(0,names.length)
+      const receipt = row.receipt ? input[names.length] : null
+      check(receipt === null || typeof receipt === 'string' && bytes(receipt) <= 4096)
+      const states = raw.map(text => inspect(text,row))
       const digest = raw.every(x => x === null) ? null :
         codec.hash(raw.map(x => x === null ? null : codec.rawDigest(x)))
-      return {key:names[0], digest, states}
+      return {key:names[0] ?? null, names, digest, states, labels:row.labels,
+        marker:receipt === null ? null : codec.rawDigest(receipt)}
     })
   }
 
   function proposals(c, inspected, values) {
     check(inspected && inspected.length === values.length)
-    return inspected.map(({key,digest,states},i) => {
+    return inspected.map(({key,names,digest,states,labels,marker},i) => {
       const result = values[i]
-      if (digest === null) {
+      const base = {key,names,digest,marker}
+      if (states.includes('unsupported') || !states.includes('ok')) {
         check(result === null)
-        return {key,digest,status:'empty'}
+        return {...base,status:states.includes('unsupported') ? 'unsupported' : digest ? 'damaged' : 'empty'}
       }
-      const blocked = states.includes('unsupported') || result?.status === 'unsupported'
-      if (blocked || !states.includes('ok') || result?.status === 'damaged')
-        return {key,digest,status:blocked ? 'unsupported' : 'damaged'}
+      if (object(result) && owns(result,'status')) {
+        keys(result,'status')
+        check(['damaged','unsupported'].includes(result.status) ||
+          marker && ['adopted','deleted'].includes(result.status))
+        return {...base,status:result.status}
+      }
       keys(result,'index label payload')
       const {index,label,payload} = result
       check(integer(index,0,states.length-1) && states[index] === 'ok' && display(label,64))
-      // Recheck the projection under the installed, closed schema. Never
-      // adopt the game's response as a command, an identity or a path.
       try {
         validate(c,payload,i+1)
         check(bytes(canonical(payload)) <= 8 * codec.MiB)
       } catch {
-        return {key,digest,status:'damaged'}
+        return {...base,status:'damaged'}
       }
-      const source = c.id === soccer ? 'Book ' + (index+1) :
-        c.id === sustain ? 'Walk and cassette' : ['Primary','Backup','Pending'][index]
-      return {key,digest,status:'ready',label,payload,
-        source:slotKind(c,i+1) === 'calendar' ? slotName(c,i+1) : source,sourceKey:groups(c)[i][index]}
+      const source = labels?.[index] || (index ? 'Backup ' + index : 'Primary')
+      return {...base,status:'ready',label,payload,source,sourceKey:names[index]}
     })
   }
 
   function inventory(c, values, inspected) {
     check(Array.isArray(values))
-    if (groups(c)) return proposals(c,inspected,values)
-    const count = c.id === comet ? 6 : 0
-    check(values.length === count)
-    return values.map((raw, i) => {
-      check(raw === null || typeof raw === 'string')
-      const key = 'comet.pilot.1.' + (i + 1)
-      if (raw === null) return { key, digest: null, status: 'empty' }
-      const digest = codec.rawDigest(raw)
-      try {
-        const payload = migratePilot(raw)
-        validate(c, payload)
-        return { key, digest, status: 'ready', payload, label: payload.name }
-      } catch (error) {
-        return { key, digest, status: error.code === 'UNSUPPORTED' ? 'unsupported' : 'damaged' }
-      }
-    })
+    if (sources(c)) return proposals(c,inspected,values)
+    return legacy.directInventory(c,values,validate)
   }
-  return Object.freeze({ compile, contract, validate, inventory, migratePilot, groups, probe, slotKind, slotName })
+
+  return Object.freeze({ compile, contract, validate, inventory, migration, groups, probe,
+    direct:legacy.direct, migratePilot:legacy.migratePilot, slotKind:legacy.slotKind,
+    slotName:legacy.slotName, presentation:legacy.presentation })
 }
 if (typeof module !== 'undefined') module.exports = saveValidator

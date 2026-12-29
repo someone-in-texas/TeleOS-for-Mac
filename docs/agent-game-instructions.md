@@ -2,6 +2,10 @@
 
 This is a conversation guide for Codex, Claude Code and similar agents running on a player's Mac. Work in the chosen personal project. The game should play from disk and remain easy for its author to change.
 
+## Offer a short playtest
+
+Use the [optional game-testing guide](agent-game-testing.md) for a quick check of the change. For a menu, compare directional moves with visible neighbors and try holding the button through a new prompt. Save the full checklist for a planned playtest. The installed Mac app also includes the guide in `Contents/Resources/GAME-TESTING.md`.
+
 ## Plan durable progress first
 
 **Strongly prefer [Universal Saves spec 1](SAVE-AUTHORING.md) for every new game with durable progress.** Decide between independent files and one shared scorebook before coding. Put the declaration, validator, persistence layer and synthetic tests in the selected game. Keep old API games usable indefinitely. For an existing game, preserve its identifiers, old keys and backup route until a reviewed migration is ready. Explain any reason to keep a game-managed format.
@@ -81,7 +85,7 @@ A no-dependency game can begin with these two files. Implement the game in `site
 1. Design for a TV. Use readable text, a visible focus state and large targets. Include keyboard controls and a controller path through every essential menu. Keep the first round quick to start. Provide pause, resume, restart and an obvious way back. Treat vibration as optional.
 2. Read the spec for TeleOS lifecycle events, browser fallback, player counts and independent input. Simulate unplugging a controller and returning Home. Keep saves local, version their format and preserve the cartridge ID across releases. Never test a reset against the user's real save.
 3. Add an original cover, short description, clear control hints and a local developer log when useful. If the game uses a bundler, configure relative asset paths and verify the **built** HTML. Do not rely on localhost, a remote CDN or console source changes.
-4. Test the first minute and several retries, a complete session, different display sizes, suspend and resume, sound and mute, saved progress and every player count. Use a temporary browser profile and quiet playback. Report simulated checks separately from physical controllers. Check the package contains no private material.
+4. For a broader playtest, test the first minute and several retries, a complete session, different display sizes, suspend and resume, sound and mute, saved progress and every player count. Use a temporary browser profile and quiet playback. Report simulated checks separately from physical controllers. Check the package contains no private material.
 5. Explain **All Games → Refresh Library**. A local project under `MyCartridges/` appears without rebuilding TeleOS. Ask what was most fun and what felt confusing. Iterate in small steps and keep a short project log.
 
 If the request is for a new controller, apply the same project boundaries to a new `MyControllers/<name>/Controller.xml`. Read [the controller spec](../CONTROLLER-SPEC.md). A local mapping must use a supported data-driven driver. Do not patch TeleOS to add a protocol during an ordinary mapping request.

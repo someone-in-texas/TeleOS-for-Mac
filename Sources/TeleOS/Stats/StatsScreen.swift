@@ -9,6 +9,16 @@ struct StatsScreen: View {
     private var s: CGFloat { l.s }
     private let gold = Color(red: 1, green: 0.83, blue: 0.45)
     private var calendar: Calendar { stats.calendar }
+    private var browsing: Bool { console.usingPad && stats.focus != .calendar }
+    private enum Target: Hashable { case date(Date), period(PlayPeriod), game(String) }
+    @AccessibilityFocusState private var spokenFocus: Target?
+    private var target: Target {
+        switch stats.focus {
+        case .calendar: return .date(stats.day)
+        case .periods: return .period(stats.period)
+        case .game(let id): return .game(id)
+        }
+    }
 
     var body: some View {
         let dates = PlayHistory.grid(containing: stats.day, calendar: calendar)
@@ -38,12 +48,15 @@ struct StatsScreen: View {
                     .overlay(shape.strokeBorder(.white.opacity(0.22), lineWidth: 1.5 * s))
                     .shadow(color: .black.opacity(0.28), radius: 28 * s, y: 12 * s)
                 }
-                legend
+                legend(hasGames: !info.ranked.isEmpty)
             }
             .frame(width: 1254 * s)
             .buttonStyle(.plain)
         }
         .frame(width: l.w, height: l.h)
+        .onChange(of: target) { _, focus in
+            if console.usingPad { spokenFocus = focus }
+        }
     }
 
     private var header: some View {
@@ -152,7 +165,8 @@ struct StatsScreen: View {
                 shape.fill(
                     seconds > 0 ? Color.ice.opacity(0.10 + 0.24 * sqrt(seconds / peak)) : .white.opacity(0.065))
                 if selected {
-                    shape.strokeBorder(Color.ice, lineWidth: 3 * s).shadow(color: .cyan.opacity(0.5), radius: 4 * s)
+                    shape.strokeBorder(Color.ice.opacity(browsing ? 0.45 : 1), lineWidth: (browsing ? 1.5 : 3) * s)
+                        .shadow(color: .cyan.opacity(browsing ? 0 : 0.5), radius: 4 * s)
                 }
             }
             .overlay(alignment: .topTrailing) {
@@ -163,6 +177,7 @@ struct StatsScreen: View {
         }
         .accessibilityLabel(day.formatted(date: .complete, time: .omitted) + ", " + amount)
         .accessibilityAddTraits(selected ? [.isSelected] : [])
+        .accessibilityFocused($spokenFocus, equals: .date(day))
     }
 
     private func breakdown(_ info: PlayHistory.Summary) -> some View {
@@ -178,7 +193,14 @@ struct StatsScreen: View {
                             .frame(maxWidth: .infinity).frame(height: 42 * s)
                             .background(active ? Color.ice : Color.clear, in: Capsule())
                             .contentShape(Capsule())
-                    }.accessibilityAddTraits(active ? [.isSelected] : [])
+                    }
+                    .overlay {
+                        if active && browsing && stats.focus == .periods {
+                            Capsule().stroke(gold, lineWidth: 3 * s).padding(-4 * s)
+                        }
+                    }
+                    .accessibilityAddTraits(active ? [.isSelected] : [])
+                    .accessibilityFocused($spokenFocus, equals: .period(period))
                 }
             }.padding(5 * s).background(.black.opacity(0.22), in: Capsule())
             VStack(alignment: .leading, spacing: 4 * s) {
@@ -208,17 +230,23 @@ struct StatsScreen: View {
                 )
                 .font(l.font(19)).foregroundStyle(Color.mist)
             }
-            ScrollView {
-                VStack(spacing: 16 * s) {
-                    ForEach(info.ranked, id: \.self) { id in
-                        if let seconds = info.seconds[id], seconds > 0 {
-                            gameRow(id, seconds: seconds, total: info.total)
+            ScrollViewReader { proxy in
+                ScrollView {
+                    VStack(spacing: 6 * s) {
+                        ForEach(info.ranked, id: \.self) { id in
+                            if let seconds = info.seconds[id], seconds > 0 {
+                                gameRow(id, seconds: seconds, total: info.total).id(id)
+                            }
                         }
                     }
+                    .padding(.trailing, 6 * s)
                 }
-                .padding(.trailing, 6 * s)
+                .scrollBounceBehavior(.basedOnSize)
+                .onChange(of: stats.focus, initial: true) { _, focus in
+                    if case .game(let id) = focus { proxy.scrollTo(id) }
+                    if focus == .periods, let first = info.ranked.first { proxy.scrollTo(first, anchor: .top) }
+                }
             }
-            .scrollBounceBehavior(.basedOnSize)
             .id(stats.filter)
         }
     }
@@ -246,6 +274,14 @@ struct StatsScreen: View {
                 }
             }.contentShape(Rectangle())
         }
+        .padding(5 * s)
+        .overlay {
+            if browsing && stats.focus == .game(id) {
+                RoundedRectangle(cornerRadius: 16 * s).strokeBorder(gold, lineWidth: 3 * s)
+            }
+        }
+        .accessibilityFocused($spokenFocus, equals: .game(id))
+        .accessibilityAddTraits(stats.filter == id ? .isSelected : [])
         .help(stats.filter == id ? "Show all games" : "Show only " + name)
     }
 
@@ -261,12 +297,19 @@ struct StatsScreen: View {
         .clipShape(RoundedRectangle(cornerRadius: side * s * 0.2, style: .continuous))
     }
 
-    private var legend: some View {
+    private func legend(hasGames: Bool) -> some View {
         let pad = console.usingPad
-        let labels = [
-            ("← ↑ ↓ →", "Day"), (pad ? "L / R" : "[  ]", "Month"), (pad ? "X" : "I", "Game"),
-            (pad ? "A" : "↵", "Period"), (pad ? "B" : "Esc", "Back"),
-        ]
+        let labels: [(String, String)]
+        if browsing {
+            let select = stats.focus == .periods ? "Games" : stats.filter == nil ? "Filter" : "All Games"
+            labels = hasGames
+                ? [("← →", "Period"), ("↑ ↓", "Scroll games"), ("A", select), ("B", "Calendar")]
+                : [("← →", "Period"), ("B", "Calendar")]
+        } else {
+            labels = [("← ↑ ↓ →", "Date"), (pad ? "L / R" : "[  ]", "Month"), (pad ? "X" : "I", "Game"),
+                      (pad ? "Y" : "T", "Today"), (pad ? "A" : "↵", pad ? "Totals" : "Period"),
+                      (pad ? "B" : "Esc", "Back")]
+        }
         return HStack(spacing: 36 * s) {
             ForEach(labels, id: \.1) { label in
                 HStack(spacing: 10 * s) {

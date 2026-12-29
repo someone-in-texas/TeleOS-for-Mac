@@ -4,7 +4,7 @@ import SwiftUI
 import WebKit
 
 enum HomeTool: Int {
-    case controllers, gallery, stats, shops, settings, fullScreen, allGames
+    case controllers, gallery, stats, shops, settings, fullScreen, allGames, power
     static let shortcuts: [Self] = [.controllers, .gallery, .stats, .shops, .settings, .fullScreen]
     var name: String {
         switch self {
@@ -15,6 +15,7 @@ enum HomeTool: Int {
         case .settings: return "Settings"
         case .fullScreen: return "Full Screen"
         case .allGames: return "All Games"
+        case .power: return "Power Off TeleOS"
         }
     }
     var icon: String {
@@ -26,6 +27,7 @@ enum HomeTool: Int {
         case .settings: return "gearshape.fill"
         case .fullScreen: return "arrow.up.left.and.arrow.down.right"
         case .allGames: return "square.grid.2x2.fill"
+        case .power: return "power"
         }
     }
 }
@@ -43,7 +45,8 @@ enum Panel {
     case order(moving: Int?)
     case updates
     case updateItem(String)
-    case paired, settings, keyboardMouse, help, teleOSLog, about, stats, gallery, shops, power
+    case paired, settings, keyboardMouse, help, teleOSLog, about, stats, gallery, shops
+    case power(UUID, controller: Bool)
     case closeGame(launch: Cartridge?, fragment: String?)
     case problem(String, String)
 }
@@ -129,7 +132,19 @@ final class Console: ObservableObject {
     @Published private(set) var changingMode = false
     @Published private(set) var shutdownMessage: String?
     private(set) var shutdownComplete = false
+    private var powerSelectAfter: TimeInterval = 0
+
+    // InputGate requires a release. Also absorb a burst of taps carried
+    // across the transition so the player can read the warning.
+    func acceptPowerSelection() -> Bool {
+        guard case .power(_, true) = panel else { return true }
+        let now = ProcessInfo.processInfo.systemUptime
+        guard now < powerSelectAfter else { return true }
+        powerSelectAfter = now + 0.3
+        return false
+    }
     var quitRequested: (() -> Void)?
+    var restartingForUpdate = false
     var poweringOff: Bool { shutdownMessage != nil }
     var installing: Bool { software.installing != nil }
     var allowsDesktop: Bool { !isFullscreen && !changingMode && !poweringOff && !installing }
@@ -318,6 +333,7 @@ final class Console: ObservableObject {
     func isToolEnabled(_ item: HomeTool, fromController: Bool = false) -> Bool {
         switch item {
         case .fullScreen: return !changingMode && !fromController
+        case .power: return canPowerOff
         default: return true
         }
     }
@@ -330,7 +346,7 @@ final class Console: ObservableObject {
         changingMode = changing
         shops.rememberAction()
         resetPointer()
-        if !allowsDesktop, case .power = panel { panel = nil }
+        if changing, case .power = panel { panel = nil }
         if !allowsDesktop && hub.scanning { hub.stopDiscovery() }
         if !settingsPath.isEmpty {
             restoreSettingsFocus()
@@ -343,14 +359,47 @@ final class Console: ObservableObject {
         session?.setImmersive(!allowsDesktop)
     }
 
-    func requestPowerOff() {
-        guard atHome, allowsDesktop, panel == nil, host?.window?.attachedSheet == nil else { return }
-        present(.power)
+    var canPowerOff: Bool {
+        !changingMode && !poweringOff && !installing && !software.reviewing &&
+            host?.window?.attachedSheet == nil && NSApp.modalWindow == nil
     }
 
-    func confirmPowerOff() {
-        guard atHome, allowsDesktop, case .power = panel, host?.window?.attachedSheet == nil else { return }
-        shutdownMessage = "Putting controllers to sleep…"
+    func requestPowerOff(fromController: Bool = false) {
+        guard atHome, canPowerOff, panel == nil else { return }
+        if fromController || session != nil {
+            if fromController { powerSelectAfter = ProcessInfo.processInfo.systemUptime + 0.3 }
+            present(.power(UUID(), controller: fromController))
+        } else {
+            shutDown()
+        }
+    }
+
+    // Window close and Quit must leave the window alive for the shutdown screen.
+    // Preserve Close Game as a separate action that returns to the shelf.
+    func requestQuit() {
+        guard canPowerOff else { return }
+        if case .power = panel { return }
+        if reader != nil { closeLog() }
+        if case .saveData = panel { saves.cancel() }
+        if state == .playing { home() }
+        if state == .loading { closeGame() }
+        if suspended {
+            present(.power(UUID(), controller: false))
+        } else {
+            shutDown()
+        }
+    }
+
+    func confirmPowerOff(_ request: UUID) {
+        guard atHome, canPowerOff, case .power(let current, _) = panel, current == request else { return }
+        shutDown()
+    }
+
+    private func shutDown() {
+        guard canPowerOff else { return }
+        shops.stopNetwork()
+        shops.invalidateConsent()
+        shutdownMessage = "Disconnecting supported controllers…"
         panel = nil
         toast = nil
         hub.active = false

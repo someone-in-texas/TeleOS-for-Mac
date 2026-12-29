@@ -44,12 +44,13 @@ function saveService(host) {
     const { damaged, unsupported, recovered } = info.issues
     const reason = []
     if (info.sourceChanged) reason.push('Only continue if you trust this replacement game. It can read your saves.')
-    if (damaged.length) reason.push(damaged.join(', ') + ' may be damaged.')
-    if (unsupported.length) reason.push(unsupported.join(', ') +
+    const names = rows => c.migration && rows.length > 4 ? rows.length + ' files' : rows.join(', ')
+    if (damaged.length) reason.push(names(damaged) + ' may be damaged.')
+    if (unsupported.length) reason.push(names(unsupported) +
       (unsupported.length === 1 ? ' uses' : ' use') + ' a format this version cannot read.')
     if (!info.adopted && info.blocked) reason.push(info.blocked === 1 ?
       'New saves cannot use that slot.' : 'New saves cannot use those slots.')
-    if (recovered.length) reason.push('TeleOS could only read some copies of ' + recovered.join(', ') + '.')
+    if (recovered.length) reason.push('TeleOS could only read some copies of ' + names(recovered) + '.')
     if (info.adopted) {
       if (info.changed) reason.push('The original files changed. Your current saves will stay active.')
       if (info.readable) reason.push('Continue keeps the readable changes as pinned copies in History.')
@@ -57,26 +58,50 @@ function saveService(host) {
       if (info.readable) reason.push('Continue copies ' + info.readable +
         (info.readable === 1 ? ' readable file' : ' readable files') + ' into Save Data.')
       else reason.push('No files can be imported. Continue uses Save Data for new progress.')
-      reason.push('Cancel keeps using the original files.')
+      reason.push(info.managed ? 'Cancel leaves Save Data unchanged.' : 'Cancel keeps using the original files.')
     }
-    if (info.sources.length) reason.push(info.sources.join(' · ') + '.')
-    if (validator.slotKind(c,4) === 'calendar')
-      reason.push('Mindfulness dates and activities are separate calendar files included in Back Up All Saves.')
+    const declared = c.migration !== undefined
+    if (!declared && info.sources.length) reason.push(info.sources.join(' · ') + '.')
+    const notice = validator.presentation(c).adoption
+    if (notice) reason.push(notice)
     if (info.changed) reason.push('Original files stay in place. Older versions may show outdated progress.')
-    return { ask:'adopt', info, title:info.sourceChanged ? 'Review this installation' : 'Review saved progress',
-      reason:reason.join(' '), accept:'Continue' }
+    const title = info.sourceChanged ? 'Review this installation' : 'Review saved progress'
+    const summary = reason.join(' ')
+    const prompt = { ask:'adopt', info, title, reason:summary, accept:'Continue' }
+    if (declared && info.sources.length) {
+      // Each native dialog needs to fit a small window. No intermediate
+      // page grants consent or changes any data, even for 32 long keys.
+      prompt.reason += '\n\n' + info.sources.join('\n')
+      const pages = [summary]
+      let rows = 0
+      for (const line of info.sources) {
+        const last = pages.length - 1
+        if (rows >= 5 || pages[last].length + line.length + 2 > 640) {
+          pages.push(line)
+          rows = 1
+        } else {
+          pages[last] += (rows++ ? '\n' : '\n\n') + line
+        }
+      }
+      if (pages.length > 1) prompt.pages = pages.map((reason,i) => ({
+        title:title + ' (' + (i+1) + ' of ' + pages.length + ')',
+        reason, accept:i+1 === pages.length ? 'Continue' : 'Next'
+      }))
+    }
+    return prompt
   }
   function message(state, text, confirmed) {
     check(state.phase === 'live', 'BUSY')
     const request = input(state,text)
     const { c } = state
     if (request.method === 'groups' || request.method === 'probe') {
-      check(!state.adopted && !state.legacy && validator.groups(c), 'UNSUPPORTED')
+      check(!state.adopted && !state.legacy, 'UNSUPPORTED')
       if (request.method === 'groups') {
         keys(request,'method')
-        return { value: validator.groups(c) }
+        return { value: validator.groups(c) ?? validator.direct(c) }
       }
       keys(request,'method values')
+      delete state.inspected
       state.inspected = validator.probe(c,request.values)
       return { value:state.inspected.map(x => x.states) }
     }
@@ -85,10 +110,22 @@ function saveService(host) {
       check(!state.adopted && !state.legacy, 'STALE')
       const info = db.review(c,request.values,state.inspected)
       if (request.method === 'inventory') {
-        if (info.needsApproval && !info.automatic && !confirmed) return adoptionPrompt(c,info)
+        delete state.consent
+        if (info.needsApproval && !info.automatic && !confirmed) {
+          state.review = info.digest
+          state.managed = info.managed
+          return adoptionPrompt(c,info)
+        }
+        if (state.review || info.needsApproval && !info.automatic) {
+          check(confirmed && state.review === info.digest,'STALE')
+        }
+        delete state.review
         state.consent = info.digest
       } else {
         check(state.consent && info.digest === state.consent,'STALE')
+        // The game can change on disk while a native review is open.
+        if (c.migration !== undefined && info.needsApproval && host.currentSource)
+          check(host.currentSource(),'STALE')
         db.adopt(c, request.values, state.consent, state.inspected)
         state.adopted = true
       }
@@ -138,7 +175,10 @@ function saveService(host) {
       case 'message': return message(find(session), command.text, command.confirmed === true)
       case 'cancel': {
         const state = find(session)
-        if (command.legacy && !state.adopted && !db.read(state.id)) {
+        delete state.review
+        delete state.consent
+        delete state.inspected
+        if (command.legacy && !state.managed && !state.adopted && !db.read(state.id)) {
           state.legacy = true
           return { error:'LEGACY' }
         }

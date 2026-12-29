@@ -112,6 +112,13 @@ final class Application: NSObject, NSApplicationDelegate, NSMenuItemValidation {
         if console.installing { return .terminateCancel }
         if console.poweringOff && !console.shutdownComplete { return .terminateCancel }
         if terminating { return .terminateLater }
+        if !console.shutdownComplete && !console.restartingForUpdate && (!console.testing || console.interactive) {
+            if console.interactive && (NSApp.isHidden || host.window?.isMiniaturized == true) {
+                showWindow()
+            }
+            console.requestQuit()
+            return .terminateCancel
+        }
         console.shops.stopNetwork()
         console.shops.invalidateConsent()
         console.audio.enabled = false

@@ -28,7 +28,10 @@ extension Console {
             if !motion { shops.cancelControllerConsent() }
             return
         }
-        if usingPad { usingPad = false }
+        if usingPad {
+            usingPad = false
+            if case .stats = panel { stats.focus = .calendar }
+        }
         guard state == .home else { return }
         navigationPriority.desktop(at: ProcessInfo.processInfo.systemUptime, motion: motion)
         // Stop repeating immediately even if the next timer tick is late.
@@ -43,7 +46,6 @@ extension Console {
             handle(.capture, fromController: true)
             return
         }
-        if case .power = panel { return }
         guard !poweringOff else { return }
         if case .testPad = panel, action != .home { return }
         let choosingSeat: Bool
@@ -87,7 +89,6 @@ extension Console {
             if action == .back { cancelRecording() }
             return
         }
-        if fromController, case .power = panel { return }
         if case .saveData = panel {
             if action == .previous || action == .next {
                 row = min(max(0, row + (action == .previous ? -5 : 5)), max(0, choices.count - 1))
@@ -110,11 +111,13 @@ extension Console {
             return
         }
         if case .stats = panel, action != .home {
-            if action == .back {
+            if action == .back && (!fromController || stats.focus == .calendar) {
                 dismissPanel()
             } else {
-                stats.handle(action)
-                audio.play(.move)
+                let oldFocus = stats.focus
+                stats.handle(action, fromController: fromController)
+                if fromController && (oldFocus == .calendar) != (stats.focus == .calendar) { hub.releaseInputs() }
+                audio.play(action == .back ? .back : action == .select ? .select : .move)
             }
             return
         }
@@ -154,6 +157,14 @@ extension Console {
             if [.select, .right, .left].contains(action) { return }
         }
         let available = HomeTool.shortcuts.filter { isToolEnabled($0, fromController: fromController) }
+        if tool == .power {
+            switch action {
+            case .down, .back: focusTool(nil)
+            case .select: requestPowerOff(fromController: fromController)
+            default: break
+            }
+            return
+        }
         if tool == .allGames {
             switch action {
             case .up, .back:
@@ -164,7 +175,9 @@ extension Console {
             }
         }
         switch action {
-        case .up: focusTool(nil)
+        case .up:
+            focusTool(tool == nil && fromController ? .power : nil)
+            hub.releaseInputs()
         case .down:
             focusTool(tool == nil ? available.first : .allGames)
             hub.releaseInputs()
@@ -215,6 +228,7 @@ extension Console {
         case .shops: openShops()
         case .settings: present(.settings)
         case .allGames: present(.library)
+        case .power: requestPowerOff(fromController: fromController)
         case .fullScreen:
             audio.play(.select)
             host?.toggleFullscreen()
@@ -339,6 +353,7 @@ extension Console {
                 audio.play(.move)
             }
         case .select:
+            if fromController && !acceptPowerSelection() { return }
             let choice = rows[row]
             guard choice.available(toPad: fromController) else { return }
             if fromController, let controllerAction = choice.controllerAction {
@@ -416,11 +431,12 @@ struct Choice: Identifiable {
 extension Console {
     var choices: [Choice] {
         switch panel {
-        case .power:
+        case .power(let request, let controller):
             return [
                 Choice("arrow.uturn.backward", "Cancel") { self.dismissPanel() },
-                Choice("power", "Power Off TeleOS", danger: true, enabled: allowsDesktop) {
-                    self.confirmPowerOff()
+                Choice("power", controller ? "Power Off TeleOS" : "Close Game & Quit",
+                       danger: true, enabled: canPowerOff) {
+                    self.confirmPowerOff(request)
                 },
             ]
         case .order(let source):

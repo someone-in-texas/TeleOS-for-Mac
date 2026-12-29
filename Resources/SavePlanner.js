@@ -36,7 +36,7 @@ function savePlanner(codec, validator, conversions = []) {
           old.sources.push(pkg.sha256)
           if (old.sourceSlot !== original.slot) old.sourceSlot = null
           for (const field of ['label','savedAt','gameVersion']) {
-            if (field === 'label' && c.id === 'teleos.comet-run' && !old.disabled) continue
+            if (field === 'label' && validator.presentation(c).labelField && !old.disabled) continue
             if (old[field] !== original[field]) old[field] = null
           }
           continue
@@ -49,7 +49,8 @@ function savePlanner(codec, validator, conversions = []) {
           const { entry, summary } = normalize(c, original)
           const { state, length, previous } = validateEntry(c.id, c.model, entry)
           Object.assign(row, { state, summary, length, revision: entry.revisionId, previous: [...previous] })
-          if (c.id === 'teleos.comet-run') row.label = entry.payload.name
+          const field = validator.presentation(c).labelField
+          if (field) row.label = entry.payload[field]
         } catch (error) {
           row.disabled = error.code === 'UNSUPPORTED' ? 'Unsupported save version' : 'Invalid game data'
           continue

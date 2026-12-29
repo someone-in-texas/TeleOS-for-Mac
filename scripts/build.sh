@@ -30,6 +30,8 @@ if [[ "${CHECKS:-0}" == 1 ]]; then
     plutil -replace CFBundleDisplayName -string "TeleOS Checks" "$contents/Info.plist"
 fi
 cp Resources/*.js Resources/*.png "$resources/"
+[[ -f docs/agent-game-testing.md && ! -L docs/agent-game-testing.md ]]
+install -m 644 docs/agent-game-testing.md "$resources/GAME-TESTING.md"
 if [[ -f Resources/TeleOS.icns ]]; then cp Resources/TeleOS.icns "$resources/"; fi
 cp -R Resources/Audio "$resources/"
 # The game repository owns the source. Verify the reviewed offline package
