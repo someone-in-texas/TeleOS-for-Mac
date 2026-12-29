@@ -22,11 +22,12 @@ To repeat just one isolated run, use `scripts/smoke.sh --offscreen --players`, f
 | `--gallery` | Capture with both Switch report formats, the Game menu and ⇧⌘S. Check key repeat, simultaneous players, the native fallback, WebGL 2 when available, and foreground metadata during play and suspension. Exercise paging, six sorts, before and after, cancel, copy, reopening and resume |
 | `--capture-game <id> …` | Inspect a title frame for each listed local cartridge. Use an isolated game store, check for a nonblank PNG and verify the running version |
 | `--developer` | Open Comet Run as an ordinary local file with no bridge. Try Add Game and a cartridge without a log, add a log and refresh, mark unread, reload edited HTML, follow a play link, check TV scaling, windowed-only controls, cooperative suspension, TeleOS release notes, update a suspended game, check close hooks and removal |
-| `--stats` | Empty history, a calendar populated with sample data, days with one game and no games, month, lifetime, filters, Today and back |
+| `--stats` | Empty history, a populated calendar, Day, Month, All time, controller focus, scrolling a long ranking, filtering by game, Today and returning to the selected date |
+| `--saves` | Managed files, a cartridge-defined transfer in WebKit, recovery from a backup, canceling on page two, approval and a cold reopen. Add `--transfer-only` for just the transfer scenario. |
 | `--modes` | Focus All Games with repeated Down presses, open with A or Return, restore the previous shortcut, simulate display transitions, try controller activation of a previously focused display button, verify Command-O, library and Finder availability, suspended file controls and live button testing |
 | `--shops` | Enter Discover from Add Game, navigate shops and top controls, check the offline Gallery, wishlist, trusted game installs, updates and individual controller approvals, resume the same WebKit document, cancel then accept a local installation, launch it, recover from a broken refresh and remove the subscription. |
 | `--shortcuts` | Suspend and resume the same WebKit document, count events, check Discover in the Game menu and Keyboard & Mouse, repeats, text fields, sheets, remapping, collisions, persistence, clearing, reset and loss of focus. Add `--fullscreen` in a foreground run to exercise native Spaces. |
-| `--power` | Individual sleep and wake after a player swap, windowed power confirmation, gamepad lockout, cancel, four simulated shutdown requests, timeout, minimum shutdown display time, game close events and orderly quit |
+| `--power` | Individual sleep and wake after a player swap, controller confirmation in full screen, held and rapid presses, Cancel, four simulated shutdown requests, late disconnect fallback, minimum display time, game close events and orderly quit. Add `--window-close` to finish through the window close button. |
 | `--players` | Four simulated controllers, unused-pad hint and timeout, Home shortcut, X promotion, deliberate swaps, empty seats, reconnect, held buttons, resume and dynamic player limits |
 | `--rumble` | Two identical simulated Pro Controllers, a HORIPAD and a macOS haptic profile. WebKit capability queries, effect requests, native validation, independent output, cancellation, replacement, player limits, focus loss, Home, Change Order, disconnect and close |
 | `--updates` | Exercise the Home badge, hide a version, mute an item, reload preferences, verify desktop-only installation, cancel a real review sheet, and keep private copies usable. The GitHub responses are fixtures. |
@@ -132,7 +133,13 @@ For a hardware check, start on Home with a game selected. Hold Capture on each o
 
 For a visual check, use `scripts/smoke.sh --offscreen --gallery`. Inspect `shot-home.png`, `shot-game.png`, `shot-flight.png`, `shot-suspended.png`, `shot-settings.png` and `shot-reader.png`. Verify a readable game frame, the TeleOS toolbar above the reader and the absence of previous capture receipts and battery warnings. Compare `photo-filters.png` with `gallery-by-game.png`.
 
-To inspect your own cartridge, run `scripts/smoke.sh --offscreen --capture-game teleos.comet-run` with your cartridge ID in place of the sample. List additional IDs separated by spaces. The check takes a screenshot shortly after each game loads, before any controller input. Find the PNGs under `.build/previews/shot-<id>.png`. These images stay out of MyPhotos. A deliberately blank or solid-color opening frame can fail the pixel check.
+The checks use a disposable library. To inspect the starter, run `PORTABLE=1 scripts/smoke.sh --offscreen --capture-game teleos.comet-run`. To include a trusted, built local test cartridge, pass its manifest in a temporary argument before `--capture-game`. Replace the example folder and ID with your own.
+
+```sh
+PORTABLE=1 scripts/smoke.sh --offscreen -cartridges "(\"$PWD/TestGame/cartridge.xml\")" --capture-game example.test-game
+```
+
+List additional manifest paths separated by commas inside the parentheses, and their IDs separated by spaces after `--capture-game`. The check takes a screenshot shortly after each game loads, before any controller input. Find the PNGs under `.build/previews/shot-<id>.png`. These images stay out of MyPhotos. A deliberately blank or solid-color opening frame can fail the pixel check.
 
 ### Comet Run setup
 
