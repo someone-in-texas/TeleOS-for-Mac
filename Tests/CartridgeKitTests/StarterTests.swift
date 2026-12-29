@@ -116,6 +116,32 @@ struct StarterTests {
         #expect(Library.discover(in: x.library.games).count == 3)
     }
 
+    @Test func copyFromPreviousAppWhenMacNormalizesItsResourcePath() throws {
+        let x = StarterExample()
+        defer { x.remove() }
+        // Foundation can enumerate /private/tmp through the equivalent /tmp path.
+        let root = URL(fileURLWithPath: "/private/tmp", isDirectory: true)
+            .appendingPathComponent(UUID().uuidString, isDirectory: true)
+        try fm.createDirectory(at: root, withIntermediateDirectories: false,
+            attributes: [.posixPermissions: 0o700])
+        defer { try? fm.removeItem(at: root) }
+        let previous = root.appendingPathComponent("Previous.app/Contents/Resources")
+        let old = previous.appendingPathComponent("Cartridges")
+        try fm.createDirectory(at: old, withIntermediateDirectories: true)
+        let original = try x.example("Spare", id: "demo.spare")
+        let bundled = old.appendingPathComponent("Extra")
+        try fm.copyItem(at: original, to: bundled)
+        let linked = try x.example("Other", id: "demo.other")
+        try fm.createSymbolicLink(at: old.appendingPathComponent("Link"), withDestinationURL: linked)
+
+        #expect(try x.library.install(previousResources: previous))
+        let copy = x.library.games.appendingPathComponent("Extra")
+        try #require(fm.fileExists(atPath: copy.path))
+        #expect(try StarterLibrary.contents(of: copy) == StarterLibrary.contents(of: bundled.standardizedFileURL))
+        #expect(!fm.fileExists(atPath: x.library.games.appendingPathComponent("Link").path))
+        #expect(Library.discover(in: x.library.games).count == 2)
+    }
+
     @Test func refuseLinkedDestinationAndUnrelatedName() throws {
         let x = StarterExample()
         defer { x.remove() }

@@ -160,10 +160,12 @@ public struct StarterLibrary: Sendable {
 
     private func importLegacy(_ old: URL, copy: Bool, ids: inout Set<String>) throws {
         guard directory(old), !present(old.appendingPathComponent("cartridge.xml")) else { return }
+        // FileManager can spell /private/tmp as /tmp in the discovered URLs.
+        let parent = old.standardizedFileURL.path
         for entry in Library.discover(in: old) {
             let manifest = entry.standardizedFileURL
             let source = manifest.deletingLastPathComponent()
-            guard directory(source), source.deletingLastPathComponent().path == old.path,
+            guard directory(source), source.deletingLastPathComponent().path == parent,
                 manifest.resolvingSymlinksInPath().path == manifest.path,
                 let game = try? Cartridge(at: manifest)
             else { continue }
