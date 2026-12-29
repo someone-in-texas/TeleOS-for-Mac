@@ -37,6 +37,6 @@ done
 printf '\nChecking campaign saves across app launches\n'
 pilot_store="$(uuidgen)"
 trap '"$app" --smoke --offscreen --pilot-files cleanup "$pilot_store"' EXIT
-for operation in write read cancel adopt repeat changed erase verify; do
-    "$app" --smoke --offscreen --pilot-files "$operation" "$pilot_store"
+for operation in write read clean reopen cancel adopt repeat changed erase verify; do
+    "$app" --smoke --offscreen "$@" --pilot-files "$operation" "$pilot_store"
 done

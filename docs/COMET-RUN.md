@@ -16,7 +16,11 @@ Your ship points farther down the track. Line up with the center of the hoop as 
 
 ## Six pilot files
 
-Starting with 4.1.0, Comet Run uses [Universal Saves](SAVE-DATA.md) on a compatible host. TeleOS 3.0.1 installs the game in `MyCartridges`. Look for new versions under **Updates**. To remove the game, close it and choose **Game Details → Remove from Library**. You can get it back from **Discover → Game Gallery**. Review the first prompt to bring existing pilots into **Settings → Save Data**. The console leaves the original keys in place. Close the game and open **Game Details → Save Data** to see file sizes or move a pilot. Use a keyboard or mouse in a window to transfer or erase. A controller can browse every file. Keep a verified export before changing consoles or trying an older version.
+Starting with 4.1.0, Comet Run uses [Universal Saves](SAVE-DATA.md) on a compatible host. TeleOS 3.0.1 installs the game in `MyCartridges`. Look for new versions under **Updates**. To remove the game, close it and choose **Game Details → Remove from Library**. You can get it back from **Discover → Game Gallery**.
+
+When you first open the game with readable pilots and no existing Save Data, TeleOS copies the pilots automatically. A checkmark shows how many saves were imported. If a pilot needs review, switch to a window. The original files stay in place.
+
+Close the game and open **Game Details → Save Data** to see file sizes or move a pilot. Use a keyboard or mouse in a window to transfer or erase. A controller can browse every file. Keep a verified export before changing consoles or trying an older version.
 
 An exported pilot carries the campaign, Hangar, records, ghost choices and any resumable flight. Your last selected pilot, general record and Quick Race results stay on the device. Playing in a standalone browser continues to use its own storage.
 

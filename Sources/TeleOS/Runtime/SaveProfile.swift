@@ -72,8 +72,9 @@ final class GameSaveLink {
     private var prompting = false
     var canConfirm: () -> Bool = { false }
     var warning: () -> Void = {}
+    var imported: (Int) -> Void = { _ in }
     #if DEBUG
-    var decisionForChecks: ((String) -> Bool)?
+    var decisionForChecks: ((SaveVault.Object) -> Bool)?
     #endif
 
     init(game: Cartridge, store: SaveVault, declaration: SaveDeclaration, contract: SaveVault.Object) throws {
@@ -137,6 +138,16 @@ final class GameSaveLink {
         do {
             var command: SaveVault.Object = ["op":"message","session":options.session,"text":text]
             let raw = try store.raw(command)
+            // Only the host sees this receipt, after commit and readback.
+            // Keep ordinary game payloads byte-for-byte intact.
+            if raw.hasPrefix(#"{"value":true,"imported":"#) {
+                guard let receipt = try JSONSerialization.jsonObject(with: Data(raw.utf8)) as? SaveVault.Object,
+                      let count = receipt["imported"] as? Int, (1...options.capacity).contains(count)
+                else { throw SaveError() }
+                reply(#"{"value":true}"#, nil)
+                imported(count)
+                return
+            }
             guard raw.hasPrefix(#"{"ask":"#) else { reply(raw, nil); return }
             guard let prompt = try JSONSerialization.jsonObject(with: Data(raw.utf8)) as? SaveVault.Object,
                   let action = prompt["ask"] as? String else { throw SaveError() }
@@ -147,7 +158,7 @@ final class GameSaveLink {
             #if DEBUG
             if let decisionForChecks, Bundle.main.bundleIdentifier == "com.someoneintexas.TeleOS.Checks",
                CommandLine.arguments.contains("--smoke") {
-                accepted = decisionForChecks(action)
+                accepted = decisionForChecks(prompt)
             } else { accepted = canConfirm() && Self.alert(prompt) && canConfirm() }
             #else
             accepted = canConfirm() && Self.alert(prompt) && canConfirm()
@@ -170,6 +181,10 @@ final class GameSaveLink {
     }
 
     static func alert(_ prompt: SaveVault.Object) -> Bool {
+        reviewAlert(prompt).runModal() == .alertSecondButtonReturn
+    }
+
+    static func reviewAlert(_ prompt: SaveVault.Object) -> NSAlert {
         let alert = NSAlert()
         alert.alertStyle = .warning
         alert.messageText = prompt["title"] as? String ?? "Review this change"
@@ -178,7 +193,7 @@ final class GameSaveLink {
         alert.addButton(withTitle: prompt["accept"] as? String ?? "Continue")
         alert.window.defaultButtonCell = cancel.cell as? NSButtonCell
         alert.window.initialFirstResponder = cancel
-        return alert.runModal() == .alertSecondButtonReturn
+        return alert
     }
 
     func drain(_ view: WKWebView, suspending: Bool, done: @escaping () -> Void) {

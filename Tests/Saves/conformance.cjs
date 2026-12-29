@@ -421,14 +421,18 @@ function harness(initial = {}) {
     try { return service(command) }
     catch (error) { state.data=before;throw error }
   }
-  const start=(c,values=[])=>{
+  const begin=c=>{
     const session=randomUUID()
     const call=(op,extra={})=>run({op,session,...extra})
     run({op:'begin',id:c.id,session,c})
     const send=(request,confirmed=false)=>call('message',{text:JSON.stringify({session,request}),confirmed})
-    send({method:'inventory',values},true)
-    send({method:'adopt',values})
     return {session,send,call}
+  }
+  const start=(c,values=[])=>{
+    const link=begin(c)
+    link.send({method:'inventory',values},true)
+    link.send({method:'adopt',values})
+    return link
   }
   const env={games:[single,shared,comet].map(c=>({id:c.id,title:c.title,c,size:20000,version:c.version})),
     photos:{items:[{id:randomUUID(),gameID:comet.id,title:'First flight',detail:'1280 × 720',
@@ -445,8 +449,87 @@ function harness(initial = {}) {
     assert(index>=0, 'Missing '+label+' on '+view.title+' among '+view.rows.map(r=>r.label).join(', '))
     return act('choose',{index,desktop})
   }
-  return {run,start,act,screen,choose,env,state,get view(){return view}}
+  return {run,begin,start,act,screen,choose,env,state,get view(){return view}}
 }
+
+test('S06 clean pilots need two matching reads and produce one host receipt only after adoption',()=>{
+  for (const n of [0,1,2]) {
+    const d=harness()
+    const values=[null,n ? canonical(r1.payload) : null,null,n===2 ? canonical(r2.payload) : null,null,null]
+    const first=d.begin(comet)
+    assert.throws(()=>first.send({method:'adopt',values}),{code:'STALE'})
+    assert.deepEqual(first.send({method:'inventory',values}),{value:true})
+    assert.equal(d.state.data.size,0)
+    const result=first.send({method:'adopt',values})
+    // Mac identifies the host-only envelope before parsing a potentially large game response.
+    assert.equal(JSON.stringify(result),JSON.stringify(n ? {value:true,imported:n} : {value:true}))
+    const rows=first.send({method:'list'}).value
+    assert.equal(rows.filter(x=>x.status==='ready').length,n)
+    if (n) assert.equal(canonical(first.send({method:'read',slot:2}).value.entry.payload),values[1])
+    assert.throws(()=>first.send({method:'adopt',values}),{code:'STALE'})
+    first.call('end')
+    const again=d.begin(comet)
+    for (const method of ['inventory','adopt']) assert.deepEqual(again.send({method,values}),{value:true})
+    assert.deepEqual(again.send({method:'list'}).value,rows)
+    again.call('end')
+  }
+})
+
+test('S06 automatic import never commits a mismatch or reports success on a storage failure',()=>{
+  const d=harness(),{send}=d.begin(comet)
+  const values=[canonical(r1.payload),null,null,null,null,null]
+  assert.deepEqual(send({method:'inventory',values}),{value:true})
+  const changed=[...values]
+  changed[0]=canonical(r2.payload)
+  assert.throws(()=>send({method:'adopt',values:changed}),{code:'STALE'})
+  d.state.free=1
+  assert.throws(()=>send({method:'adopt',values}),{code:'QUOTA'})
+  assert.equal(d.state.data.size,0)
+  assert.throws(()=>send({method:'list'}),{code:'BUSY'})
+})
+
+test('S06 problems name the affected files, cancel is lossless and later changes never replace play',()=>{
+  const d=harness()
+  const values=[canonical(r1.payload),'?',canonical({circuit:9}),null,null,null]
+  const first=d.begin(comet)
+  const review=first.send({method:'inventory',values})
+  assert.equal(review.ask,'adopt')
+  assert.match(review.reason,/File 2 may be damaged/)
+  assert.match(review.reason,/File 3 uses a format/)
+  assert.match(review.reason,/New saves cannot use those slots/)
+  assert.match(review.reason,/1 readable file/)
+  assert.doesNotMatch(review.reason,/Ivy|0 protected/)
+  assert.throws(()=>first.send({method:'adopt',values}),{code:'STALE'})
+  assert.deepEqual(first.call('cancel',{legacy:true}),{error:'LEGACY'})
+  first.call('end')
+  assert.equal(d.state.data.size,0)
+  const approved=d.begin(comet)
+  approved.send({method:'inventory',values},true)
+  assert.deepEqual(approved.send({method:'adopt',values}),{value:true})
+  approved.call('end')
+  const later=d.begin(comet)
+  values[0]=canonical(r2.payload)
+  const prompt=later.send({method:'inventory',values})
+  assert.equal(prompt.ask,'adopt')
+  assert.match(prompt.reason,/pinned copies in History/)
+  later.send({method:'inventory',values},true)
+  assert.deepEqual(later.send({method:'adopt',values}),{value:true})
+  assert.equal(canonical(later.send({method:'read',slot:1}).value.entry.payload),canonical(r1.payload))
+  later.call('end')
+  const moved=d.begin({...comet,source:'different game source'})
+  assert.match(moved.send({method:'inventory',values}).reason,/trust this replacement game/)
+  assert.deepEqual(moved.call('cancel',{legacy:true}),{error:'CANCELLED'})
+})
+
+test('S06 one unreadable file explains the unavailable slot and leaves the original active on Cancel',()=>{
+  const d=harness(),{send,call}=d.begin(comet)
+  const review=send({method:'inventory',values:[null,null,'?',null,null,null]})
+  assert.equal(review.ask,'adopt')
+  assert.match(review.reason,/File 3 may be damaged\. New saves cannot use that slot\./)
+  assert.match(review.reason,/No files can be imported/)
+  assert.deepEqual(call('cancel',{legacy:true}),{error:'LEGACY'})
+  assert.equal(d.state.data.size,0)
+})
 
 test('S08/S11 main frame service binds authority, checkpoints advance a single accepted chain and late calls fail',async()=>{
   const d=harness()
@@ -829,6 +912,66 @@ test('S06/S10/S18 exact legacy approval, reserved slots, selected calendar expor
   assert.deepEqual(open(d.state.members[0]).entries.map(e=>e.slot),[4])
 })
 
+function shape(v) {
+  if (Array.isArray(v)) return {type:'array',maxItems:64,items:shape(v[0]??'')}
+  if (v===null) return {type:'null'}
+  if (typeof v==='string') return {type:'string',maxLength:4096}
+  if (typeof v!=='object') return {type:typeof v}
+  return {type:'object',required:Object.keys(v),additionalProperties:false,
+    properties:Object.fromEntries(Object.entries(v).map(([k,item])=>[k,shape(item)]))}
+}
+function recoverySet(c,entries) {
+  const d=harness(),{send}=d.begin(c)
+  const groups=send({method:'groups'}).value
+  const copies=groups.map(keys=>keys.map(()=>null))
+  const values=groups.map(()=>null)
+  for (const [slot,index,payload] of entries) {
+    copies[slot-1][index]=canonical(payload)
+    values[slot-1]={index,label:'Sample',payload}
+  }
+  function read(method) {
+    send({method:'probe',values:copies})
+    return send({method,values})
+  }
+  function checkClean() {
+    assert.deepEqual(read('inventory'),{value:true})
+    assert.equal(d.state.data.size,0)
+    assert.deepEqual(read('adopt'),{value:true,imported:entries.length})
+    for (const [slot,,payload] of entries)
+      assert.equal(canonical(send({method:'read',slot}).value.entry.payload),canonical(payload))
+  }
+  return {checkClean,read,copies,values}
+}
+test('S06 clean campaigns, journeys, calendars and cassettes import without a desktop prompt',()=>{
+  const party={name:'Fern',reached:['home'],node:'home',cleared:[],bars:[],party:[],lamps:{},club:{cards:{}},xp:3}
+  const split={...campaign,id:'games.splitstone',rules:JSON.stringify(shape(party))}
+  const campaigns=recoverySet(split,[[1,0,party]])
+  campaigns.copies[0][1]=canonical({...party,xp:2})
+  campaigns.checkClean()
+  const cassette={story:{mode:'walk',part:0,pos:{local:0},age:0,t:1,chapterT:0,roomT:0,modeT:0,
+    tapCount:4,taps:[],history:{knocks:[],traces:[]},draftKeys:[],draft:[],echoPlan:[],echoCount:0,
+    selected:-1,heardMoments:[],sequenceTime:-1},first:null}
+  const sustain={...single,id:'games.sustain',rules:JSON.stringify(shape(cassette))}
+  recoverySet(sustain,[[1,0,cassette]]).checkClean()
+  recoverySet(lanternFiles(),[[1,0,visitFile],[4,0,dayFile]]).checkClean()
+})
+test('S06 damaged companions require review and a changed backup or proposal invalidates a clean read',()=>{
+  const files=()=>recoverySet(lanternFiles(),[[1,1,visitFile]])
+  const fallback=files()
+  fallback.copies[0][0]='?'
+  const review=fallback.read('inventory')
+  assert.equal(review.ask,'adopt')
+  assert.match(review.reason,/some copies of Willow Journey/)
+  assert.match(review.reason,/Backup/)
+  assert.doesNotMatch(review.reason,/cannot use that slot/)
+  for (const change of [f=>{f.copies[0][2]='{}'},f=>{f.values[0].label='New name'}]) {
+    const f=files()
+    assert.deepEqual(f.read('inventory'),{value:true})
+    change(f)
+    assert.throws(()=>f.read('adopt'),{code:'STALE'})
+  }
+})
+
 test('S06/S15 reviewed club recovery sets, ownership, retired credits and frozen room layout',()=>{
   // Deliberately small structural fixture. The real cartridge additionally
   // enumerates all 100 valid layout keys and each club collectible.
@@ -848,15 +991,10 @@ test('S06/S15 reviewed club recovery sets, ownership, retired credits and frozen
       {name:'Alex',slot:0,id:null,retired:'player3'}]})],
     rack:{hints:[],pair:[34,38],order:'regulation cherry away custard grounds grape bubblegum tangerine mint walnut nickel midnight'
       .split(' ').map(k=>'club.'+k)}}
-  function shape(v) {
-    if (Array.isArray(v)) return {type:'array',maxItems:64,items:shape(v[0]??'')}
-    if (v===null) return {type:'null'}
-    if (typeof v==='string') return {type:'string',maxLength:4096}
-    if (typeof v!=='object') return {type:typeof v}
-    return {type:'object',required:Object.keys(v),additionalProperties:false,
-      properties:Object.fromEntries(Object.entries(v).map(([k,item])=>[k,shape(item)]))}
-  }
   const c={...shared,id:'games.soccer-breaker',rules:JSON.stringify(shape(payload))}
+  const club=recoverySet(c,[[1,1,payload]])
+  club.copies[0][0]='{"format":1}'
+  club.checkClean()
   const probe=(first,other)=>validator.probe(c,[[first,other]])
   const book={index:1,label:'Club',payload}
   assert.deepEqual(validator.groups(c),[['games.soccer-breaker.book.0','games.soccer-breaker.book.1']])

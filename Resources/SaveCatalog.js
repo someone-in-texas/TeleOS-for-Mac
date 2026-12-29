@@ -153,8 +153,9 @@ function saveCatalog(host, codec, validator, planner) {
     check(host.free() >= required, 'QUOTA')
   }
 
-  // A first run with any existing key, a changed source or later legacy
-  // edits always needs a second inventory and an explicit host decision.
+  // Even an automatic first import requires the same second inventory.
+  // An existing catalog (including an empty or retired slot) is never a
+  // clean destination for new legacy data.
   function review(c, values, inspected) {
     validator.contract(c)
     const b = read(c.id)
@@ -162,14 +163,24 @@ function saveCatalog(host, codec, validator, planner) {
     const inventory = validator.inventory(c, values, inspected)
     const changed = inventory.filter((x,i) => b ? b.ledger[i]?.digest !== x.digest : x.status !== 'empty')
     const sourceChanged = !!b && b.contract.source !== c.source
+    const readable = changed.filter(x => x.status === 'ready').length
     const blocked = inventory.filter(x => x.status === 'damaged' || x.status === 'unsupported').length
+    const issues = { damaged: [], unsupported: [], recovered: [] }
+    const name = i => validator.slotName(c,i+1) || 'File ' + (i+1)
+    inventory.forEach((x,i) => {
+      if (!changed.includes(x)) return
+      if (x.status === 'damaged' || x.status === 'unsupported') issues[x.status].push(name(i))
+      // A usable fallback can mask a damaged copy in the original set.
+      if (x.status === 'ready' && inspected?.[i].states.includes('damaged')) issues.recovered.push(name(i))
+    })
+    const automatic = !b && c.schema === 1 && c.slots === inventory.length &&
+      readable > 0 && readable === changed.length && !issues.recovered.length
     return { needsApproval: !!changed.length || sourceChanged, adopted: !!b, sourceChanged,
-      warning: b?.warning || false, changed: changed.length, blocked,
-      readable: changed.filter(x => x.status === 'ready').length,
+      warning: b?.warning || false, changed: changed.length, blocked, readable, issues, automatic,
       sources: inventory.flatMap((x,i) => {
         if (!x.source || !changed.includes(x)) return []
         if (inventory.length === 1 || validator.slotKind(c,i+1) === 'calendar') return [x.source]
-        return [(validator.slotName(c,i+1) || 'File ' + (i+1)) + ' · ' + x.source]
+        return [name(i) + ' · ' + x.source]
       }),
       digest: hash([c, b?.generation ?? null, inventory.map(x => x.source
         ? [x.key,x.digest,x.status,x.sourceKey,x.label,hash(x.payload)] : [x.key,x.digest,x.status])]) }

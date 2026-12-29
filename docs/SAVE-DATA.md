@@ -2,7 +2,9 @@
 
 Open **Settings → Save Data**. Choose **All Saves** to browse by title, last played or size. For one game, open **Game Details → Save Data** from Home or All Games. Back returns to that game's details or to the Settings row you started from.
 
-Use a controller to browse the lists, enter details, scroll and go back. To pick a file, export, import, pin, restore, switch books or delete anything, use a **keyboard or mouse in a normal window**. Leave full screen first. Review the game, file, proposed change and any expiring versions. Cancel is selected first. A held button cannot approve a change.
+Use a controller to browse the lists, enter details, scroll and go back. To pick a file, export, import from disk, pin, restore, switch books or delete anything, use a **keyboard or mouse in a normal window**. Leave full screen first. Review the game, file, proposed change and any expiring versions. Cancel is selected first. A held button cannot approve a change.
+
+**Coming back to an older game?** TeleOS 3.0.1 can [bring your progress into Save Data](#older-games-and-rollback) as you start playing, even in full screen.
 
 ## What is taking up space?
 
@@ -54,6 +56,12 @@ To remove one screenshot, open it first. **Delete all screenshots in group** cov
 
 ## Older games and rollback
 
-At the first prompt, review the files the game found before continuing. TeleOS copies readable progress into Save Data and leaves the originals in place. Unreadable or newer files stay protected. Canceling the first transfer keeps the old game storage active. If an older game later changes a file, you can review it separately. It cannot replace your current progress automatically.
+When you open a [supported game](#what-travels-with-each-game) with no existing Save Data in this profile, TeleOS checks that game's old files twice. If both checks find the same readable progress and no damaged or unsupported files, TeleOS copies your progress automatically. For one pilot, you'll see **1 save imported** with a checkmark. You can keep playing with your controller.
+
+The originals stay in place and new progress goes to Save Data. There's no notice if there's nothing to copy or you reopen the game with the same files. In Lantern Isles, eligible calendars become separate saves and **Back Up All Saves** includes their dates and activities.
+
+If a file or backup looks damaged or uses an unsupported format, open the game in a normal window. Use a keyboard or mouse to review the affected files. **Cancel** is selected first and keeps the original files active on this first transfer. **Continue** copies what TeleOS can read and reserves any slots it can't recover.
+
+If an older game later changes the originals, **Continue** keeps readable changes as pinned copies in **Save History**. Your current saves stay active. If TeleOS asks you to review a replacement installation, continue only if you trust it to read your saves.
 
 Before returning to an older build, close games and keep verified exports plus the current installation and profile. Old builds may show only their pre-migration progress. They cannot read subsequent managed changes. Avoid playing two branches unintentionally. To recover, reopen a compatible build with the original profile, review its current saves and history, then import a verified copy if needed. A newer game schema can require a compatible game version. Never discard an unreadable original.

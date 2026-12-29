@@ -12,6 +12,7 @@ final class ConsoleWindow: NSWindowController, NSWindowDelegate {
     private var powerProvider: HostPowerProviding?
     private var hostWarnings = HostPowerWarnings()
     private let stage = NSView()
+    private var pendingImport: Int?
     private let homeButton = NSButton()
     private var monitor: Any?
     private var hideToken = 0
@@ -78,6 +79,14 @@ final class ConsoleWindow: NSWindowController, NSWindowDelegate {
     }
 
     func attach(_ session: GameSession) {
+        pendingImport = nil
+        session.saves?.imported = { [weak self, weak session] count in
+            guard let self, session?.view.superview === stage else { return }
+            // Some cartridges read saves before WebKit finishes loading.
+            // Start the four seconds when this game is actually on screen.
+            if console.state == .playing { captureNotice.showImport(count) }
+            else { pendingImport = count }
+        }
         stage.addSubview(session.view, positioned: .below, relativeTo: homeView)
         resizeContent()
     }
@@ -157,6 +166,11 @@ final class ConsoleWindow: NSWindowController, NSWindowDelegate {
     func stateChanged() {
         let playing = console.state == .playing
         playerHint.clear()
+        if !playing { captureNotice.dismissImport() }
+        else if let count = pendingImport {
+            pendingImport = nil
+            captureNotice.showImport(count)
+        }
         homeView.isHidden = playing
         window?.isMovableByWindowBackground = !playing && console.reader == nil
         window?.title = playing ? (console.session?.game.title ?? "TeleOS") : "TeleOS Game Console"

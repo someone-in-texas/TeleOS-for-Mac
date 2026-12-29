@@ -133,7 +133,7 @@ extension ConsoleWindow {
     /// Ask the compositor only for the TeleOS window owned by this process.
     /// Never enumerate all windows or fall back to a display-wide capture.
     @available(macOS 14.4, *)
-    func windowImage(_ area: CGRect) async throws -> CGImage? {
+    func currentWindowImage(_ area: CGRect) async throws -> CGImage? {
         guard let window else { return nil }
         let winID = CGWindowID(window.windowNumber)
         let size = homeView.convertToBacking(area).size
@@ -142,7 +142,7 @@ extension ConsoleWindow {
         guard
             let own = mine.windows.first(where: {
                 $0.windowID == winID && $0.owningApplication?.processID == identity
-            }), !homeView.isHidden, window.attachedSheet == nil
+            }), !homeView.isHidden || console.testing, window.attachedSheet == nil
         else { return nil }
         let filter = SCContentFilter(desktopIndependentWindow: own)
         let config = SCStreamConfiguration()
@@ -154,6 +154,14 @@ extension ConsoleWindow {
         config.includeChildWindows = false
         let image = try await SCScreenshotManager.captureImage(contentFilter: filter, configuration: config)
         guard image.width == config.width, image.height == config.height else { return nil }
+        return image
+    }
+
+    @available(macOS 14.4, *)
+    func windowImage(_ area: CGRect) async throws -> CGImage? {
+        guard let window, !homeView.isHidden, let image = try await currentWindowImage(area), !homeView.isHidden
+        else { return nil }
+        let size = homeView.convertToBacking(area).size
         if window.styleMask.contains(.fullScreen) { return image }
 
         // Full-size content extends beneath the title-bar controls and into
@@ -210,6 +218,7 @@ private struct CaptureCard: View {
     var title = ""
     var image: CGImage?
     var success = true
+    var detail: String?
     var body: some View {
         GeometryReader { area in
             let s = area.size.width / 350
@@ -223,8 +232,13 @@ private struct CaptureCard: View {
                     Image(systemName: success ? "checkmark.circle.fill" : "exclamationmark.triangle.fill")
                         .font(.system(size: 26 * s)).foregroundStyle(success ? Color.ice : .amber)
                 }
-                Text(title).font(.system(size: 21 * s, weight: .semibold, design: .rounded))
-                    .lineLimit(1).minimumScaleFactor(0.75)
+                VStack(alignment: .leading, spacing: 3 * s) {
+                    Text(title).font(.system(size: 21 * s, weight: .semibold, design: .rounded))
+                    if let detail {
+                        Text(detail).font(.system(size: 17 * s, weight: .semibold, design: .rounded))
+                            .foregroundStyle(Color.mist)
+                    }
+                }.lineLimit(1).minimumScaleFactor(0.75)
             }
             .foregroundStyle(.white)
             .padding(.horizontal, 15 * s)
@@ -257,17 +271,29 @@ final class CaptureNotice: NSView {
         frame = NSRect(x: area.minX + 28 * s, y: area.maxY - 104 * s, width: 350 * s, height: 78 * s).integral
     }
 
-    func show(_ text: String, _ image: CGImage?, _ success: Bool) {
+    func showImport(_ count: Int) {
+        show(count == 1 ? "1 save imported" : "\(count) saves imported", nil, true,
+             detail: count == 1 ? "Original kept" : "Originals kept")
+    }
+
+    func dismissImport() {
+        if card.rootView.detail != nil { isHidden = true }
+    }
+
+    func show(_ text: String, _ image: CGImage?, _ success: Bool, detail: String? = nil) {
         ticket += 1
         let current = ticket
-        card.rootView = CaptureCard(title: text, image: image, success: success)
+        card.rootView = CaptureCard(title: text, image: image, success: success, detail: detail)
         isHidden = false
+        let announcement = detail.map { text + ". " + $0 } ?? text
+        setAccessibilityLabel(announcement)
         NSAccessibility.post(
             element: self, notification: .announcementRequested,
             userInfo: [
-                .announcement: text, .priority: NSAccessibilityPriorityLevel.medium.rawValue,
+                .announcement: announcement, .priority: NSAccessibilityPriorityLevel.medium.rawValue,
             ])
-        DispatchQueue.main.asyncAfter(deadline: .now() + (success ? 1.6 : 3)) { [weak self] in
+        let duration = detail != nil ? 4 : (success ? 1.6 : 3)
+        DispatchQueue.main.asyncAfter(deadline: .now() + duration) { [weak self] in
             guard let self, self.ticket == current else { return }
             self.isHidden = true
             self.card.rootView = CaptureCard()

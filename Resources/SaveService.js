@@ -40,6 +40,32 @@ function saveService(host) {
     chains.set(slot,{ id:ack.saveId, predecessors, tip:ack.token })
     return ack
   }
+  function adoptionPrompt(c, info) {
+    const { damaged, unsupported, recovered } = info.issues
+    const reason = []
+    if (info.sourceChanged) reason.push('Only continue if you trust this replacement game. It can read your saves.')
+    if (damaged.length) reason.push(damaged.join(', ') + ' may be damaged.')
+    if (unsupported.length) reason.push(unsupported.join(', ') +
+      (unsupported.length === 1 ? ' uses' : ' use') + ' a format this version cannot read.')
+    if (!info.adopted && info.blocked) reason.push(info.blocked === 1 ?
+      'New saves cannot use that slot.' : 'New saves cannot use those slots.')
+    if (recovered.length) reason.push('TeleOS could only read some copies of ' + recovered.join(', ') + '.')
+    if (info.adopted) {
+      if (info.changed) reason.push('The original files changed. Your current saves will stay active.')
+      if (info.readable) reason.push('Continue keeps the readable changes as pinned copies in History.')
+    } else {
+      if (info.readable) reason.push('Continue copies ' + info.readable +
+        (info.readable === 1 ? ' readable file' : ' readable files') + ' into Save Data.')
+      else reason.push('No files can be imported. Continue uses Save Data for new progress.')
+      reason.push('Cancel keeps using the original files.')
+    }
+    if (info.sources.length) reason.push(info.sources.join(' · ') + '.')
+    if (validator.slotKind(c,4) === 'calendar')
+      reason.push('Mindfulness dates and activities are separate calendar files included in Back Up All Saves.')
+    if (info.changed) reason.push('Original files stay in place. Older versions may show outdated progress.')
+    return { ask:'adopt', info, title:info.sourceChanged ? 'Review this installation' : 'Review saved progress',
+      reason:reason.join(' '), accept:'Continue' }
+  }
   function message(state, text, confirmed) {
     check(state.phase === 'live', 'BUSY')
     const request = input(state,text)
@@ -59,17 +85,7 @@ function saveService(host) {
       check(!state.adopted && !state.legacy, 'STALE')
       const info = db.review(c,request.values,state.inspected)
       if (request.method === 'inventory') {
-        if (info.needsApproval && !confirmed) {
-          return { ask: 'adopt', info, title: info.adopted ? 'Review this installation' : 'Use Save Data?',
-            reason: info.readable + ' readable · ' + info.blocked + ' protected · ' + info.changed + ' changed. ' +
-              (info.sources.length ? info.sources.join(' · ') + '. ' : '') +
-              (validator.slotKind(c,4) === 'calendar' ?
-                'Mindfulness dates and activities are separate calendar files included in Back Up All Saves. ' : '') +
-              (info.sourceChanged ? 'Only continue if you trust this replacement game. It can read your saves. ' : '') +
-              (info.adopted ? 'Keep changes to old files as pinned copies in History. ' :
-                'New progress will use Save Data. Cancel keeps the original files active. ') +
-              'Original files stay in place. Older versions may show outdated progress.', accept:'Continue' }
-        }
+        if (info.needsApproval && !info.automatic && !confirmed) return adoptionPrompt(c,info)
         state.consent = info.digest
       } else {
         check(state.consent && info.digest === state.consent,'STALE')
@@ -77,6 +93,7 @@ function saveService(host) {
         state.adopted = true
       }
       delete state.inspected
+      if (state.adopted && info.automatic) return { value:true, imported:info.readable }
       return { value: true }
     }
     if (request.method === 'write') return { value:write(state, request,false) }

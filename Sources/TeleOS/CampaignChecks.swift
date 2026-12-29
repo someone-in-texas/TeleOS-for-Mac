@@ -30,34 +30,78 @@ extension ConsoleChecks {
             throw CartridgeError("Missing bundled campaign")
         }
         let mode = args[0]
+        let automatic = mode == "clean" || mode == "reopen"
         let adoption = ["cancel", "adopt", "repeat", "changed", "erase", "verify"].contains(mode)
-        guard adoption || mode == "read" || mode == "write" else { throw SaveError("INVALID") }
-        let profile = SaveProfile(root: adoption ? directory.appendingPathComponent("cutover") : directory)
+        guard automatic || adoption || mode == "read" || mode == "write" else { throw SaveError("INVALID") }
+        let profile = SaveProfile(root: automatic ? directory.appendingPathComponent("clean") :
+            adoption ? directory.appendingPathComponent("cutover") : directory)
         let session = try GameSession(
             game: comet, frames: Array(repeating: nil, count: 4), immersive: !adoption,
             store: WKWebsiteDataStore(forIdentifier: id), profile: profile)
-        var prompts: [String] = []
+        var prompts: [SaveVault.Object] = []
         if adoption {
             session.saves?.canConfirm = { true }
-            session.saves?.decisionForChecks = { action in
-                prompts.append(action)
+            session.saves?.decisionForChecks = { prompt in
+                prompts.append(prompt)
                 return mode != "cancel"
             }
         }
         let web = session.view
         let scale = host.window?.backingScaleFactor ?? 1
         let tv = args[0] == "read"
-        let size = tv ? CGSize(width: 3840 / scale, height: 2160 / scale) : CGSize(width: 850, height: 480)
+        let size = automatic ? CGSize(width: 1440, height: 810) :
+            tv ? CGSize(width: 3840 / scale, height: 2160 / scale) : CGSize(width: 850, height: 480)
+        if automatic {
+            if CommandLine.arguments.contains("--offscreen") { installTestClock(web.configuration) }
+            host.console.displayMode(fullscreen: true)
+            host.console.state = .loading
+            host.window?.setContentSize(NSSize(width: size.width, height: size.height + 28))
+            session.didLoad = { [weak web] in
+                // Hold the first launch on the loading screen until the
+                // import has completed. Reopen in the usual order.
+                guard mode != "clean" else { return }
+                host.console.state = .playing
+                host.window?.makeFirstResponder(web)
+            }
+        }
+        host.attach(session)
         web.frame = CGRect(origin: .zero, size: size)
-        host.window?.contentView?.addSubview(web, positioned: .below, relativeTo: host.homeView)
+        var receipts: [Int] = []
+        var focusChanged = false
+        let present = session.saves?.imported
+        session.saves?.imported = { count in
+            let responder = host.window?.firstResponder
+            receipts.append(count)
+            present?(count)
+            if host.window?.firstResponder !== responder { focusChanged = true }
+        }
         session.load()
         try await wait("Persistent Comet Run") { session.ready }
         try await webWait(web, "document.body.dataset.page === 'title' && !document.body.ariaBusy")
+        try require(receipts == (mode == "clean" ? [1] : []) && !focusChanged, "Unexpected import notice or focus change")
+        if automatic {
+            if mode == "clean" {
+                try require(host.captureNotice.isHidden, "The notice expired on the loading screen")
+                host.console.state = .playing
+                host.window?.makeFirstResponder(web)
+            }
+            try await checkCleanPilots(host, session, first: mode == "clean")
+            await withCheckedContinuation { continuation in session.close { continuation.resume() } }
+            print("PASS pilot migration (\(mode)), immersive play, correct receipt count and original preserved")
+            return
+        }
         if adoption {
             try await checkLegacyPilots(mode, web, profile)
             await withCheckedContinuation { continuation in session.close { continuation.resume() } }
             let expected = ["cancel", "adopt", "changed"].contains(mode) ? ["adopt"] : (mode == "erase" ? ["erase"] : [])
-            try require(prompts == expected, "Unexpected pilot confirmation")
+            try require(prompts.compactMap { $0["ask"] as? String } == expected, "Unexpected pilot confirmation")
+            if let prompt = prompts.first, expected == ["adopt"] {
+                let alert = GameSaveLink.reviewAlert(prompt)
+                alert.layout()
+                try require(alert.buttons.map(\.title) == ["Cancel", "Continue"] &&
+                    alert.window.defaultButtonCell === alert.buttons[0].cell &&
+                    alert.window.initialFirstResponder === alert.buttons[0], "Review must start on Cancel")
+            }
             print("PASS pilot migration (\(mode)), protected originals and reservations")
             return
         }
@@ -116,11 +160,9 @@ extension ConsoleChecks {
                 """)
             print("PASS 4K output with adaptive flight resolution and full-size HUD")
             // This synthetic origin is also used by a fresh managed profile.
-            // Recreate three pre-upgrade keys and leave them on disk for it.
+            // Leave one clean pilot and unrelated local data on disk for it.
             _ = try await js(web, """
                 localStorage.setItem(Circuit.slotKey(0), JSON.stringify(Circuit.pilot('River')))
-                localStorage.setItem(Circuit.slotKey(1), 'broken')
-                localStorage.setItem(Circuit.slotKey(2), JSON.stringify({...Circuit.pilot('Future'),circuit:9}))
                 localStorage.setItem('record', '1234')
                 localStorage.setItem('comet.race.test', 'local')
                 """)
@@ -130,6 +172,52 @@ extension ConsoleChecks {
             session.close { continuation.resume() }
         }
         print("PASS six named files with checkpoints (\(args[0]))")
+    }
+
+    private static func checkCleanPilots(_ host: ConsoleWindow, _ session: GameSession, first: Bool) async throws {
+        let web = session.view, notice = host.captureNotice
+        let valid = try await web.callAsyncJavaScript("""
+            const rows = await TeleOS.saves.list()
+            return rows.map(r=>r.status).join() === 'ready,empty,empty,empty,empty,empty' &&
+              (await TeleOS.saves.read(1)).entry.payload.name === 'River' &&
+              localStorage.getItem(Circuit.slotKey(0)) === JSON.stringify(Circuit.pilot('River')) &&
+              localStorage.getItem('record') === '1234' && localStorage.getItem('comet.race.test') === 'local'
+            """, arguments:[:], in:nil, contentWorld:.page)
+        try require(valid as? Bool == true && session.immersive && !host.console.allowsDesktop,
+                    "Clean import needed the desktop, lost a pilot or changed the original")
+        if first {
+            try require(!notice.isHidden && notice.accessibilityLabel() == "1 save imported. Original kept" &&
+                notice.hitTest(NSPoint(x: notice.frame.midX, y: notice.frame.midY)) == nil &&
+                host.window?.attachedSheet == nil && NSApp.modalWindow == nil, "Import receipt text or focus")
+            try await pause(0.3)
+            try capture(notice, "saves-import-notice")
+            if !quick, #available(macOS 14.4, *),
+               let frame = try? await host.currentWindowImage(host.homeView.bounds) {
+                let game = web.convertToBacking(web.bounds)
+                let area = CGRect(x: 0, y: CGFloat(frame.height) - game.height, width: game.width, height: game.height)
+                if let image = frame.cropping(to: area) {
+                    try NSBitmapImageRep(cgImage: image).representation(using: .png, properties: [:])?
+                        .write(to: folder.appendingPathComponent("saves-import.png"))
+                }
+            }
+            var pad = PadState()
+            pad.buttons[1] = 1
+            session.input([GamepadFrame(index: 0, id: "Test Gamepad", state: pad, switchLayout: true)])
+            _ = try await js(web, "window.advanceTestDisplay?.(2)")
+            try await webWait(web, "document.getElementById('file0').textContent.includes('River')")
+            session.input([nil])
+            try require(!notice.isHidden, "Controller input did not reach the game while the notice was visible")
+            try await wait("automatic receipt dismissal") { notice.isHidden }
+            try require(!session.suspended && host.console.state == .playing, "Import interrupted play")
+        } else {
+            try require(notice.isHidden, "Repeated the first import on reopening")
+            // A fresh managed profile must ask about this mixed set.
+            _ = try await js(web, """
+                localStorage.setItem(Circuit.slotKey(1), 'broken')
+                localStorage.setItem(Circuit.slotKey(2), JSON.stringify({...Circuit.pilot('Future'),circuit:9}))
+                """)
+            try await settleLegacyFixture(web, name:"River")
+        }
     }
 
     private static func checkLegacyPilots(_ mode: String, _ web: WKWebView, _ profile: SaveProfile) async throws {
@@ -200,7 +288,7 @@ extension ConsoleChecks {
         c.play(comet)
         let live = try await playing(c, id: comet.id)
         let web = live.view
-        live.saves?.decisionForChecks = { $0 == "erase" }
+        live.saves?.decisionForChecks = { $0["ask"] as? String == "erase" }
         func saved(_ test: String) async throws {
             try await webWait(web, "!document.body.ariaBusy")
             let result = try await web.callAsyncJavaScript(
