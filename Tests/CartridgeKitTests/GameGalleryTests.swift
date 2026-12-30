@@ -118,7 +118,7 @@ struct GameGalleryTests {
         let upgraded = try #require(try restore(original))
         #expect(upgraded.reviewed == seed)
         #expect(upgraded.arrivals.map(\.id) == [first])
-        #expect(upgraded.catalog.version == "1.2.2")
+        #expect(upgraded.catalog.version == "1.2.3")
         #expect(try GameGallery.restore(upgraded.record, in: shops)?.arrivals.map(\.id) == [first])
         object["version"] = "1.1.0"
         object["digest"] = "85b35475c021d7ad96bdcddb387c5af02f51aa1ac8dff93d5c31a6c077f58ef1"
@@ -132,7 +132,7 @@ struct GameGalleryTests {
         #expect(try restore(former) == nil)
         object["digest"] = "b318853b366a370960ce736dd330f2c5038328df0bacd34b69f634efacecc857"
         let updated = try #require(try restore(former))
-        #expect(updated.reviewed == seed && updated.catalog.version == "1.2.2")
+        #expect(updated.reviewed == seed && updated.catalog.version == "1.2.3")
         #expect(updated.arrivals.map(\.id) == [first])
         #expect(try restore(legacy) == nil)
         #expect(try restore(original) == nil)
@@ -141,8 +141,16 @@ struct GameGalleryTests {
         #expect(try restore(last) == nil)
         object["digest"] = "4d267e6694464052a7719f3bf71b7255686cd6e75290cc682ef496fb2d197608"
         let refreshed = try #require(try restore(last))
-        #expect(refreshed.reviewed == seed && refreshed.catalog.version == "1.2.2")
+        #expect(refreshed.reviewed == seed && refreshed.catalog.version == "1.2.3")
         #expect(refreshed.arrivals.map(\.id) == [first])
+        object["version"] = "1.2.2"
+        let previous = "1a9021fcd656c63bcdce39b9383766e200dcd0e9"
+        #expect(try restore(previous) == nil)
+        object["digest"] = "332a852eb11746e38283e3b41b862992fca617e25747386c969a12cda69862f6"
+        let latest = try #require(try restore(previous))
+        #expect(latest.reviewed == seed && latest.catalog.version == "1.2.3")
+        #expect(latest.arrivals.map(\.id) == [first])
+        #expect(try restore(last) == nil)
         object["version"] = "1.0.0"
         object["digest"] = String(repeating: "c", count: 64)
         #expect(try restore(original) == nil)

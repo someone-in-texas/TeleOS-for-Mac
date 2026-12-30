@@ -3,7 +3,7 @@
   <id>org.teleos.game-gallery</id>
   <name>TeleOS Game Gallery</name>
   <publisher>TeleOS</publisher>
-  <version>1.2.2</version>
+  <version>1.2.3</version>
   <updatePolicy>version</updatePolicy>
   <description>Free games for TeleOS, handpicked for evenings on the couch. Play solo or bring a few friends.</description>
   <theme>
@@ -17,7 +17,7 @@
     <cartridge id="games.soccer-breaker">
       <repository>https://github.com/someone-in-texas/Soccer-Breaker-for-TeleOS</repository>
       <identity owner="225304264" repository="1507639278"/>
-      <commit>a452280381d06c966d22cab56289119d7749ce2e</commit>
+      <commit>7596ba82f34f520da281e600c9d000d0b6c1422c</commit>
       <label>Soccer Breaker: Rebound</label>
       <genre>Arcade</genre>
       <description>Crack a tile and steer through the gap before the ball gets away. Hunt for stars across 100 rooms, play a tune with the ball or take on friends in Fuseball.</description>
@@ -34,7 +34,7 @@
     <cartridge id="games.lantern-isles">
       <repository>https://github.com/someone-in-texas/Lantern-Isles-For-TeleOS</repository>
       <identity owner="225304264" repository="1504416979"/>
-      <commit>d4ac3f723242cdecbdf9a82c9199d0fcd1f2afa0</commit>
+      <commit>2f9289ecaa21452de769353666e218755a12908c</commit>
       <label>Lantern Isles</label>
       <genre>Exploration &amp; puzzles</genre>
       <description>Carry a lantern across six quiet shores. Solve a puzzle by the water, visit a sleepy neighbor or set sail under the stars.</description>
@@ -64,7 +64,7 @@
     <cartridge id="games.splitstone">
       <repository>https://github.com/someone-in-texas/Splitstone-for-TeleOS</repository>
       <identity owner="225304264" repository="1504420840"/>
-      <commit>10acb3381a3f67473cc10a5c651765eace8773bf</commit>
+      <commit>9e7d01e50090ee59ba73647827f628611b02baa5</commit>
       <label>Splitstone</label>
       <genre>Co-op puzzle platformer</genre>
       <description>Four little rocks have a friend to find. Raise bridges and spring across gaps together, or swap between all four on your own.</description>
@@ -79,7 +79,7 @@
     <cartridge id="games.sustain">
       <repository>https://github.com/someone-in-texas/Sustain</repository>
       <identity owner="225304264" repository="1502881953"/>
-      <commit>6b060f2011ce1a103cc8675ef20f6493ad11b067</commit>
+      <commit>21419a238a4b88831342f596cedee27f9b76cce3</commit>
       <label>Sustain</label>
       <genre>Musical adventure</genre>
       <description>Your train is late in Bellweather, Colorado. Record a tune on the station piano and follow the road past the motel as the sun sets.</description>
@@ -95,11 +95,11 @@
   <collection name="Couch multiplayer">
     <cartridge id="games.soccer-breaker">
       <repository>https://github.com/someone-in-texas/Soccer-Breaker-for-TeleOS</repository>
-      <commit>a452280381d06c966d22cab56289119d7749ce2e</commit>
+      <commit>7596ba82f34f520da281e600c9d000d0b6c1422c</commit>
     </cartridge>
     <cartridge id="games.splitstone">
       <repository>https://github.com/someone-in-texas/Splitstone-for-TeleOS</repository>
-      <commit>10acb3381a3f67473cc10a5c651765eace8773bf</commit>
+      <commit>9e7d01e50090ee59ba73647827f628611b02baa5</commit>
     </cartridge>
     <cartridge id="teleos.comet-run">
       <repository>https://github.com/someone-in-texas/Comet-Run-for-TeleOS</repository>
@@ -109,11 +109,11 @@
   <collection name="Unwind">
     <cartridge id="games.sustain">
       <repository>https://github.com/someone-in-texas/Sustain</repository>
-      <commit>6b060f2011ce1a103cc8675ef20f6493ad11b067</commit>
+      <commit>21419a238a4b88831342f596cedee27f9b76cce3</commit>
     </cartridge>
     <cartridge id="games.lantern-isles">
       <repository>https://github.com/someone-in-texas/Lantern-Isles-For-TeleOS</repository>
-      <commit>d4ac3f723242cdecbdf9a82c9199d0fcd1f2afa0</commit>
+      <commit>2f9289ecaa21452de769353666e218755a12908c</commit>
     </cartridge>
   </collection>
 </shop>
