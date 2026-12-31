@@ -252,6 +252,7 @@ extension ShopScreen {
     }
 
     func statusSymbol(_ item: ShopEntry) -> String {
+        if store.catalog?.pendingSource(for: item) != nil { return "arrow.triangle.branch" }
         if store.requiredUpgrade(item) != nil { return "lock.fill" }
         if store.update(item) != nil { return "arrow.down.circle.fill" }
         if let id = item.packageID, item.kind == .game, console.session?.game.id == id {

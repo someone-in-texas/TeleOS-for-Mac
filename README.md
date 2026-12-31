@@ -2,7 +2,7 @@
 
 [Official website · teleos.games](https://teleos.games/)
 
-Turn a Mac into a living-room console. Pick a game, play solo or with friends, and press Home to suspend and resume. Comet Run and two controller profiles are included. Open [Discover](#browse-shops) to browse free games in the [TeleOS Game Gallery](https://teleos.games/game-gallery/). See [what’s new in TeleOS 3.0.2](docs/releases/v3.0.2.md).
+Turn a Mac into a living-room console. Pick a game, play solo or with friends, and press Home to suspend and resume. Comet Run and two controller profiles are included. Open [Discover](#browse-shops) to browse free games in the [TeleOS Game Gallery](https://teleos.games/game-gallery/). See [what’s new in TeleOS 3.0.3](docs/releases/v3.0.3.md).
 
 On Windows or Linux? Try the [TeleOS Universal development preview](https://github.com/someone-in-texas/TeleOS-Universal).
 
@@ -271,7 +271,7 @@ For a manual import, choose **From GitHub** for a trusted repository with a read
 
 Open **Developer Log** through Game Details or All Games to read the latest local HTML. For games without a log, All Games shows a disabled **No log** row. The Game menu and keyboard shortcut also respect availability. Press ⌘R or X to reload an open log. On a controller, Up and Down scroll, Left and Right move between links, A activates, and B goes back. Opening a log leaves play order and game time alone.
 
-For the console’s own release notes, choose **Settings → Help & About → TeleOS Developer Log**. The first entry shows the installed version and build number. The notes work offline and in full screen. **Done**, B or Escape returns to the same Settings row.
+For the console’s own release notes, choose **Settings → Help & About → TeleOS Developer Log**. The page opens on the installed version and build. Press Up or Down to browse earlier versions, or use the shoulder buttons to skip five at a time. The notes work offline and in full screen. **Done**, B or Escape returns to the same Settings row.
 
 [Read the cartridge specification](CARTRIDGE-SPEC.md) for covers, current developer logs, standalone browser support, controller limits and lifecycle hooks.
 
@@ -319,6 +319,8 @@ Use a keyboard or mouse in a normal window to manage sources or review downloads
 **⌘R** checks the selected shop. With automatic checks enabled, TeleOS refreshes a small number of stale shops and featured covers in the background after Home appears. Open a listing for its screenshots. The last verified catalog and cached previews remain available offline. See [updates and privacy](docs/UPDATES.md).
 
 ### Install with a controller
+
+If a listing says **Source Change Pending**, choose **Review New Source** to compare repositories. You can return later and keep playing. An installed game needs a [second review to change its update source](docs/UPDATES.md#review-a-source-change).
 
 The included **TeleOS Game Gallery is trusted by default**. You can install a game or take its next update without leaving full screen.
 

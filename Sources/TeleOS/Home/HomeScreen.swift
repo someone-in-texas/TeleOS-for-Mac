@@ -91,6 +91,8 @@ struct HomeScreen: View {
                         transitionScreen(l)
                     } else if console.inSettings {
                         SettingsScreen(console: console, l: l)
+                    } else if case .teleOSLog = console.panel {
+                        TeleOSDeveloperLog(console: console, l: l)
                     } else if case .shops = console.panel {
                         ShopScreen(console: console, store: console.shops, l: l)
                             .transition(.identity)

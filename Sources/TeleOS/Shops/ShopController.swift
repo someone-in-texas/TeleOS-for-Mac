@@ -13,10 +13,23 @@ struct ControllerPrompt {
     var armed = false
     var working = false
     var detailsPage: Int?
+    var move: ShopSourceReview?
 
     /// The summary can shorten a branch or a deeply nested folder. Give
     /// every value an unabridged, read-only page before confirmation.
     var lines: [String] {
+        if let move {
+            return move.details.flatMap { line -> [String] in
+                var rest = line[...]
+                var result = [String]()
+                while !rest.isEmpty {
+                    let part = rest.prefix(rest.prefix(84).allSatisfy(\.isASCII) ? 84 : 44)
+                    result.append(String(part))
+                    rest = rest.dropFirst(part.count)
+                }
+                return result
+            }
+        }
         guard let review else { return [] }
         let package = review.receipt
         let shop = review.shop
@@ -222,6 +235,10 @@ extension ShopStore {
 
     func confirmInput(_ input: ConsoleAction, player: Int) {
         guard let prompt = controllerPrompt, inputPlayer == player, let console else { return }
+        if prompt.decision.sourceReview != nil, player != prompt.player {
+            cancelControllerConsent()
+            return
+        }
         if input == .back || input == .home {
             cancelControllerConsent()
             return
@@ -231,7 +248,7 @@ extension ShopStore {
             cancelControllerConsent()
             return
         }
-        if input == .details, prompt.review != nil {
+        if input == .details, prompt.review != nil || prompt.move != nil {
             controllerPrompt?.choseInstall = false
             controllerPrompt?.detailsPage = prompt.detailsPage == nil ? 0 : nil
             console.hub.releaseInputs()
@@ -255,7 +272,8 @@ extension ShopStore {
         }
         guard input == .select, console.hub.isConfirmPress(player) else { return }
         guard prompt.choseInstall, let item = selected,
-            canUseNetwork || (current?.reviewed == nil && item.release == nil)
+            canUseNetwork || (prompt.move != nil && fixtureClient != nil)
+                || (current?.reviewed == nil && item.release == nil)
         else {
             cancelControllerConsent()
             return
@@ -271,6 +289,10 @@ extension ShopStore {
             }
             do {
                 try authorize(prompt.decision)
+                if let review = prompt.move {
+                    try await finishMove(review, decision: prompt.decision)
+                    return
+                }
                 if let game = prompt.decision.trustedGame {
                     try await installTrustedGame(game, decision: prompt.decision)
                     return
@@ -285,8 +307,12 @@ extension ShopStore {
                 let client = GameGallery.recognizes(review.shop) ? base.requiringPublicSources() : base
                 try await activate(client, release: package, pin: pin, previous: nil, decision: prompt.decision)
             } catch is CancellationError {
-                tell("Installation canceled")
+                tell(prompt.move == nil ? "Installation canceled" : "Source review canceled")
             } catch {
+                if prompt.move != nil {
+                    tell(Task.isCancelled ? "Source review canceled" : Self.failure(error))
+                    return
+                }
                 tell(
                     Task.isCancelled
                         ? "Installation canceled"
@@ -300,6 +326,11 @@ extension ShopStore {
             let prompt = controllerPrompt, decision == prompt.decision,
             console.hub.connection(for: prompt.player) == prompt.connection, !loading, !refreshing.contains(source)
         else { throw CancellationError() }
+        if let request = decision.sourceReview {
+            guard request.offer.allowsController, prompt.review == nil,
+                prompt.move == nil || prompt.move?.offer == request.offer else { throw CancellationError() }
+            return
+        }
         if decision.trustedGame != nil {
             // authorize(_:) already rechecked the saved trust and exact offer.
             guard prompt.review == nil else { throw CancellationError() }

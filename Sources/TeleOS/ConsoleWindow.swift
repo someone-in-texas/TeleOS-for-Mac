@@ -2,6 +2,31 @@ import AppKit
 import CartridgeKit
 import SwiftUI
 
+#if DEBUG
+/// Keep test sheets off the desktop too. The live window and every non-hidden
+/// check retain AppKit's regular positioning and interaction.
+private final class TestableWindow: NSWindow {
+    override func beginSheet(_ sheetWindow: NSWindow,
+                             completionHandler handler: ((NSApplication.ModalResponse) -> Void)? = nil) {
+        if alphaValue == 0 && ignoresMouseEvents {
+            sheetWindow.alphaValue = 0
+            sheetWindow.ignoresMouseEvents = true
+            sheetWindow.animationBehavior = .none
+        }
+        super.beginSheet(sheetWindow, completionHandler: handler)
+    }
+
+    override func constrainFrameRect(_ frameRect: NSRect, to screen: NSScreen?) -> NSRect {
+        if alphaValue == 0 && ignoresMouseEvents {
+            return NSRect(origin: NSPoint(x: -50_000, y: -50_000), size: frameRect.size)
+        }
+        return super.constrainFrameRect(frameRect, to: screen)
+    }
+}
+#else
+private typealias TestableWindow = NSWindow
+#endif
+
 @MainActor
 final class ConsoleWindow: NSWindowController, NSWindowDelegate {
     let console: Console
@@ -26,7 +51,7 @@ final class ConsoleWindow: NSWindowController, NSWindowDelegate {
         let visible = NSScreen.main?.visibleFrame ?? NSRect(x: 0, y: 0, width: 1440, height: 900)
         let width = floor(min(1440, visible.width * 0.88, visible.height * 1.51))
         let size = NSSize(width: width, height: ceil(width * 9 / 16))
-        let win = NSWindow(
+        let win = TestableWindow(
             contentRect: NSRect(origin: .zero, size: size),
             styleMask: [.titled, .closable, .resizable, .miniaturizable, .fullSizeContentView],
             backing: .buffered, defer: false)

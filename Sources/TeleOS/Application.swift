@@ -46,6 +46,13 @@ final class Application: NSObject, NSApplicationDelegate, NSMenuItemValidation {
         }
         if console.testing && CommandLine.arguments.contains("--offscreen") {
             NSApp.setActivationPolicy(.accessory)
+            #if DEBUG
+            if CommandLine.arguments.contains("--hidden") {
+                host.window?.alphaValue = 0
+                host.window?.ignoresMouseEvents = true
+                host.window?.setFrameOrigin(NSPoint(x: -50_000, y: -50_000))
+            }
+            #endif
             host.window?.orderBack(nil)
         } else {
             host.show()

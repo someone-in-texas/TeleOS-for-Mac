@@ -102,6 +102,17 @@ extension Console {
             shops.handle(action, fromController: fromController)
             return
         }
+        if case .teleOSLog = panel, action != .home {
+            switch action {
+            case .back, .select: dismissPanel()
+            case .left, .up: showRelease(releaseIndex - 1)
+            case .right, .down: showRelease(releaseIndex + 1)
+            case .previous: showRelease(max(0, releaseIndex - 5))
+            case .next: showRelease(min(TeleOSRelease.all.count - 1, releaseIndex + 5))
+            default: break
+            }
+            return
+        }
         if case .gallery = panel, action != .home {
             if gallery.handle(action) {
                 dismissPanel()
@@ -248,6 +259,13 @@ extension Console {
         if suspended { present(.closeGame(launch: nil, fragment: nil)) }
     }
 
+    func showRelease(_ index: Int) {
+        guard case .teleOSLog = panel, TeleOSRelease.all.indices.contains(index),
+            index != releaseIndex, !changingMode else { return }
+        releaseIndex = index
+        audio.play(.move)
+    }
+
     func present(_ value: Panel) {
         guard atHome else { return }
         resetPointer()
@@ -258,6 +276,7 @@ extension Console {
         if case .updates = value { software.refresh(online: false) }
         if case .stats = value { stats.open(games) }
         if case .gallery = value { gallery.open() }
+        if case .teleOSLog = value { releaseIndex = 0 }
         panel = value
         row = choices.firstIndex(where: { $0.available(toPad: usingPad) }) ?? 0
         toast = nil

@@ -62,6 +62,7 @@ enum ShopAction: Equatable {
     case browse(String)
     case manage, refresh, add, addLocal, remove, switchShop, trust, permissions, approve
     case play, install, update, picture, info, log, access, retry
+    case pendingSources, reviewSource, changeChannel
 }
 
 struct ShopButton: Identifiable {
@@ -121,6 +122,9 @@ final class ShopStore: ObservableObject {
     @Published var controllerPrompt: ControllerPrompt?
     var inputPlayer: Int?
     var controllerJob: Task<Void, Never>?
+    #if DEBUG
+    var simulatedSourceClient: GitHubClient?
+    #endif
     @Published var wishlist: ShopWishlist
     var returnToWishlist: Int?
     @Published var errors: [String: String] = [:]
@@ -275,7 +279,8 @@ final class ShopStore: ObservableObject {
     }
 
     func update(_ entry: ShopEntry) -> String? {
-        guard case .repository(let repo) = entry.source, let item = package(entry),
+        guard catalog?.pendingSource(for: entry) == nil,
+            case .repository(let repo) = entry.source, let item = package(entry),
             repo.matches(item.source), let software = console?.software,
             let release = entry.release, (try? item.verify(release)) != nil
         else { return nil }
@@ -315,6 +320,11 @@ final class ShopStore: ObservableObject {
     }
 
     func status(_ entry: ShopEntry) -> String? {
+        if catalog?.pendingSource(for: entry) != nil { return "Source Change Pending" }
+        if let installed = package(entry), let shop = current?.reviewed,
+            catalog?.installationChange(for: installed, entry: entry, shop: shop) != nil {
+            return "Installed · Original update source"
+        }
         if let version = requiredUpgrade(entry) {
             return installed(entry) ? "Installed · Needs \(version)" : "TeleOS \(version)+"
         }
@@ -385,6 +395,7 @@ final class ShopStore: ObservableObject {
         }
         let fresh = arrivals
         add("New arrivals", entries.filter { fresh.contains($0.id) })
+        add("Source changes", entries.filter { catalog.pendingSource(for: $0) != nil }, "system/sources")
         add("Updates", entries.filter { update($0) != nil })
         add("Installed", entries.filter(installed))
         add("Multiplayer", entries.filter { ($0.package?.players?.upperBound ?? 0) > 1 })

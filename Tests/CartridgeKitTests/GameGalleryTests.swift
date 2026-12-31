@@ -75,7 +75,8 @@ struct GameGalleryTests {
             #expect(entry.identity != nil && entry.previews.isEmpty)
             #expect(entry.genre != nil && entry.summary != nil)
             #expect(entry.presentation.cover?.mode == .fallback && entry.presentation.artwork != nil)
-            #expect(entry.captions.count == (entry.packageID == "games.soccer-breaker" ? 6 : 4))
+            let counts = ["games.soccer-breaker": 7, "games.lantern-isles": 5]
+            #expect(entry.captions.count == counts[entry.packageID ?? "", default: 4])
             if entry.packageID == "games.sustain" {
                 #expect(entry.pictures.count == 4 && entry.presentation.screenshots?.source == .shop)
             } else {
@@ -99,61 +100,37 @@ struct GameGalleryTests {
         }
     }
 
-    @Test func onlyTheExactFormerSeedMigratesOfflineAndKeepsUnseenGames() throws {
-        let current = try GameGallery.bundled(in: shops)
-        let encoded = try JSONEncoder().encode(current.record)
-        var object = try #require(try JSONSerialization.jsonObject(with: encoded) as? [String: Any])
-        let first = current.catalog.entries[0].id
-        object["visited"] = current.catalog.entries.dropFirst().map(\.id)
-        object["version"] = "1.0.0"
-        object["digest"] = "d2bf3b8644411cae91eb0fe1abe5a0ab747e095c093adb5e01844bfbe0d026f8"
-        func restore(_ commit: String) throws -> ShopSubscription? {
-            let reviewed = try JSONEncoder().encode(revision(commit))
-            object["reviewed"] = try JSONSerialization.jsonObject(with: reviewed)
-            let record = try JSONDecoder().decode(
-                ShopSubscription.Record.self, from: JSONSerialization.data(withJSONObject: object))
-            return try GameGallery.restore(record, in: shops)
+    @Test func eachExactHistoricalSnapshotRecoversWithOriginalEvidenceAndVisits() throws {
+        let snapshots = try GameGallery.archive(in: shops)
+        #expect(snapshots.count == 13)
+        for entry in snapshots {
+            let catalog = try GameGallery.previous(entry, in: shops)
+            let old = try ShopSubscription(catalog, reviewed: revision(entry.commit))
+            var object = try #require(try JSONSerialization.jsonObject(
+                with: JSONEncoder().encode(old.record)) as? [String: Any])
+            object["visited"] = catalog.entries.dropFirst().map(\.id)
+            var history = try #require(object["history"] as? [String: [String: Any]])
+            // Older hosts did not record identity constraints separately.
+            for key in history.keys { history[key]?["identity"] = nil }
+            object["history"] = history
+            func restore() throws -> ShopSubscription? {
+                let record = try JSONDecoder().decode(
+                    ShopSubscription.Record.self, from: JSONSerialization.data(withJSONObject: object))
+                return try GameGallery.restore(record, in: shops)
+            }
+            let recovered = try #require(try restore())
+            #expect(recovered.catalog.version == entry.version)
+            #expect(recovered.catalog.manifestDigest == entry.digest)
+            #expect(recovered.reviewed == old.reviewed)
+            #expect(recovered.arrivals.map(\.id) == [catalog.entries[0].id])
+            #expect(recovered.record.history.values.allSatisfy { $0.identity != nil })
+            #expect(recovered.catalog.pendingSources.isEmpty)
+            object["digest"] = String(repeating: "f", count: 64)
+            #expect(try restore() == nil)
+            object["digest"] = entry.digest
+            object["version"] = "1.9"
+            #expect(try restore() == nil)
         }
-        let original = "8fc13f4f562d5efe2e1ae9e27205c29733e0fff3"
-        let upgraded = try #require(try restore(original))
-        #expect(upgraded.reviewed == seed)
-        #expect(upgraded.arrivals.map(\.id) == [first])
-        #expect(upgraded.catalog.version == "1.2.3")
-        #expect(try GameGallery.restore(upgraded.record, in: shops)?.arrivals.map(\.id) == [first])
-        object["version"] = "1.1.0"
-        object["digest"] = "85b35475c021d7ad96bdcddb387c5af02f51aa1ac8dff93d5c31a6c077f58ef1"
-        let legacy = "68b0440d763733f66d3e31f004d6ea4168243fb9"
-        let migrated = try #require(try restore(legacy))
-        #expect(migrated.arrivals.map(\.packageID) == ["games.soccer-breaker"])
-        #expect(try restore(original) == nil)
-        #expect(try restore(later) == nil)
-        object["version"] = "1.2.0"
-        let former = "b787ae33de420c4ab0c47ee071278cb2bbbc7076"
-        #expect(try restore(former) == nil)
-        object["digest"] = "b318853b366a370960ce736dd330f2c5038328df0bacd34b69f634efacecc857"
-        let updated = try #require(try restore(former))
-        #expect(updated.reviewed == seed && updated.catalog.version == "1.2.3")
-        #expect(updated.arrivals.map(\.id) == [first])
-        #expect(try restore(legacy) == nil)
-        #expect(try restore(original) == nil)
-        object["version"] = "1.2.1"
-        let last = "4be6c5bd381f4e9cb8ebd6fca56d5306b7027330"
-        #expect(try restore(last) == nil)
-        object["digest"] = "4d267e6694464052a7719f3bf71b7255686cd6e75290cc682ef496fb2d197608"
-        let refreshed = try #require(try restore(last))
-        #expect(refreshed.reviewed == seed && refreshed.catalog.version == "1.2.3")
-        #expect(refreshed.arrivals.map(\.id) == [first])
-        object["version"] = "1.2.2"
-        let previous = "1a9021fcd656c63bcdce39b9383766e200dcd0e9"
-        #expect(try restore(previous) == nil)
-        object["digest"] = "332a852eb11746e38283e3b41b862992fca617e25747386c969a12cda69862f6"
-        let latest = try #require(try restore(previous))
-        #expect(latest.reviewed == seed && latest.catalog.version == "1.2.3")
-        #expect(latest.arrivals.map(\.id) == [first])
-        #expect(try restore(last) == nil)
-        object["version"] = "1.0.0"
-        object["digest"] = String(repeating: "c", count: 64)
-        #expect(try restore(original) == nil)
     }
 
     @Test func missingOrSubstitutedBundleFilesCannotInheritTheReviewedRevision() throws {
@@ -167,6 +144,7 @@ struct GameGalleryTests {
             ("assets/soccer-breaker.webp", "sky.webp"), ("assets/sustain.webp", "sky.webp"),
             ("assets/sustain-motel.webp", "sky.webp"),
             ("assets/starlane.mp3", "moonglow.mp3"), (ShopCatalog.manifest, ""),
+            (ShopSourceMoves.filename, ""), ("NOTICE", ""),
         ] {
             let target = copy.appendingPathComponent(file)
             let original = try Data(contentsOf: target)
@@ -211,7 +189,8 @@ struct GameGalleryTests {
             <identity owner="52" repository="210"/>\(pin)</controller>
             """
         let approved = try folder.catalog(game + pad, version: "1")
-        var shop = try ShopSubscription(approved, reviewed: seed)
+        let prior = try revision(latest)
+        var shop = try ShopSubscription(approved, reviewed: prior)
         let next = try revision()
         let local = folder.root.appendingPathComponent("Game", isDirectory: true)
         try FileManager.default.createDirectory(at: local, withIntermediateDirectories: false)
@@ -239,7 +218,7 @@ struct GameGalleryTests {
             #expect(throws: CartridgeError.self) { try shop.refresh(candidate, reviewed: next) }
             #expect(throws: CartridgeError.self) { try shop.record.recovering(candidate, reviewed: next) }
         }
-        #expect(shop.reviewed == seed && shop.catalog.manifestDigest == approved.manifestDigest)
+        #expect(shop.reviewed == prior && shop.catalog.manifestDigest == approved.manifestDigest)
         #expect(try shop.refresh(folder.catalog(game + pad), reviewed: next))
     }
 
@@ -364,7 +343,7 @@ struct GameGalleryTests {
         let client = api(current, ancestor: later, packageAt: later).requiringPublicSources()
         let release = try await client.pinnedPackage(source: source, commit: later, kind: .game)
         #expect(release.revision.commit == later && release.info.shopListing?.minimumAge == 7)
-        var shop = try ShopSubscription(folder.catalog(), reviewed: seed)
+        var shop = try ShopSubscription(folder.catalog(), reviewed: revision(latest))
         let entry = try #require(shop.catalog.entries.first)
         let bytes = ShopResources.Preview(blobs: ["cartridge.xml": Data(manifest.utf8)], html: ["index.html"])
         let package = try ShopPackage(kind: .game, in: ShopResources(preview: bytes))

@@ -149,11 +149,31 @@ Use a plain public HTTPS address with no credentials, port, query, escapes or fr
 
 The [official shop](https://github.com/someone-in-texas/TeleOS-Game-Gallery) currently features games made by the TeleOS development team only. All official games are free. There is no purchase, account or age verification step. The team follows a [maintenance checklist](https://github.com/someone-in-texas/TeleOS-Game-Gallery/blob/main/MAINTAINERS.md) for source identity, reviewed revisions, media rights, installation, access and playability.
 
-The [bundled snapshot](Shops/Game%20Gallery/TeleOS-Shop.xml) contains the theme, catalog, credits, fallback covers and four screenshots of Sustain. The other listings load selected images from their reviewed repositories. A game already bundled with the console remains playable from its listing. The nested package path allows another build to install just that game.
+The [bundled snapshot](Shops/Game%20Gallery/TeleOS-Shop.xml) contains the theme, catalog, credits, fallback covers and four screenshots of Sustain. The other listings load selected images from their reviewed repositories. A game already bundled with the console remains playable from its listing. The catalog can also pin a game in a repository subdirectory.
 
 TeleOS verifies the included bytes and the [console’s source definition](Sources/CartridgeKit/GameGallery.swift). Refreshing or adding the Gallery checks the public GitHub address, numeric owner and repository IDs, branch and accepted history. A changed owner or recreated repository fails verification. The last good catalog remains available. Copying the XML, publisher name or artwork never gives another shop the official seal or permission to install.
 
-When updating the bundled snapshot, review the approved public revision and copy only the catalog, notice, three theme assets and referenced shop-owned images. Check the file lists in `scripts/build.sh` and `scripts/review-public.py`. Update the commit and hashes in the source definition and adjust the tests for intentional listing changes. Run `--validate-shop --gallery` against the new build to confirm the shipped snapshot offline. Use the Gallery’s separate upstream check for live public availability.
+When updating the bundled snapshot, review the approved public revision and copy only the catalog, its source moves, notice, three theme assets and referenced shop-owned images. Keep earlier catalog XML bytes with their exact revisions and digests in `Shops/GalleryHistory.json`. Check the allowlist in `scripts/build.sh`. Update the commit and hashes in the source definition and adjust the tests for intentional listing changes. Run `--validate-shop --gallery` against the new build to confirm the shipped snapshot offline. Use the Gallery’s separate upstream check for live public availability.
+
+## Move a listed game
+
+When a game moves to another GitHub repository or folder, keep its ID and change **every** placement to the same destination. Give the catalog a new version. Include the new numeric identity and the reviewed destination commit in `TeleOS-Shop.xml`. Leave the manifest at format 1. Put this separate `TeleOS-Source-Moves.xml` beside it in the **same commit**.
+
+```xml
+<sourceMoves format="1" shop="studio.shop">
+  <move id="studio.stars" kind="cartridge">
+    <from url="https://github.com/studio/old" owner="11" repository="31" subdirectory="Games/Stars"/>
+    <to url="https://github.com/studio/stars" owner="11" repository="32"/>
+    <reason>Stars moved to a separate repository.</reason>
+  </move>
+</sourceMoves>
+```
+
+Here the new game is at the repository root. Omit `subdirectory` for a root. Use the actual numeric GitHub owner and repository IDs at each end. Write a single declaration per move, even when several shelves include the game. Keep the chain in order and append later moves so a player can skip releases. A short plain-text explanation is optional.
+
+Validate the entire shop, then test a refresh from the old release in an isolated library. A declaration asks players to review a change. It grants no trust or installation rights. Older consoles can still parse the catalog, though they may need an upgrade to leave the previous source. Preserve subscriptions and caches. A local folder has no verified GitHub revision and cannot authorize a move.
+
+See [TeleOS Source Moves 1](https://github.com/someone-in-texas/TeleOS-Platform/blob/main/docs/SOURCE-MOVES.md) for identity checks, limits, forward history, controller eligibility and recovery.
 
 ## Describe an item in its package
 

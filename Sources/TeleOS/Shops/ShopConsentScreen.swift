@@ -10,11 +10,90 @@ struct ShopConsentScreen: View {
     private let ink = Color(red: 0.025, green: 0.067, blue: 0.15)
 
     var body: some View {
-        if let game = prompt.decision.trustedGame {
+        if let review = prompt.move {
+            sourceConfirmation(review)
+        } else if prompt.decision.sourceReview != nil {
+            ZStack {
+                ink
+                VStack(spacing: 22) {
+                    ProgressView().controlSize(.large)
+                    Text("Checking both sources…").font(.title)
+                    Text("B   Cancel").foregroundStyle(Color.mist)
+                }.foregroundStyle(.white)
+            }.frame(width: l.w, height: l.h).allowsHitTesting(false)
+        } else if let game = prompt.decision.trustedGame {
             gameConfirmation(game)
         } else if let review = prompt.review {
             approvedVersion(review)
         }
+    }
+
+    private func sourceConfirmation(_ review: ShopSourceReview) -> some View {
+        let change = review.offer.change
+        func location(_ point: ShopEndpoint) -> String {
+            point.source.slug + "  ·  " + (point.subdirectory ?? "Repository root")
+        }
+        return ZStack {
+            ink
+            VStack(alignment: .leading, spacing: 16) {
+                HStack {
+                    Label("TeleOS", systemImage: "lock.shield.fill").foregroundStyle(accent)
+                    Spacer()
+                    Label("Player \(prompt.player + 1)", systemImage: "gamecontroller.fill")
+                }
+                if let page = prompt.detailsPage {
+                    HStack {
+                        Text("Source details").font(.system(size: 40, weight: .bold, design: .rounded))
+                        Spacer()
+                        Text("\(page + 1) / \(prompt.pageCount)").monospacedDigit()
+                    }
+                    let lines = prompt.lines
+                    VStack(alignment: .leading, spacing: 10) {
+                        ForEach(Array(lines.indices.dropFirst(page * 11).prefix(11)), id: \.self) { i in
+                            Text(verbatim: lines[i]).font(.system(size: 20, weight: .medium, design: .monospaced))
+                                .lineLimit(1).minimumScaleFactor(0.55)
+                        }
+                    }.padding(28).frame(maxWidth: .infinity, alignment: .leading)
+                        .background(.white.opacity(0.08), in: RoundedRectangle(cornerRadius: 24))
+                    Spacer(minLength: 8)
+                    Text("← →   Page      B   Cancel      X   Return to confirmation").foregroundStyle(Color.mist)
+                } else {
+                    Text(review.offer.replacing ? "Switch the installed game’s update source?" : "Review new source")
+                        .font(.system(size: 42, weight: .bold, design: .rounded)).lineLimit(1).minimumScaleFactor(0.7)
+                    HStack {
+                        Text(verbatim: review.destination.info.title).font(.system(size: 30, weight: .bold, design: .rounded))
+                        Spacer()
+                        Text(verbatim: review.offer.name).foregroundStyle(accent)
+                    }.lineLimit(1).minimumScaleFactor(0.65)
+                    VStack(alignment: .leading, spacing: 11) {
+                        line("From", location(change.from))
+                        line("To", location(change.to))
+                        HStack {
+                            Label(review.ownership, systemImage: "person.crop.circle.badge.checkmark")
+                            Spacer()
+                            Text(verbatim: review.versionLine)
+                        }.foregroundStyle(accent).lineLimit(1).minimumScaleFactor(0.64)
+                    }.padding(22).frame(maxWidth: .infinity, alignment: .leading)
+                        .background(.white.opacity(0.08), in: RoundedRectangle(cornerRadius: 22))
+                    if let reason = review.explanation {
+                        Text(verbatim: "Shop’s explanation  “\(reason)”")
+                            .lineLimit(3).minimumScaleFactor(0.76).foregroundStyle(Color.mist)
+                    }
+                    Text(verbatim: review.scope).lineLimit(3).minimumScaleFactor(0.76)
+                    Spacer(minLength: 1)
+                    HStack(spacing: 24) {
+                        choice("Cancel", active: !prompt.choseInstall)
+                        choice(review.button, active: prompt.choseInstall)
+                        Spacer()
+                        Text("X   Details    ← →   Choose    B   Back    A   Select")
+                            .foregroundStyle(Color.mist).lineLimit(1).minimumScaleFactor(0.75)
+                    }
+                }
+            }
+            .font(.system(size: 21, weight: .semibold, design: .rounded))
+            .foregroundStyle(.white).frame(width: 1100, height: 630)
+            .scaleEffect(l.s).frame(width: l.w, height: l.h)
+        }.frame(width: l.w, height: l.h).clipped().allowsHitTesting(false)
     }
 
     private func gameConfirmation(_ game: ShopGameOffer) -> some View {
@@ -139,7 +218,8 @@ struct ShopConsentScreen: View {
 
     func choice(_ text: String, active: Bool) -> some View {
         Text(text).font(.system(size: 25, weight: .bold, design: .rounded))
-            .frame(width: 218, height: 65).foregroundStyle(active ? ink : Color.white)
+            .lineLimit(1).minimumScaleFactor(0.78)
+            .frame(width: prompt.move == nil ? 218 : 270, height: 65).foregroundStyle(active ? ink : Color.white)
             .background(active ? accent : Color.white.opacity(0.12), in: RoundedRectangle(cornerRadius: 18))
             .accessibilityAddTraits(active ? [.isButton, .isSelected] : .isButton)
     }

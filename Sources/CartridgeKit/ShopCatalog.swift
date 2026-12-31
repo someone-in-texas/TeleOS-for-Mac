@@ -59,11 +59,12 @@ public struct ShopCatalog: Identifiable, Sendable {
     private var budget: ShopResources.Budget
     /// Keep identity evidence across removal and reappearance. Retaining an
     /// old package here would also retain all its images outside the budget.
-    struct SourceRecord: Codable, Sendable {
+    struct SourceRecord: Codable, Sendable, Equatable {
         let kind: PackageKind
         let id: String?
         let pin: String?
         let review: InstallReceipt?
+        let identity: ShopIdentity?
 
         /// A reviewed commit stays verified when the preview is evicted.
         func requiresReview(of next: String?) -> Bool {
@@ -71,13 +72,15 @@ public struct ShopCatalog: Identifiable, Sendable {
             return next != pin && next != review?.revision.commit
         }
     }
-    private(set) var history: [String: SourceRecord] = [:]
+    var history: [String: SourceRecord] = [:]
+    let moves: ShopSourceMoves?
+    var sourceHistory: ShopSourceHistory?
 
     public init(at selection: URL) throws {
         try self.init(at: selection, savedManifest: nil)
     }
 
-    init(at selection: URL, savedManifest: Data?) throws {
+    init(at selection: URL, savedManifest: Data?, omitTheme: Bool = false) throws {
         let folder =
             selection.lastPathComponent == Self.manifest ? selection.deletingLastPathComponent() : selection
         let files = try ShopResources(root: folder)
@@ -107,7 +110,7 @@ public struct ShopCatalog: Identifiable, Sendable {
         version = try shop.requiredShopText("version", limit: 32)
         _ = try PackageVersion(version)
         updatePolicy = try shop.shopText("updatePolicy", limit: 16).map(UpdatePolicy.init(declaration:)) ?? .version
-        theme = try shop.single("theme").map { try Theme($0, files: files) }
+        theme = try omitTheme ? nil : shop.single("theme").map { try Theme($0, files: files) }
         manifestDigest = ReleaseInfo.hash(bytes)
 
         let groups = shop.elements(forName: "collection")
@@ -153,9 +156,11 @@ public struct ShopCatalog: Identifiable, Sendable {
             }
         }
         entries = items
+        moves = try savedManifest == nil ? ShopSourceMoves.read(files, shop: id, entries: items) : nil
         collections = shelves
         budget = files.budget
         collectionRevision = ReleaseInfo.hash(Data(items.map(\.id).sorted().joined(separator: "\n").utf8))
+        try reconcileSources([:], prior: nil)
         try rememberIdentities()
     }
 
@@ -175,19 +180,28 @@ public struct ShopCatalog: Identifiable, Sendable {
                 else { throw CartridgeError("A package kind or ID changed. Review this shop again.") }
             }
             if let id = item.packageID {
+                if let target = moves?.paths[id]?.last?.to {
+                    guard item.kind == .game, item.expectedID == id, item.commit != nil,
+                        item.identity == target.identity, key.utf8.elementsEqual(target.key.utf8)
+                    else { throw ShopSourceError.history }
+                }
                 if let prior = sources[id], prior != key {
                     throw CartridgeError("Conflicting package ID \(id) across different sources.")
                 }
                 sources[id] = key
             }
             var review = old?.review
-            if let identity = item.identity, let review,
+            if let prior = old?.identity, let current = item.identity, prior != current {
+                throw CartridgeError("The catalog now specifies a different GitHub owner or repository.")
+            }
+            let binding = item.identity ?? old?.identity
+            if let identity = binding, let review,
                 identity.owner != review.ownerID || identity.repository != review.repositoryID
             {
                 throw CartridgeError("The catalog now specifies a different GitHub owner or repository.")
             }
             if let next = item.release {
-                guard item.identity?.matches(next) != false else {
+                guard binding?.matches(next) != false else {
                     throw CartridgeError("The package’s GitHub identity differs from the curator’s record.")
                 }
                 if let previous = review {
@@ -200,7 +214,7 @@ public struct ShopCatalog: Identifiable, Sendable {
                 review = InstallReceipt(next)
             }
             history[key] = SourceRecord(
-                kind: item.kind, id: item.packageID ?? old?.id, pin: item.commit, review: review)
+                kind: item.kind, id: item.packageID ?? old?.id, pin: item.commit, review: review, identity: binding)
         }
         guard history.count <= 4096 else {
             throw CartridgeError("This shop has exceeded 4,096 historical sources. Review the catalog again.")
@@ -212,7 +226,7 @@ public struct ShopCatalog: Identifiable, Sendable {
     func continuing(_ prior: ShopCatalog) throws -> ShopCatalog {
         let old = Dictionary(uniqueKeysWithValues: prior.entries.map { ($0.sourceKey, $0) })
         var result = self
-        result.history = prior.history
+        try result.reconcileSources(prior.history, prior: prior.sourceHistory)
         for (index, item) in entries.enumerated() {
             let key = item.sourceKey
             guard let known = prior.history[key] else { continue }
@@ -238,8 +252,8 @@ public struct ShopCatalog: Identifiable, Sendable {
 
     /// Keep identity history separately from evictable media. A cached
     /// catalog must agree with the records accepted before the last quit.
-    mutating func restore(_ records: [String: SourceRecord]) throws {
-        history = records
+    mutating func restore(_ records: [String: SourceRecord], prior: ShopSourceHistory? = nil) throws {
+        try reconcileSources(records, prior: prior)
         for index in entries.indices where entries[index].expectedID == nil {
             entries[index].expectedID = records[entries[index].sourceKey]?.id
         }

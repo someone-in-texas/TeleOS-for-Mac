@@ -25,6 +25,8 @@ To repeat just one isolated run, use `scripts/smoke.sh --offscreen --players`, f
 | `--stats` | Empty history, a populated calendar, Day, Month, All time, controller focus, scrolling a long ranking, filtering by game, Today and returning to the selected date |
 | `--saves` | Managed files, a cartridge-defined transfer in WebKit, recovery from a backup, canceling on page two, approval and a cold reopen. Add `--transfer-only` for just the transfer scenario. |
 | `--modes` | Focus All Games with repeated Down presses, open with A or Return, restore the previous shortcut, simulate display transitions, try controller activation of a previously focused display button, verify Command-O, library and Finder availability, suspended file controls and live button testing |
+| `--source-moves` | Review an unrelated synthetic game on a controller. Check the Sources action, native details, held input, device changes, desktop acknowledgement, revocation and persistence without downloading software. |
+| `--console-log` | Open the dedicated TeleOS Developer Log, browse earlier builds, reach both ends and return to the original Settings row. |
 | `--shops` | Enter Discover from Add Game, navigate shops and top controls, check the offline Gallery, wishlist, trusted game installs, updates and individual controller approvals, resume the same WebKit document, cancel then accept a local installation, launch it, recover from a broken refresh and remove the subscription. |
 | `--shortcuts` | Suspend and resume the same WebKit document, count events, check Discover in the Game menu and Keyboard & Mouse, repeats, text fields, sheets, remapping, collisions, persistence, clearing, reset and loss of focus. Add `--fullscreen` in a foreground run to exercise native Spaces. |
 | `--power` | Individual sleep and wake after a player swap, controller confirmation in full screen, held and rapid presses, Cancel, four simulated shutdown requests, late disconnect fallback, minimum display time, game close events and orderly quit. Add `--window-close` to finish through the window close button. |
@@ -185,6 +187,12 @@ At the end of `make check` and `make previews`, the Checks app creates a fresh, 
 ### Update dots after testing
 
 The developer scenario captures `update-dot.png` and checks that reading a log preserves the dot, launching the updated game clears it and resuming an old build leaves a newer release unread. Prefer these isolated checks. If you playtest in the installed app, use **Game Details → Mark as Unread** afterward or run the [agent command](../CARTRIDGE-SPEC.md#after-a-playtest) with the game's ID. The dot should still be present after relaunching TeleOS.
+
+### Source change regressions
+
+Run `scripts/test.sh --filter ShopSourceMovesTests`. The [contract vectors](../Tests/Fixtures/source-moves.json) and the two unmodified public package manifests exercise the original 1.2.0 subscription, the incompatible 1.2.7 refresh, the new Gallery and a second game. Test both sides of the receipt write and reject edits, other shops, direct copies and unverified files. For offscreen checks append `--hidden` to `scripts/smoke.sh --offscreen --source-moves`. The debug host keeps the window and its sheets off the desktop and ignores pointer input.
+
+On a disposable library also verify physical pad handoff, disconnect, focus loss and B cancellation in full screen. In a normal window, test a different owner and a revoked shop. Verify all three GitHub destinations before clicking. Recheck after changing the proposal, then repeat offline. Confirm the old game plays and no update channel changes until a successful second review.
 
 ## Hardware and visual checks
 

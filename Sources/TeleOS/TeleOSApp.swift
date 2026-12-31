@@ -125,6 +125,7 @@ struct TeleOSApp {
             for shelf in shop.collections {
                 print("  \(shelf.name) · \(count(shelf.members.count, "listing"))")
             }
+            if shop.sourceMovesDigest != nil { print("Source Moves 1 · declarations checked") }
             var pending = 0
             for entry in shop.entries {
                 if let package = entry.package {

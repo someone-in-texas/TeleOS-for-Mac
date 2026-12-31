@@ -3,7 +3,7 @@
   <id>org.teleos.game-gallery</id>
   <name>TeleOS Game Gallery</name>
   <publisher>TeleOS</publisher>
-  <version>1.2.3</version>
+  <version>1.2.8</version>
   <updatePolicy>version</updatePolicy>
   <description>Free games for TeleOS, handpicked for evenings on the couch. Play solo or bring a few friends.</description>
   <theme>
@@ -17,16 +17,17 @@
     <cartridge id="games.soccer-breaker">
       <repository>https://github.com/someone-in-texas/Soccer-Breaker-for-TeleOS</repository>
       <identity owner="225304264" repository="1507639278"/>
-      <commit>7596ba82f34f520da281e600c9d000d0b6c1422c</commit>
+      <commit>b32711a0c79e2f8ba0da9f530fece4af864b62ee</commit>
       <label>Soccer Breaker: Rebound</label>
       <genre>Arcade</genre>
-      <description>Crack a tile and steer through the gap before the ball gets away. Hunt for stars across 100 rooms, play a tune with the ball or take on friends in Fuseball.</description>
+      <description>Crack a tile and steer through the gap before the ball gets away. Hunt for stars across 100 rooms, play a tune with the ball or take on friends in Fuseball. Stack upgrades and bounce off the walls as the court shrinks.</description>
       <cover src="assets/soccer-breaker.webp" mode="fallback"/>
       <screenshots source="repository">
         <screenshot src="site/journal/first-break.png" caption="Bounce off the first yellow tile, then turn back for the door."/>
         <screenshot src="site/journal/roof-garden.png" caption="Beat your friends to the glowing ring at sunset in Ground Rules."/>
         <screenshot src="site/journal/tap-test.png" caption="Follow the notes across the organ pads in the Sound drawer."/>
-        <screenshot src="site/journal/rink-night.png" caption="Slip behind a panel before three bombs go off at Rink Night."/>
+        <screenshot src="site/journal/fuseball-knockouts.png" caption="Look under OUT to see who knocked out CPU 5 and CPU 6 at Rink Night in Fuseball."/>
+        <screenshot src="site/journal/party-standings.png" caption="Pip wins the fifth match. The shaded column shows three match wins each for Pip and Guest 3."/>
         <screenshot src="site/journal/first-battle.png" caption="Watch the yellow line for Targ’s next roller."/>
         <screenshot src="site/journal/front-porch.png" caption="Pick up both stars on your way across the Front Porch."/>
       </screenshots>
@@ -34,16 +35,17 @@
     <cartridge id="games.lantern-isles">
       <repository>https://github.com/someone-in-texas/Lantern-Isles-For-TeleOS</repository>
       <identity owner="225304264" repository="1504416979"/>
-      <commit>2f9289ecaa21452de769353666e218755a12908c</commit>
+      <commit>f81678d87422cda0a9bac0e2599c0f1c1d9aba57</commit>
       <label>Lantern Isles</label>
       <genre>Exploration &amp; puzzles</genre>
-      <description>Carry a lantern across six quiet shores. Solve a puzzle by the water, visit a sleepy neighbor or set sail under the stars.</description>
+      <description>Carry a lantern across six quiet shores. Solve a puzzle by the water, visit a sleepy neighbor or row into the sunset in Scroll to Sleep.</description>
       <cover src="assets/lantern-isles.webp" mode="fallback"/>
       <screenshots source="repository">
         <screenshot src="screenshots/blue-bank.jpg" caption="Offer light to a blue bud beside the bridge."/>
         <screenshot src="screenshots/violet-village.jpg" caption="Follow the lanterns past the warm windows of Violet Village."/>
+        <screenshot src="site/journal/waypost.jpg" caption="Look for the painted arrows to choose your next shore."/>
         <screenshot src="site/journal/bellwater.jpg" caption="Sail beside a whale at Bellwater."/>
-        <screenshot src="site/journal/sunset.jpg" caption="Count your way across the lake at sunset."/>
+        <screenshot src="site/journal/sunset.jpg" caption="Paddle with a reed as wooden numbers drift past at sunset."/>
       </screenshots>
     </cartridge>
     <cartridge id="teleos.comet-run">
@@ -64,7 +66,7 @@
     <cartridge id="games.splitstone">
       <repository>https://github.com/someone-in-texas/Splitstone-for-TeleOS</repository>
       <identity owner="225304264" repository="1504420840"/>
-      <commit>9e7d01e50090ee59ba73647827f628611b02baa5</commit>
+      <commit>6dc1df74cd1961cbdb68a3301aa8f494bbec4e7c</commit>
       <label>Splitstone</label>
       <genre>Co-op puzzle platformer</genre>
       <description>Four little rocks have a friend to find. Raise bridges and spring across gaps together, or swap between all four on your own.</description>
@@ -95,11 +97,11 @@
   <collection name="Couch multiplayer">
     <cartridge id="games.soccer-breaker">
       <repository>https://github.com/someone-in-texas/Soccer-Breaker-for-TeleOS</repository>
-      <commit>7596ba82f34f520da281e600c9d000d0b6c1422c</commit>
+      <commit>b32711a0c79e2f8ba0da9f530fece4af864b62ee</commit>
     </cartridge>
     <cartridge id="games.splitstone">
       <repository>https://github.com/someone-in-texas/Splitstone-for-TeleOS</repository>
-      <commit>9e7d01e50090ee59ba73647827f628611b02baa5</commit>
+      <commit>6dc1df74cd1961cbdb68a3301aa8f494bbec4e7c</commit>
     </cartridge>
     <cartridge id="teleos.comet-run">
       <repository>https://github.com/someone-in-texas/Comet-Run-for-TeleOS</repository>
@@ -113,7 +115,7 @@
     </cartridge>
     <cartridge id="games.lantern-isles">
       <repository>https://github.com/someone-in-texas/Lantern-Isles-For-TeleOS</repository>
-      <commit>2f9289ecaa21452de769353666e218755a12908c</commit>
+      <commit>f81678d87422cda0a9bac0e2599c0f1c1d9aba57</commit>
     </cartridge>
   </collection>
 </shop>

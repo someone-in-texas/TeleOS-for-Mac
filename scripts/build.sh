@@ -44,7 +44,7 @@ cp -R Controllers "$resources/"
 # workspace, subscription, nested Git folder or cache into a signed bundle.
 gallery="Shops/Game Gallery"
 folders=(Shops "$gallery" "$gallery/assets")
-files=("$gallery"/{TeleOS-Shop.xml,NOTICE}
+files=(Shops/GalleryHistory.json "$gallery"/{TeleOS-Shop.xml,TeleOS-Source-Moves.xml,NOTICE}
        "$gallery/assets"/{rings.webp,starlane.mp3,teleos.png}
        "$gallery/assets"/{soccer-breaker,lantern-isles,comet-run,splitstone,sustain}.webp
        "$gallery/assets"/sustain-{piano,station,motel,lake}.webp)

@@ -64,9 +64,10 @@ extension ShopStore {
             controllerJob.cancel()
             console?.software.installing = "Canceling installation…"
         } else {
+            let sourceReview = controllerPrompt?.decision.sourceReview != nil
             controllerPrompt = nil
             endReview()
-            if active { tell("Installation canceled") }
+            if active { tell(sourceReview ? "Source review canceled" : "Installation canceled") }
         }
     }
 
@@ -211,6 +212,9 @@ extension ShopStore {
         var result = [ShopButton("Add Shop", "plus.circle", .add), ShopButton("Local folder", "folder", .addLocal)]
         if let current, !current.sample {
             result.append(ShopButton("Refresh", "arrow.clockwise", .refresh))
+            if catalog?.pendingSources.isEmpty == false {
+                result.append(ShopButton("Sources", "arrow.triangle.branch", .pendingSources))
+            }
             result.append(ShopButton(trusted ? "Untrust" : "Trust shop", "checkmark.shield", .trust))
             if current.reviewed != nil,
                 !trusted || padEnabled || catalog?.entries.contains(where: { $0.kind == .controller }) == true
@@ -230,8 +234,13 @@ extension ShopStore {
             let active = console?.session?.game.id == game.id
             result.append(ShopButton(active ? "Resume" : "Play", "play.fill", .play))
         }
-        if installed(item) {
-            if update(item) != nil {
+        if catalog?.pendingSource(for: item) != nil {
+            result.append(ShopButton("Review New Source", "arrow.triangle.branch", .reviewSource))
+        } else if installed(item) {
+            if let previous = package(item), let shop = current?.reviewed,
+                catalog?.installationChange(for: previous, entry: item, shop: shop) != nil {
+                result.append(ShopButton("Change Update Source", "arrow.down.circle", .changeChannel))
+            } else if update(item) != nil {
                 result.append(ShopButton("Update", "arrow.down.circle", .update))
             }
         } else if item.access != nil {
@@ -280,7 +289,12 @@ extension ShopStore {
             if action == .approve && (controllerReview == nil || !console.software.receiptsValid) {
                 return "Review an available, pinned version first."
             }
+        case .reviewSource, .changeChannel:
+            return sourceRestriction(replacing: action == .changeChannel)
         case .install, .update, .access:
+            if let selected, catalog?.pendingSource(for: selected) != nil {
+                return ShopSourceError.pending.localizedDescription
+            }
             if let selected, let minimum = requiredUpgrade(selected) {
                 return "Requires TeleOS \(minimum) or later. Open Settings → Updates."
             }
@@ -394,6 +408,9 @@ extension ShopStore {
         if let access = item.access {
             lines.append(access.purpose.title + "  ·  " + (access.destination.host ?? ""))
         }
+        if catalog?.pendingSource(for: item) != nil {
+            lines.append("Source Change Pending. Choose Review New Source to compare both locations.")
+        }
         if let id = item.packageID { lines.append("Package  ·  " + id) }
         switch item.source {
         case .repository(let source):
@@ -405,7 +422,10 @@ extension ShopStore {
             }
             if let sha = item.commit ?? item.release?.revision.commit { lines.append("Commit  ·  " + sha) }
             if let installed = package(item) {
-                if !installed.source.matches(source) {
+                if let shop = current?.reviewed,
+                    catalog?.installationChange(for: installed, entry: item, shop: shop) != nil {
+                    lines.append("Choose Change Update Source to review an update to the new location.")
+                } else if !installed.source.matches(source) {
                     lines.append("Installed from a different source. Updates follow your copy.")
                 }
                 lines.append("Installed  ·  " + installed.displayVersion + "  ·  " + installed.source.slug)
@@ -571,6 +591,17 @@ extension ShopStore {
             loadVisible(force: true)
         case .play:
             if let game { console.play(game) }
+        case .pendingSources:
+            guard let pending = catalog?.pendingSources, let change = pending.first else { return }
+            browse(source)
+            // An identical, publisher-authored shelf may already contain the full set.
+            let ids = pending.map(\.newEntryID)
+            guard let shelf = rows.firstIndex(where: { $0.id == "system/sources" })
+                ?? rows.firstIndex(where: { $0.entries.map(\.id) == ids }) else { return }
+            chooseRow(shelf)
+            if pending.count == 1 { showItem(change.newEntryID) }
+        case .reviewSource, .changeChannel:
+            requestSource(replacing: action == .changeChannel, pad: pad)
         case .install, .update, .access: requestInstall(action, pad: pad)
         case .info: if let item = selected { about(item) }
         case .picture:

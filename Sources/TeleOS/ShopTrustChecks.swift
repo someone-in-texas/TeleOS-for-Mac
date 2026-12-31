@@ -34,8 +34,13 @@ extension ConsoleChecks {
         guard c.testing, !store.canUseNetwork, let window = host.window, let gallery = store.current,
             gallery.official, let subscription = gallery.subscription
         else { throw CartridgeError("Use the offline Gallery fixture") }
-        let clone = Storefront(try ShopSubscription(subscription.catalog))
-        try require(store.trusted && !store.trusts(clone), "A local copy inherited the Gallery default")
+        let local = try? ShopSubscription(subscription.catalog)
+        try require(store.trusted && local == nil, "A local copy accepted public source history")
+        let fork = try ShopRevision(ownerID: 82, repositoryID: 222, revision: GitRevision(
+            source: GitHubSource("https://github.com/example/Gallery"), branch: "main",
+            commit: String(repeating: "a", count: 40)))
+        let clone = Storefront(try ShopSubscription(subscription.catalog, reviewed: fork))
+        try require(!store.trusts(clone), "A fork inherited the Gallery default")
         c.usingPad = false
         c.present(.settings)
         c.chooseCategory(.shops, enter: true)

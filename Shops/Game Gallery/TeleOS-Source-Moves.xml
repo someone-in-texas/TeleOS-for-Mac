@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<sourceMoves format="1" shop="org.teleos.game-gallery">
+  <move kind="cartridge" id="teleos.comet-run">
+    <from url="https://github.com/someone-in-texas/TeleOS-for-Mac" owner="225304264" repository="1502522050" subdirectory="Cartridges/CometRun"/>
+    <to url="https://github.com/someone-in-texas/Comet-Run-for-TeleOS" owner="225304264" repository="1514345102"/>
+    <reason>Comet Run now has its own repository so we can release game updates independently of the Mac console.</reason>
+  </move>
+</sourceMoves>

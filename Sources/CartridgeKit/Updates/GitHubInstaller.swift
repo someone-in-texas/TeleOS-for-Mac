@@ -7,6 +7,7 @@ public struct UpdateResult: Sendable {
     public let folder: URL
     public let backup: URL?
     public let application: SystemReplacement?
+    public internal(set) var moved = false
 }
 
 /// Inspect metadata before asking for approval. Only a confirmed release
@@ -41,7 +42,11 @@ public struct GitHubInstaller: Sendable {
         return path
     }
 
-    private func checkDestination(_ release: GitHubRelease, old: InstalledPackage?, pin: ShopPin?) throws {
+    private func checkDestination(_ release: GitHubRelease, old: InstalledPackage?, pin: ShopPin?,
+                                  migration: ShopSourceApproval?) throws {
+        if let migration {
+            try migration.verifyInstallation(release, previous: old, pin: pin)
+        }
         try release.info.checkCompatibility(with: teleOSVersion)
         if let pin {
             try pin.verify(release)
@@ -51,13 +56,15 @@ public struct GitHubInstaller: Sendable {
             else { throw CartridgeError("Install a pinned package only in its local personal library.") }
         }
         if let old {
-            try old.checkChannel(pin)
+            if migration == nil { try old.checkChannel(pin) }
             let file = old.folder.appendingPathComponent(old.kind.manifest)
             guard old.folder.resolvingSymlinksInPath().path == old.folder.path,
                 file.resolvingSymlinksInPath().path == file.path,
                 try ReleaseInfo.hash(LocalFile.read(file, limit: 8 * 1024 * 1024)) == old.digest
             else { throw CartridgeError("The installed manifest changed. Refresh and review the update again.") }
-            guard try old.hasUpdate(release) else { throw CartridgeError("This copy is already up to date.") }
+            if migration == nil, try !old.hasUpdate(release) {
+                throw CartridgeError("This copy is already up to date.")
+            }
             if let previous = old.checkout {
                 guard try GitCheckout(old.folder).revision(requireClean: true) == previous else {
                     throw CartridgeError("Local Git changes need review. Check for updates again.")
@@ -89,10 +96,15 @@ public struct GitHubInstaller: Sendable {
         }
     }
 
-    private func checkSource(_ release: GitHubRelease, updating old: InstalledPackage?, pin: ShopPin?) async throws
+    private func checkSource(_ release: GitHubRelease, updating old: InstalledPackage?, pin: ShopPin?,
+                             migration: ShopSourceApproval?) async throws
     {
         let current: GitHubRelease
-        if let old {
+        if let migration {
+            let verified = try await migration.review.offer.verify(using: client)
+            guard verified == migration.review else { throw ShopSourceError.stale }
+            current = verified.destination
+        } else if let old {
             current = try await client.candidate(for: old, pin: pin)
         } else if let pin {
             current = try await client.scoped(to: pin).pinnedPackage(
@@ -207,7 +219,7 @@ public struct GitHubInstaller: Sendable {
                 .appendingPathComponent("Controller.xml")
             try data.write(to: backup, options: .withoutOverwriting)
             do {
-                try checkDestination(release, old: old, pin: pin)
+                try checkDestination(release, old: old, pin: pin, migration: nil)
                 try SystemReplacement.exchange(file, backup)
             } catch {
                 try? FileManager.default.removeItem(at: backup.deletingLastPathComponent())
@@ -221,25 +233,34 @@ public struct GitHubInstaller: Sendable {
             application: nil)
     }
 
-    private func publishGame(_ release: GitHubRelease, at folder: URL, old: InstalledPackage?, pin: ShopPin?) throws
+    private func publishGame(_ release: GitHubRelease, at folder: URL, old: InstalledPackage?, pin: ShopPin?,
+                             migration: ShopSourceApproval?) throws
         -> UpdateResult
     {
         let fm = FileManager.default
         let receipt = InstallReceipt(release, pin: pin)
         if let old, old.folder.deletingLastPathComponent().path == gamesFolder.standardizedFileURL.path {
-            // Swap only a direct, non-Git personal subfolder. Preserve all
-            // original ZIP contents in a hidden sibling for recovery.
+            // Only exchange a direct personal subfolder. A source move uses
+            // its own clean stage even if the previous copy is a checkout.
             let backup = try Self.temporary(in: gamesFolder, prefix: "Game-Recovery").appendingPathComponent(
                 old.folder.lastPathComponent, isDirectory: true)
             try fm.moveItem(at: folder, to: backup)
+            var journal: ShopMoveJournal?
             do {
-                try checkDestination(release, old: old, pin: pin)
+                try checkDestination(release, old: old, pin: pin, migration: migration)
+                if let migration {
+                    journal = try ShopMoveJournal.prepare(
+                        in: gamesFolder, old: old, backup: backup, approval: migration, receipt: receipt)
+                }
+                try Task.checkCancellation()
                 try SystemReplacement.exchange(old.folder, backup)
             } catch {
+                if let journal { try journal.clear(in: gamesFolder) }
                 try? fm.removeItem(at: backup.deletingLastPathComponent())
                 throw error
             }
-            return UpdateResult(receipt: receipt, folder: old.folder, backup: backup, application: nil)
+            return UpdateResult(receipt: receipt, folder: old.folder, backup: backup, application: nil,
+                                moved: migration != nil)
         }
         // Never exchange an arbitrary external directory, which may contain
         // unrelated documents. Install a new personal copy and keep the old one.
@@ -257,6 +278,7 @@ public struct GitHubInstaller: Sendable {
         _ release: GitHubRelease, updating old: InstalledPackage? = nil,
         confirmedNativeBuild: Bool = false,
         pin: ShopPin? = nil,
+        migration: ShopSourceApproval? = nil,
         authorize: @Sendable () async throws -> Void = {},
         progress: @Sendable (String) -> Void = { _ in }
     ) async throws -> UpdateResult {
@@ -266,10 +288,10 @@ public struct GitHubInstaller: Sendable {
         }
         let fm = FileManager.default
         try await authorize()
-        try checkDestination(release, old: old, pin: pin)
+        try checkDestination(release, old: old, pin: pin, migration: migration)
         progress("Rechecking the reviewed GitHub revision…")
-        try await checkSource(release, updating: old, pin: pin)
-        let checkout = old?.checkout
+        try await checkSource(release, updating: old, pin: pin, migration: migration)
+        let checkout = migration == nil ? old?.checkout : nil
         let clone = checkout == nil && kind == .game
         if clone {
             try fm.createDirectory(at: gamesFolder, withIntermediateDirectories: true)
@@ -320,7 +342,7 @@ public struct GitHubInstaller: Sendable {
         }
         // The owner, branch or manifest can change during any transfer,
         // including ordinary branch installs from a shop listing.
-        try await checkSource(release, updating: old, pin: pin)
+        try await checkSource(release, updating: old, pin: pin, migration: migration)
         try Task.checkCancellation()
         // Consent can be revoked while a package is downloading. Make this
         // the last suspension point before making anything visible.
@@ -328,7 +350,7 @@ public struct GitHubInstaller: Sendable {
         try Task.checkCancellation()
         progress("Finishing installation…")
         func activate() throws -> UpdateResult {
-            try checkDestination(release, old: old, pin: pin)
+            try checkDestination(release, old: old, pin: pin, migration: migration)
             if kind != .system { try verifyFiles(release, in: folder, old: old) }
             try Task.checkCancellation()
             if let checkout {
@@ -348,7 +370,7 @@ public struct GitHubInstaller: Sendable {
                 }
                 if let pin { try ShopPinMarker.mark(folder, checkout: pin.subdirectory == nil) }
                 try Task.checkCancellation()
-                return try publishGame(release, at: folder, old: old, pin: pin)
+                return try publishGame(release, at: folder, old: old, pin: pin, migration: migration)
             }
             return try publishMapping(release, at: folder, old: old, pin: pin)
         }

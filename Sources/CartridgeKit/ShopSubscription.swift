@@ -41,13 +41,13 @@ public struct ShopRevision: Sendable, Codable, Equatable {
 /// Pure snapshot state, separate from installed software, unread dots and
 /// receipts. The caller decides when to visit, persist or discard a subscription.
 public struct ShopSubscription: Sendable {
-    public private(set) var catalog: ShopCatalog
+    public internal(set) var catalog: ShopCatalog
     public private(set) var reviewed: ShopRevision?
     private var visited: Set<String>
 
     /// Persist only the player's choice, visit history and identity bindings.
     /// Artwork, package manifests and the GitHub login never go in this record.
-    public struct Record: Codable, Sendable, Identifiable {
+    public struct Record: Codable, Sendable, Identifiable, Equatable {
         public let reviewed: ShopRevision?
         public let local: URL?
         public let shopID: String
@@ -56,7 +56,8 @@ public struct ShopSubscription: Sendable {
         public let policy: UpdatePolicy
         let digest: String
         fileprivate let visited: Set<String>
-        fileprivate let history: [String: ShopCatalog.SourceRecord]
+        let history: [String: ShopCatalog.SourceRecord]
+        let sourceHistory: ShopSourceHistory?
         public var id: String {
             reviewed?.sourceKey ?? ReleaseInfo.hash(Data(("local/" + (local?.path ?? "")).utf8))
         }
@@ -83,6 +84,12 @@ public struct ShopSubscription: Sendable {
                 try Self.validate(source, key: key)
                 if let id = source.id, !ids.insert(id).inserted { throw invalid }
             }
+            if let sourceHistory {
+                guard reviewed != nil else { throw ShopSourceError.history }
+                for (key, source) in sourceHistory.retired { try Self.validate(source, key: key) }
+                for (key, source) in sourceHistory.skipped { try Self.validate(source, key: key) }
+                _ = try sourceHistory.validate(shop: shopID, records: history)
+            }
             for entry in visited {
                 let parts = entry.split(separator: "/", maxSplits: 1, omittingEmptySubsequences: false)
                 guard parts.count == 2, history[String(parts[1])]?.kind.rawValue == String(parts[0]) else {
@@ -106,7 +113,7 @@ public struct ShopSubscription: Sendable {
             }
             let folder = "folder/"
             if key.utf8.starts(with: folder.utf8) {
-                guard source.id != nil, source.pin == nil, source.review == nil else { throw invalid }
+                guard source.id != nil, source.pin == nil, source.review == nil, source.identity == nil else { throw invalid }
                 try ShopResources.validate(String(key.unicodeScalars.dropFirst(folder.count)))
                 return
             }
@@ -123,6 +130,14 @@ public struct ShopSubscription: Sendable {
             if let pin = source.pin {
                 guard GitRevision.validCommit(pin), pin.contains(where: { $0 != "0" }) else { throw invalid }
             }
+            if let identity = source.identity {
+                guard identity.owner > 0, identity.repository > 0 else { throw invalid }
+                if let review = source.review {
+                    guard identity.owner == review.ownerID, identity.repository == review.repositoryID else {
+                        throw invalid
+                    }
+                }
+            }
             if let review = source.review {
                 guard source.id != nil, review.ownerID > 0, review.repositoryID > 0,
                     repo.matches(review.revision.source), review.revision.commit.contains(where: { $0 != "0" }),
@@ -137,6 +152,7 @@ public struct ShopSubscription: Sendable {
             try validate()
             guard catalog.id == shopID, catalog.name == name, catalog.manifestDigest == digest,
                 catalog.updatePolicy == policy, catalog.version == version,
+                catalog.moves?.bytes == sourceHistory?.document,
                 reviewed != nil || local == catalog.root,
                 catalog.entries.allSatisfy({ entry in
                     guard let saved = history[entry.sourceKey] else { return false }
@@ -145,7 +161,7 @@ public struct ShopSubscription: Sendable {
                 })
             else { throw CartridgeError("The saved catalog changed. Refresh or review this shop again.") }
             var subscription = try ShopSubscription(catalog, reviewed: reviewed)
-            try subscription.catalog.restore(history)
+            try subscription.catalog.restore(history, prior: sourceHistory)
             subscription.visited = visited
             return subscription
         }
@@ -153,7 +169,17 @@ public struct ShopSubscription: Sendable {
         /// Check the catalog before spending any network requests on changed
         /// listings. The transport still verifies ancestry and published tags.
         public func offers(_ candidate: ShopCatalog, reviewed next: ShopRevision?) throws -> Bool {
+            try validate()
             try GameGallery.check(candidate, at: next)
+            if next == nil, candidate.moves != nil { throw ShopSourceError.history }
+            if next != nil, next == reviewed,
+                candidate.manifestDigest != digest || candidate.moves?.bytes != sourceHistory?.document {
+                throw ShopSourceError.history
+            }
+            if let state = sourceHistory {
+                let old = try state.validate(shop: shopID, records: history)
+                guard candidate.moves?.preserves(old) == true else { throw ShopSourceError.history }
+            }
             let same: Bool
             switch (reviewed, next) {
             case (nil, nil): same = local == candidate.root
@@ -170,6 +196,30 @@ public struct ShopSubscription: Sendable {
                 digest: candidate.manifestDigest, tag: next?.tag)
         }
 
+        /// Old readers did not persist unpreviewed numeric identities. Only
+        /// reopen a missing original snapshot if a declared path needs it.
+        public func needsEarlierSnapshot(for candidate: ShopCatalog) -> Bool {
+            guard let moves = candidate.moves else { return false }
+            return history.values.contains { row in
+                row.identity == nil && row.review == nil && row.id.map { moves.paths[$0] != nil } == true
+            }
+        }
+
+        public func checkChangedPin(_ entry: ShopEntry, release: GitHubRelease, using client: GitHubClient)
+            async throws
+        {
+            guard let prior = history[entry.sourceKey], let previous = prior.pin ?? prior.review?.revision.commit
+            else { return }
+            guard prior.identity?.matches(release) != false,
+                prior.review?.accepts(release) != false, release.revision.commit == entry.commit,
+                try await client.contains(commit: previous, on: release.revision) else {
+                throw ShopSourceError.history
+            }
+            if let tag = prior.review?.tag {
+                try await client.verifyTag(tag, source: release.revision.source)
+            }
+        }
+
         public func changedPins(in candidate: ShopCatalog) -> [ShopEntry] {
             candidate.entries.filter { history[$0.sourceKey]?.requiresReview(of: $0.commit) == true }
         }
@@ -183,8 +233,8 @@ public struct ShopSubscription: Sendable {
                 changedPins(in: catalog).allSatisfy({ $0.release?.revision.commit == $0.commit })
             else { throw CartridgeError("Recheck the original shop, its version and its pinned packages.") }
             var result = try ShopSubscription(catalog, reviewed: next)
-            try result.catalog.restore(history)
-            result.visited = visited
+            try result.catalog.restore(history, prior: sourceHistory)
+            result.visited = Set(visited.map(result.catalog.currentEntryID))
             return result
         }
     }
@@ -193,11 +243,15 @@ public struct ShopSubscription: Sendable {
         Record(
             reviewed: reviewed, local: reviewed == nil ? catalog.root : nil, shopID: catalog.id,
             name: catalog.name, version: catalog.version, policy: catalog.updatePolicy,
-            digest: catalog.manifestDigest, visited: visited, history: catalog.history)
+            digest: catalog.manifestDigest, visited: visited, history: catalog.history,
+            sourceHistory: catalog.sourceHistory)
     }
 
     public init(_ catalog: ShopCatalog, reviewed: ShopRevision? = nil) throws {
         try GameGallery.check(catalog, at: reviewed)
+        if reviewed == nil, catalog.moves != nil {
+            throw CartridgeError("Review source moves through the original GitHub shop.")
+        }
         if catalog.updatePolicy == .release {
             guard reviewed?.tag?.matches(version: catalog.version) == true else {
                 throw CartridgeError("Verify a published tag matching the shop version.")
@@ -242,6 +296,7 @@ public struct ShopSubscription: Sendable {
         }
         guard try record.offers(candidate, reviewed: next) else { return false }
         catalog = try candidate.continuing(catalog)
+        visited = Set(visited.map(catalog.currentEntryID))
         reviewed = next
         return true
     }

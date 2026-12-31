@@ -53,6 +53,19 @@ enum ShopPinMarker {
         }
     }
 
+    static func require(_ folder: URL, checkout: Bool) throws {
+        if checkout {
+            var status = stat()
+            guard lstat(folder.appendingPathComponent(file).path, &status) == 0,
+                status.st_mode & S_IFMT == S_IFREG, status.st_nlink == 1, status.st_size == 0
+            else { throw ShopSourceError.ineligible }
+        } else {
+            guard getxattr(folder.path, attribute, nil, 0, 0, XATTR_NOFOLLOW) == 0 else {
+                throw ShopSourceError.ineligible
+            }
+        }
+    }
+
     static func checkDirect(_ folder: URL, checkout: Bool) throws {
         let missing = CartridgeError("This copy needs its original shop receipt for updates.")
         let unreadable = CartridgeError("Couldn’t verify this copy’s update channel on this volume.")

@@ -39,6 +39,38 @@ extension ConsoleChecks {
         print("PASS disabled Developer Log on hover, Add Game, menu and keyboard/controller navigation")
     }
 
+    static func checkConsoleHistory(_ host: ConsoleWindow) async throws {
+        let c = host.console
+        c.perform(.settings)
+        c.chooseCategory(.help, enter: true)
+        guard let index = c.choices.firstIndex(where: { $0.id == "teleOSLog" }) else { throw ShopSourceError.invalid }
+        c.row = index
+        c.handle(.select)
+        guard case .teleOSLog = c.panel else { throw CartridgeError("Missing TeleOS log") }
+        let notes = TeleOSRelease.all
+        try require(notes.first?.version == Resources.version && notes.first?.build == Resources.build
+            && notes.count == Set(notes.map(\.version)).count && notes.allSatisfy { !$0.changes.isEmpty }
+            && notes.first?.detail != nil && notes.last?.detail == nil, "Incomplete TeleOS history")
+        try await pause(0.32)
+        try capture(host.homeView, "teleos-history")
+        try await tap(13, c)
+        try require(c.releaseIndex == 1, "Controller did not choose an earlier version")
+        c.handle(.next)
+        try require(c.releaseIndex == 6, "Shoulder did not skip versions")
+        c.showRelease(notes.count - 1)
+        c.handle(.down)
+        try require(c.releaseIndex == notes.count - 1, "Past the first release")
+        try await pause(0.28)
+        try capture(host.homeView, "teleos-history-first")
+        c.handle(.back)
+        try require(c.inSettings && c.choices[c.row].id == "teleOSLog", "Wrong settings return")
+        c.handle(.select)
+        try require(c.releaseIndex == 0, "Did not return to the installed build")
+        c.handle(.select)
+        try require(c.inSettings && c.choices[c.row].id == "teleOSLog", "Done lost focus")
+        print("PASS dedicated TeleOS log, optional details, previous releases, controller navigation and focus")
+    }
+
     static func checkTeleOSLog(_ host: ConsoleWindow) async throws {
         let c = host.console
         let session = c.session

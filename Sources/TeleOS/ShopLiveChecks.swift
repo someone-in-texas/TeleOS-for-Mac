@@ -8,8 +8,13 @@ extension ConsoleChecks {
         let store = c.shops
         guard c.testing, store.active, !store.canUseNetwork,
             let gallery = store.current, gallery.official, gallery.reviewed == GameGallery.seed,
-            let catalog = gallery.catalog, let copy = try? ShopSubscription(catalog)
+            let catalog = gallery.catalog
         else { throw CartridgeError("Missing offline Gallery") }
+        try require((try? ShopSubscription(catalog)) == nil, "Local copy authorized verified source moves")
+        let clone = c.personal.appendingPathComponent("Lookalike", isDirectory: true)
+        try FileManager.default.copyItem(at: catalog.root, to: clone)
+        try FileManager.default.removeItem(at: clone.appendingPathComponent("TeleOS-Source-Moves.xml"))
+        let copy = try ShopSubscription(ShopCatalog(at: clone))
         try require(catalog.entries.count == 5 && store.arrivals.isEmpty, "Incorrect initial Gallery")
         try require(!Storefront(copy).official, "A matching local clone claimed an official badge")
         try await pause(0.3)

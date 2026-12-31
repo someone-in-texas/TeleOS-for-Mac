@@ -13,6 +13,7 @@ struct ShopDecision: Sendable, Equatable {
     let fullscreen: Bool
     let controller: Bool
     let trustedGame: ShopGameOffer?
+    var sourceReview: SourceRequest?
 }
 
 extension Storefront {
@@ -20,7 +21,7 @@ extension Storefront {
     /// Ask GitHub about the verified source, including its current visibility,
     /// ancestry and catalog policy. Ignore a README-only change if the shop's
     /// policy still offers exactly the approved catalog.
-    func verifyCatalog(in library: ShopLibrary, login: Bool) async throws {
+    func verifyCatalog(in library: ShopLibrary, login: Bool, client: GitHubClient? = nil) async throws {
         guard let subscription else { throw CancellationError() }
         guard let reviewed else {
             guard let root = registration.record.local, root == subscription.catalog.root else {
@@ -33,7 +34,7 @@ extension Storefront {
             }
             return
         }
-        let transfer = try ShopTransfer(cache: library.catalogs(), client: GitHubClient(useGitHubCLI: login))
+        let transfer = try ShopTransfer(cache: library.catalogs(), client: client ?? GitHubClient(useGitHubCLI: login))
         let next = try await transfer.fetch(
             source: reviewed.revision.source, previous: reviewed, policy: registration.record.policy,
             reusing: subscription)
@@ -98,6 +99,10 @@ extension ShopStore {
             let item = selected, item.kind != .system, installed(item) == receipt.update
         else { throw CancellationError() }
         if case .repository = item.source, !console.software.receiptsValid { throw CancellationError() }
+        if let request = receipt.sourceReview {
+            guard receipt.trustedGame == nil, request == (try? makeSourceRequest(replacing: request.offer.replacing)),
+                !receipt.controller || request.offer.allowsController else { throw ShopSourceError.stale }
+        } else if catalog?.pendingSource(for: item) != nil { throw ShopSourceError.pending }
         if let offer = receipt.trustedGame {
             guard !refreshing.contains(source), trustedOffer(updating: receipt.update) == offer else {
                 throw CancellationError()
@@ -105,7 +110,9 @@ extension ShopStore {
         }
         // A direct update can target a different revision than this listing.
         // The installer validates the exact fresh release before activation.
-        if receipt.update {
+        if receipt.sourceReview != nil {
+            try item.package?.info.checkCompatibility(with: Resources.version)
+        } else if receipt.update {
             if let minimum = requiredUpgrade(item) {
                 throw CartridgeError("Update TeleOS to \(minimum) or later in Settings → Updates.")
             }
@@ -125,9 +132,13 @@ extension ShopStore {
         try authorize(decision)
         guard let shop = current, let console else { throw CancellationError() }
         if let offer = decision.trustedGame { try offer.verify(release, pin: pin) }
+        if let move = decision.sourceReview {
+            guard move.offer.replacing, pin == move.offer.pin, release.info == move.offer.preview.info,
+                release.revision == move.offer.preview.revision else { throw ShopSourceError.stale }
+        }
         if decision.controller {
             guard let prompt = controllerPrompt, prompt.working, prompt.choseInstall,
-                decision.trustedGame != nil
+                decision.trustedGame != nil || decision.sourceReview?.offer.replacing == true
                     || (selected?.release == release && pin != nil && pin == prompt.review?.receipt.pin)
             else { throw CancellationError() }
         }
@@ -283,10 +294,11 @@ extension ShopStore {
 
     func activate(
         _ client: GitHubClient, release: GitHubRelease, pin: ShopPin?, previous: InstalledPackage?,
-        decision: ShopDecision
+        decision: ShopDecision, migration: ShopSourceApproval? = nil
     ) async throws {
         try authorize(decision)
-        guard let console, release.info.kind != .system else { throw CancellationError() }
+        guard (migration == nil) == (decision.sourceReview == nil), migration?.review.offer == decision.sourceReview?.offer,
+            let console, release.info.kind != .system else { throw CancellationError() }
         try release.info.checkCompatibility(with: Resources.version)
         let installer = GitHubInstaller(
             client: client, personal: console.personal, games: console.games,
@@ -294,7 +306,7 @@ extension ShopStore {
         console.software.installing = decision.progress ?? "Preparing \(release.info.title)…"
         console.updateAudio()
         let result = try await installer.install(
-            release, updating: previous, pin: pin,
+            release, updating: previous, pin: pin, migration: migration,
             authorize: { try await self.checkActivation(decision, release: release, pin: pin) },
             progress: { [weak console] text in
                 Task { @MainActor [weak console] in
@@ -303,7 +315,7 @@ extension ShopStore {
                     }
                 }
             })
-        console.software.installed(result, release: release)
+        guard console.software.installed(result, release: release) else { throw ShopSourceError.ineligible }
         installed(release.info, previous: previous)
     }
 
@@ -331,7 +343,7 @@ extension ShopStore {
         console.updateAudio()
     }
 
-    private func developerAccess(_ access: ShopAccess, window: NSWindow, receipt: ShopDecision) async -> Bool {
+    func developerAccess(_ access: ShopAccess, window: NSWindow, receipt: ShopDecision) async -> Bool {
         let alert = NSAlert()
         alert.messageText = access.purpose.title + "?"
         alert.informativeText = """

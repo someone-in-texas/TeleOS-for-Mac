@@ -92,17 +92,34 @@ public struct ShopWishlist: Codable, Equatable, Sendable {
         return (item.package == now.package && item.origin == now.origin) || item.shopKey == shop.record.id
     }
 
+    // Keep the original bookmark and its evidence intact. Only a move
+    // witnessed by this very subscription can resolve it to a new tile.
+    private static func moved(_ item: Item, to entry: ShopEntry, in shop: ShopSubscription) -> Bool {
+        guard item.kind == .game, item.shopKey == shop.record.id,
+            let id = entry.packageID, item.package == hash(id),
+            let path = shop.catalog.moves?.paths[id], path.last?.to.key == entry.sourceKey
+        else { return false }
+        return path.contains { step in
+            let source = step.from
+            return item.id == hash(source.entryID) && item.origin == hash(source.identity.key)
+                && shop.catalog.sourceHistory?.retired[source.key]?.id == id
+        }
+    }
+
     public func contains(_ entry: ShopEntry, in shop: ShopSubscription) -> Bool {
         guard !items.isEmpty, Self.current(entry, in: shop) else { return false }
         let id = Self.key(entry, shop.record.id)
-        guard let item = items.first(where: { $0.id == id }) else { return false }
-        return Self.agrees(item, entry, shop)
+        return items.contains { ($0.id == id && Self.agrees($0, entry, shop)) || Self.moved($0, to: entry, in: shop) }
     }
 
     public mutating func toggle(_ entry: ShopEntry, in shop: ShopSubscription, title: String) throws {
         guard Self.current(entry, in: shop) else { throw CartridgeError("Open the current listing again.") }
         let shopKey = shop.record.id
         let id = Self.key(entry, shopKey)
+        if let index = items.firstIndex(where: { Self.moved($0, to: entry, in: shop) }) {
+            items.remove(at: index)
+            return
+        }
         if let index = items.firstIndex(where: { $0.id == id }) {
             guard Self.agrees(items[index], entry, shop) else {
                 throw CartridgeError("The package identity changed. Review the saved item in your wishlist.")
@@ -123,7 +140,9 @@ public struct ShopWishlist: Codable, Equatable, Sendable {
     public func match(_ item: Item, in shop: ShopSubscription) -> ShopEntry? {
         guard items.contains(item) else { return nil }
         let shopKey = shop.record.id
-        return shop.catalog.entries.first { Self.key($0, shopKey) == item.id && Self.agrees(item, $0, shop) }
+        return shop.catalog.entries.first {
+            (Self.key($0, shopKey) == item.id && Self.agrees(item, $0, shop)) || Self.moved(item, to: $0, in: shop)
+        }
     }
 
     /// Index one shop in a single pass when displaying the whole wishlist.
@@ -135,6 +154,13 @@ public struct ShopWishlist: Codable, Equatable, Sendable {
         for entry in shop.catalog.entries {
             let id = Self.key(entry, shopKey)
             if let item = wanted[id], Self.agrees(item, entry, shop) { result[id] = entry }
+            if let game = entry.packageID, let path = shop.catalog.moves?.paths[game] {
+                for step in path {
+                    if let item = wanted[Self.hash(step.from.entryID)], Self.moved(item, to: entry, in: shop) {
+                        result[item.id] = entry
+                    }
+                }
+            }
         }
         return result
     }

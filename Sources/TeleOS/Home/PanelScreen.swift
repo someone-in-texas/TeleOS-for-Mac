@@ -75,7 +75,6 @@ struct PanelScreen: View {
     }
     private var panelWidth: CGFloat {
         if case .saveData = console.panel { return 1032 }
-        if case .teleOSLog = console.panel { return 1032 }
         return 710
     }
     private var rowGap: CGFloat {
@@ -249,71 +248,6 @@ struct PanelScreen: View {
             note(Resources.versionLabel)
             note(Resources.copyright)
             note("Games run in WebKit. The Home track Night Window and the menu sounds were created for TeleOS.")
-        case .teleOSLog:
-            VStack(alignment: .leading, spacing: 3.5 * l.s) {
-                release(
-                    Resources.version, Resources.build,
-                    "Use a pad for Power and Play Stats. Review older saves from compatible games.")
-                release(
-                    "3.0.1", "27",
-                    "Comet Run now lives in MyCartridges and updates independently.")
-                release(
-                    "3.0.0", "21",
-                    "Browse saves and storage in Settings. Move Comet Run pilots between computers.")
-                release(
-                    "2.1.0", "20",
-                    "Install and update games from trusted shops with a pad. Try Menu haptics.")
-                release(
-                    "2.0.0", "19",
-                    "Use Discover to save a wishlist, hear shop music and approve controller installs.")
-                release(
-                    "1.11.0", "18",
-                    "Preview free games in the TeleOS Game Gallery or play your installed copy."
-                )
-                release(
-                    "1.10.0", "17",
-                    "Browse shops while a game is suspended. Review new games in a window.")
-                release(
-                    "1.9.1", "16",
-                    "Comet Run racers lean into the course. Rings and fences pass smoothly out of view.")
-                release(
-                    "1.9.0", "15",
-                    "Shop authors can validate a catalog and its game and controller listings offline.")
-                release(
-                    "1.8.0", "14",
-                    "Fly Comet Run 4 through seven new landscapes with your existing pilot.")
-                release(
-                    "1.7.0", "13",
-                    "Games and controllers can alert you only when a new version is ready.")
-                release(
-                    "1.6.0", "12",
-                    "Check Mac power on Home and change shortcuts in Keyboard & Mouse.")
-                release(
-                    "1.5.0", "11",
-                    "Add games and controllers from GitHub and review updates in Settings.")
-                release(
-                    "1.4.0", "10",
-                    "Player 1 leads Home. Screenshots chime. Comet Run gains night races.")
-                release(
-                    "1.3.0", "9",
-                    "Capture screenshots, try filters, sort games and add controller profiles.")
-                release("1.2.1", "8", "Player lights stay in order. Press A to open All Games.")
-                release(
-                    "1.2.0", "7", "Switch Pro lights, sleep, game rumble and low battery alerts.")
-                release(
-                    "1.1.1", "6", "Unplayed games glow gold at the left of Home until you play them."
-                )
-                release(
-                    "1.1.0", "5", "A blue dot marks updated games. Comet Run adds a solo campaign.")
-                release(
-                    "1.0.3", "4",
-                    "Read release notes in Settings. Home now dims unavailable game logs.")
-                release(
-                    "1.0.2", "3", "Power puts supported controllers to sleep before TeleOS quits.")
-                release("1.0.1", "2", "Change player order from Home while a game is suspended.")
-                release(
-                    "1.0.0", "1", "Play local games, resume from Home and track play time by day.")
-            }
         case .help:
             VStack(alignment: .leading, spacing: 15 * l.s) {
                 note(
@@ -339,18 +273,6 @@ struct PanelScreen: View {
         case .problem(_, let why): note(why)
         default: EmptyView()
         }
-    }
-
-    private func release(_ version: String, _ build: String, _ change: String) -> some View {
-        HStack(alignment: .firstTextBaseline, spacing: 18 * l.s) {
-            Text("Version \(version)").font(l.font(18, .semibold)).foregroundStyle(Color.ice)
-                .monospacedDigit().lineLimit(1).minimumScaleFactor(0.9)
-                .frame(width: 136 * l.s, alignment: .leading)
-            Text("Build \(build)").font(l.font(17, .medium)).foregroundStyle(Color.mist)
-                .monospacedDigit().lineLimit(1).frame(width: 78 * l.s, alignment: .leading)
-            Text(change).font(l.font(18)).lineLimit(1).minimumScaleFactor(0.9)
-        }
-        .accessibilityElement(children: .combine)
     }
 
     private func gameHeading(_ game: Cartridge) -> some View {

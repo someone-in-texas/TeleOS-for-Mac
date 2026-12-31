@@ -7,10 +7,13 @@ public enum GameGallery {
     public static let folder = "Game Gallery"
     public static let seed: ShopRevision = {
         let source = try! GitHubSource(address)
-        let commit = "d4f60d1031bfd92b2383f74b055f55595f4de880"
+        let commit = "e0b9a106dd8688456284dc60a3fadd1787666fd4"
         let revision = try! GitRevision(source: source, branch: "main", commit: commit)
         return try! ShopRevision(ownerID: 225_304_264, repositoryID: 1_504_715_970, revision: revision)
     }()
+
+    static let manifest = "9bf8d6e204a53cc65a162a78a1e76261a4ce8c80bde2e4aa84e3e0df67dd3677"
+    static let declarations = "0878a11037a2d3399693a127687902bf0db49a28842c8de54316bba232d83bca"
 
     public static func recognizes(_ source: GitHubSource) -> Bool {
         seed.revision.source.matches(source)
@@ -25,6 +28,9 @@ public enum GameGallery {
     /// a cached snapshot. Independent shops may have their own access flows.
     static func check(_ catalog: ShopCatalog, at revision: ShopRevision?) throws {
         guard let revision, recognizes(revision.revision.source) else { return }
+        if revision == seed, catalog.manifestDigest != manifest || catalog.sourceMovesDigest != declarations {
+            throw ShopSourceError.history
+        }
         guard recognizes(revision), catalog.id == "org.teleos.game-gallery",
             catalog.updatePolicy == .version, catalog.publisher == "TeleOS",
             catalog.entries.allSatisfy({ item in
@@ -35,28 +41,47 @@ public enum GameGallery {
         else { throw CartridgeError("Check the Game Gallery source and its free, pinned listings.") }
     }
 
-    /// Bundled registrations can lack an on-disk snapshot. Migrate only
-    /// exact previous seeds. A newer subscription keeps its own source.
+    /// Prior seed manifests are immutable public bytes. Use only the exact
+    /// commit + digest + version the player already had. Restore the earlier
+    /// listings before checking changed pins online. Never join an old record
+    /// to the current catalog simply because its version number looks older.
+    struct Archive: Decodable {
+        struct Snapshot: Decodable {
+            let version: String
+            let commit: String
+            let digest: String
+            let xml: String
+        }
+        let format: Int
+        let catalogs: [Snapshot]
+    }
+
+    static func archive(in shops: URL) throws -> [Archive.Snapshot] {
+        let bytes = try ShopResources(root: shops).read("GalleryHistory.json", limit: 262_144)
+        guard ReleaseInfo.hash(bytes) == "d923d9c3316486c58bf93dea604dda7204f109d72fddff19ec946124b64f80fa" else {
+            throw ShopSourceError.evidence
+        }
+        let archive = try JSONDecoder().decode(Archive.self, from: bytes)
+        guard archive.format == 1, archive.catalogs.allSatisfy({ ReleaseInfo.hash(Data($0.xml.utf8)) == $0.digest })
+        else { throw ShopSourceError.evidence }
+        return archive.catalogs
+    }
+
+    static func previous(_ item: Archive.Snapshot, in shops: URL) throws -> ShopCatalog {
+        let root = try bundled(in: shops).catalog.root
+        // Version 1.0 used a retired theme. Show its original listings without
+        // music or a backdrop. All later snapshots use the same checked assets.
+        return try ShopCatalog(at: root, savedManifest: Data(item.xml.utf8), omitTheme: item.version == "1.0.0")
+    }
+
     public static func restore(_ record: ShopSubscription.Record, in shops: URL) throws -> ShopSubscription? {
         if record.reviewed == seed {
             return try record.restoring(bundled(in: shops).catalog)
         }
-        guard let previous = record.reviewed, recognizes(previous) else { return nil }
-        switch (record.version, previous.revision.commit, record.digest) {
-        case ("1.0.0", "8fc13f4f562d5efe2e1ae9e27205c29733e0fff3",
-            "d2bf3b8644411cae91eb0fe1abe5a0ab747e095c093adb5e01844bfbe0d026f8"),
-            ("1.1.0", "68b0440d763733f66d3e31f004d6ea4168243fb9",
-            "85b35475c021d7ad96bdcddb387c5af02f51aa1ac8dff93d5c31a6c077f58ef1"),
-            ("1.2.0", "b787ae33de420c4ab0c47ee071278cb2bbbc7076",
-            "b318853b366a370960ce736dd330f2c5038328df0bacd34b69f634efacecc857"),
-            ("1.2.1", "4be6c5bd381f4e9cb8ebd6fca56d5306b7027330",
-            "4d267e6694464052a7719f3bf71b7255686cd6e75290cc682ef496fb2d197608"),
-            ("1.2.2", "1a9021fcd656c63bcdce39b9383766e200dcd0e9",
-            "332a852eb11746e38283e3b41b862992fca617e25747386c969a12cda69862f6"):
-            break
-        default: return nil
-        }
-        return try record.recovering(bundled(in: shops).catalog, reviewed: seed)
+        guard let old = record.reviewed, recognizes(old), let item = try archive(in: shops).first(where: {
+            $0.version == record.version && $0.commit == old.revision.commit && $0.digest == record.digest
+        }) else { return nil }
+        return try record.restoring(previous(item, in: shops))
     }
 
     /// Only the reviewed subset of the public commit ships in the app. Check
@@ -68,7 +93,9 @@ public enum GameGallery {
             [entry.presentation.artwork].compactMap { $0 } + entry.presentation.images
         }
         let media = ReleaseInfo.hash(Data(artwork.map(ReleaseInfo.hash).joined().utf8))
-        guard catalog.manifestDigest == "5bd557d70aa7d1b3fd20d6fa81d7f3e4b35ec460704f4835ad76161120dc08af",
+        let notice = try ShopResources(root: catalog.root).read("NOTICE", limit: 65_536)
+        guard catalog.manifestDigest == manifest, catalog.sourceMovesDigest == declarations,
+            ReleaseInfo.hash(notice) == "b2384bdae9e3b44d53575d725b5eb6e15cd55ed127a6da0900b211d1c85f91a4",
             media == "97ffd491434736637d8252b3c843313fa12e13a7212365b6b76edd459ccec800",
             let theme = catalog.theme, let logo = theme.logo, let backdrop = theme.background,
             let music = theme.music,

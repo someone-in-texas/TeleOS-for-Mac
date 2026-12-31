@@ -113,6 +113,7 @@ final class Console: ObservableObject {
     var shortcutsChanged: (() -> Void)?
     @Published var hostPower: HostPower = .unknown
     @Published var row = 0
+    @Published var releaseIndex = 0
     @Published var libraryOrder: LibraryOrder = .home
     var calendarReturn: Panel?
     private var logReturn: (Panel, Int)?

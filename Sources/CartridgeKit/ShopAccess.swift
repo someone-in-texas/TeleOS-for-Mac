@@ -7,6 +7,11 @@ public struct ShopIdentity: Sendable, Equatable, Codable {
     public let repository: Int64
     var key: String { "\(owner)/\(repository)" }
 
+    init(owner: Int64, repository: Int64) {
+        self.owner = owner
+        self.repository = repository
+    }
+
     init(_ node: XMLElement) throws {
         try node.check(["owner", "repository"])
         func number(_ name: String) throws -> Int64 {

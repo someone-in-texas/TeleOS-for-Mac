@@ -117,6 +117,7 @@ public struct ShopLibrary: Sendable {
 /// A recommendation for the exact package channel, never installation consent.
 extension ShopSubscription {
     public func pin(for entry: ShopEntry) throws -> ShopPin? {
+        guard catalog.pendingSource(for: entry) == nil else { throw ShopSourceError.pending }
         guard let commit = entry.commit else { return nil }
         guard catalog.entries.contains(where: { $0.previewKey == entry.previewKey }) else {
             throw CartridgeError("Review the listing in this shop again.")

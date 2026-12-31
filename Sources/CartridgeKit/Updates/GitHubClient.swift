@@ -46,6 +46,15 @@ public struct GitHubClient: Sendable {
         send = { try await Self.download($0, limit: $1) }
     }
 
+    #if DEBUG
+    /// The isolated console harness can exercise real validation with
+    /// in-memory responses. This initializer is absent from release builds.
+    package static func simulatedBlobID(_ data: Data) -> String { blobID(data) }
+    package init(simulated read: @escaping @Sendable (URLRequest) async throws -> Data) {
+        self.init(read: { request, _ in try await read(request) })
+    }
+    #endif
+
     init(token: String? = nil, read: @escaping @Sendable (URLRequest, Int) async throws -> Data) {
         self.init(http: { .body(try await read($0, $1)) }, token: token)
     }

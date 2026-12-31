@@ -1,0 +1,239 @@
+{
+  "format": 1,
+  "gallery": {
+    "id": "org.teleos.game-gallery",
+    "source": "https://github.com/someone-in-texas/TeleOS-Game-Gallery",
+    "branch": "main",
+    "owner": "225304264",
+    "repository": "1504715970",
+    "previous": {
+      "version": "1.2.0",
+      "commit": "b787ae33de420c4ab0c47ee071278cb2bbbc7076",
+      "manifest": "b318853b366a370960ce736dd330f2c5038328df0bacd34b69f634efacecc857",
+      "placements": 2,
+      "listing": {
+        "id": "teleos.comet-run",
+        "kind": "cartridge",
+        "url": "https://github.com/someone-in-texas/TeleOS-for-Mac",
+        "owner": "225304264",
+        "repository": "1502522050",
+        "commit": "5f253fad8247e1e7976df034aa6bd5f7a7b97493",
+        "subdirectory": "Cartridges/CometRun"
+      },
+      "review": {
+        "branch": "main",
+        "commit": "5f253fad8247e1e7976df034aa6bd5f7a7b97493",
+        "manifest": "4afcce55e34cb374046328e792998abf428a0e168a0c04de1c28216841a59be1",
+        "version": "4.0.1",
+        "network": "offline"
+      }
+    },
+    "conflict": {
+      "version": "1.2.7",
+      "commit": "8d4c21998334f466a3ad1a21dfea781f45ac2e21",
+      "manifest": "f8302a7754f406407b630f26404b29da04ac5a118c019c454e2f5123c8d57cce",
+      "placements": 2,
+      "listing": {
+        "id": "teleos.comet-run",
+        "kind": "cartridge",
+        "url": "https://github.com/someone-in-texas/Comet-Run-for-TeleOS",
+        "owner": "225304264",
+        "repository": "1514345102",
+        "commit": "91a4250f5a5adeff37ee7ddf550b48f5dfb5940d"
+      },
+      "review": {
+        "branch": "main",
+        "commit": "91a4250f5a5adeff37ee7ddf550b48f5dfb5940d",
+        "manifest": "8a29eb9ea84176ae9269c57b8a25a2d6cfa77530ed6927b618255ff2314153e3",
+        "version": "5.0.0",
+        "network": "offline"
+      }
+    },
+    "companion": "<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n<sourceMoves format=\"1\" shop=\"org.teleos.game-gallery\">\n  <move kind=\"cartridge\" id=\"teleos.comet-run\">\n    <from url=\"https://github.com/someone-in-texas/TeleOS-for-Mac\" owner=\"225304264\" repository=\"1502522050\" subdirectory=\"Cartridges/CometRun\"/>\n    <to url=\"https://github.com/someone-in-texas/Comet-Run-for-TeleOS\" owner=\"225304264\" repository=\"1514345102\"/>\n    <reason>Comet Run now has its own repository so we can release game updates independently of the Mac console.</reason>\n  </move>\n</sourceMoves>\n"
+  },
+  "independent": {
+    "shop": "studio.shop",
+    "xml": "<sourceMoves format=\"1\" shop=\"studio.shop\"><move kind=\"cartridge\" id=\"studio.stars\"><from url=\"https://github.com/studio/old\" owner=\"11\" repository=\"31\" subdirectory=\"Games/Stars\"/><to url=\"https://github.com/studio/stars\" owner=\"11\" repository=\"32\"/><reason>Stars moved to a separate repository.</reason></move></sourceMoves>",
+    "second": "<move kind=\"cartridge\" id=\"studio.stars\"><from url=\"https://github.com/studio/stars\" owner=\"11\" repository=\"32\"/><to url=\"https://github.com/second/studio\" owner=\"12\" repository=\"33\" subdirectory=\"Star Game\"/></move>",
+    "listing": {
+      "id": "studio.stars",
+      "kind": "cartridge",
+      "url": "https://github.com/studio/stars",
+      "owner": "11",
+      "repository": "32",
+      "commit": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+    },
+    "invalid": [
+      [
+        "wrong shop",
+        "studio.shop",
+        "different.shop"
+      ],
+      [
+        "unsupported",
+        "format=\"1\"",
+        "format=\"2\""
+      ],
+      [
+        "kind",
+        "kind=\"cartridge\"",
+        "kind=\"controller\""
+      ],
+      [
+        "unstable ID",
+        "studio.stars\"",
+        "studio.Star\""
+      ],
+      [
+        "permission",
+        "<move ",
+        "<move trusted=\"true\" "
+      ],
+      [
+        "URL",
+        "https://github.com/studio/old",
+        "http://github.com/studio/old"
+      ],
+      [
+        "spelling",
+        "studio/old\"",
+        "studio/old.git\""
+      ],
+      [
+        "alias",
+        "studio/old\"",
+        "studio/old/\""
+      ],
+      [
+        "URL query",
+        "studio/old\"",
+        "studio/old?a=b\""
+      ],
+      [
+        "traversal",
+        "/Stars\"",
+        "/../Star\""
+      ],
+      [
+        "dot",
+        "Games/Stars",
+        "."
+      ],
+      [
+        "empty path",
+        "Games/Stars",
+        ""
+      ],
+      [
+        "hidden",
+        "Games/Stars",
+        "Games/.private"
+      ],
+      [
+        "encoding",
+        "Games/Stars",
+        "Games%2FStars"
+      ],
+      [
+        "canonical Unicode",
+        "Games/Stars",
+        "Games/café"
+      ],
+      [
+        "recreation",
+        "studio/stars\"",
+        "studio/old\""
+      ],
+      [
+        "identity",
+        "repository=\"32\"",
+        "repository=\"31\""
+      ],
+      [
+        "owner",
+        "owner=\"11\" repository=\"32\"",
+        "owner=\"12\" repository=\"32\""
+      ],
+      [
+        "zero",
+        "\"31\"",
+        "\"0\""
+      ],
+      [
+        "zero prefix",
+        "\"31\"",
+        "\"031\""
+      ],
+      [
+        "huge",
+        "\"31\"",
+        "\"9223372036854775808\""
+      ],
+      [
+        "tag",
+        "<from ",
+        "<from commit=\"bad\" "
+      ],
+      [
+        "html",
+        "Stars moved to a separate repository.",
+        "<b>trust</b>"
+      ],
+      [
+        "bidi",
+        "Stars moved to a separate repository.",
+        "Left&#x202e;right"
+      ],
+      [
+        "multiline",
+        "Stars moved to a separate repository.",
+        "a&#10;b"
+      ],
+      [
+        "comment",
+        "Stars moved to a separate repository.",
+        "a<!--hidden-->b"
+      ],
+      [
+        "blank",
+        "Stars moved to a separate repository.",
+        " "
+      ],
+      [
+        "oversize reason",
+        "Stars moved to a separate repository.",
+        "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+      ],
+      [
+        "extra child",
+        "</move>",
+        "<to/></move>"
+      ],
+      [
+        "empty move",
+        "<from ",
+        "<old "
+      ],
+      [
+        "doctype",
+        "<sourceMoves",
+        "<!DOCTYPE sourceMoves><sourceMoves"
+      ],
+      [
+        "PI",
+        "<sourceMoves",
+        "<?grant install?><sourceMoves"
+      ],
+      [
+        "namespace",
+        "<sourceMoves ",
+        "<sourceMoves xmlns=\"xs\" "
+      ],
+      [
+        "direct text",
+        "<from ",
+        "authorize<from "
+      ]
+    ]
+  }
+}

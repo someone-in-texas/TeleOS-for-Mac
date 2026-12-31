@@ -107,6 +107,18 @@ enum ConsoleChecks {
                 NSApp.terminate(nil)
                 return
             }
+            if CommandLine.arguments.contains("--console-log") {
+                try await checkConsoleHistory(host)
+                NSApp.terminate(nil)
+                return
+            }
+            if CommandLine.arguments.contains("--source-moves") {
+                console.openShops()
+                await console.shops.firstLoad?.value
+                try await checkSourceMoves(host)
+                NSApp.terminate(nil)
+                return
+            }
             if CommandLine.arguments.contains("--shop-live") {
                 try await checkLiveShop(host)
                 NSApp.terminate(nil)

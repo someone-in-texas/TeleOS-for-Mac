@@ -12,6 +12,7 @@ extension Storefront {
     /// Local media, package declarations and theme bytes belong to the shop.
     func matchesCatalog(_ candidate: ShopCatalog) -> Bool {
         guard let catalog, catalog.manifestDigest == candidate.manifestDigest,
+            catalog.sourceMovesDigest == candidate.sourceMovesDigest,
             catalog.theme?.background == candidate.theme?.background, catalog.theme?.logo == candidate.theme?.logo,
             catalog.theme?.music == candidate.theme?.music, catalog.entries.count == candidate.entries.count
         else { return false }
@@ -73,7 +74,7 @@ extension Storefront {
     }
 
     func updated(in library: ShopLibrary, login: Bool) async throws -> Storefront {
-        let record = registration.record
+        var record = registration.record
         var candidate: ShopCatalog
         var remote: ShopRevision?
         var etag: String?
@@ -88,6 +89,11 @@ extension Storefront {
             candidate = result.catalog
             remote = result.revision
             etag = result.etag
+            if subscription == nil, remote != previous, record.needsEarlierSnapshot(for: candidate) {
+                do { record = try await transfer.priorRecord(record) }
+                catch is CancellationError { throw CancellationError() }
+                catch { throw ShopSourceError.evidence }
+            }
         } else if let folder = record.local {
             candidate = try ShopCatalog(at: folder)
         } else {
@@ -109,6 +115,7 @@ extension Storefront {
             for entry in changed {
                 try Task.checkCancellation()
                 let card = try await ShopPreview.load(entry, in: cache, client: client, details: false)
+                try await record.checkChangedPin(entry, release: card.release, using: client)
                 try candidate.attach(card.package, release: card.release, to: entry.id)
             }
         }
@@ -367,6 +374,10 @@ extension ShopStore {
     }
 
     static func failure(_ error: Error) -> String {
+        if let source = error as? ShopSourceError { return source.localizedDescription }
+        if error.localizedDescription.hasPrefix("Conflicting package ID ") {
+            return ShopSourceError.history.localizedDescription
+        }
         if error is GitHubUnavailable { return "Private or unavailable. Check GitHub access and retry." }
         if error.localizedDescription.contains("limit") { return "GitHub limit reached. Try later." }
         if error.localizedDescription.contains("offline") || error is URLError {

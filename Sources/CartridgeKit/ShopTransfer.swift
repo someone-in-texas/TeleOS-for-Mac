@@ -43,6 +43,18 @@ public struct ShopTransfer: Sendable {
             self, first, discover: previous == nil && policy != .release, recovering: record)
     }
 
+    /// Recover verified constraints for a legacy subscription. Fetch only
+    /// the original immutable tree, after the ordinary forward-history check.
+    public func priorRecord(_ record: ShopSubscription.Record) async throws -> ShopSubscription.Record {
+        try record.validate()
+        guard let previous = record.reviewed else { throw ShopSourceError.evidence }
+        _ = try await client.shopRevision(
+            source: previous.revision.source, previous: previous, policy: record.policy)
+        let restored = try await Self.worker.stage(
+            self, (previous, nil), discover: false, recovering: record)
+        return try record.restoring(restored.catalog).record
+    }
+
     public static func cached(_ revision: ShopRevision, in cache: URL) throws -> ShopCatalog {
         do {
             let box = try location(revision, cache: cache, create: false)
@@ -219,6 +231,11 @@ private enum ShopSnapshot {
         mutating func charge(_ path: String, size: Int) throws {
             guard (0...16 * 1_048_576).contains(size), size <= remaining else {
                 throw CartridgeError("Use up to 64 MiB per shop repository and 16 MiB per file.")
+            }
+            if path.lowercased() == ShopSourceMoves.filename.lowercased() {
+                guard path == ShopSourceMoves.filename, (1...ShopSourceMoves.limit).contains(size) else {
+                    throw ShopSourceError.invalid
+                }
             }
             if path == ShopCatalog.manifest {
                 guard (1...262_144).contains(size) else { throw invalid }

@@ -43,6 +43,19 @@ A shop version controls its shelves. Each listed package has its own revision. T
 
 On Home, automatic checks can revisit up to two stale catalog sources and the first four listings of a featured shelf per pass. Checks are normally daily. Disabling automatic checks stops background GitHub work. Opening a shop or a detail page loads the requested information, and **⌘R** requests a fresh check. TeleOS loads repository screenshots and developer notes on demand. A shop can include its own screenshots and use a cover as a fallback or override. These choices affect the listing only. Private access always uses the existing GitHub CLI opt-in. A network error never grants permission to install from stale evidence.
 
+### Review a source change
+
+A publisher may [move a game](../SHOP-SPEC.md#move-a-listed-game) to another GitHub repository or folder. Refresh the original shop in Discover. If you still have Game Gallery 1.2.0, install TeleOS 3.0.3 and refresh to Gallery 1.2.8 or later. Keep your existing subscription. TeleOS can reopen an earlier Gallery from its exact verified revision or restore a missing snapshot online.
+
+1. Open the game marked **Source Change Pending**. You can also choose **Manage Shops → Sources**. The rest of the catalog stays available. Background checks never open the review for you.
+2. Close any suspended game. Reconnect and choose **Review New Source**. Compare the old and new paths, verified owners, game versions, internet access and the shop’s explanation. Choose **Cancel** to keep browsing. The decision waits through restarts and offline play.
+3. For a trusted shop with the same verified owner throughout the move, use **X** for details, **B** to cancel or **Right**, then **A** to accept on the same controller. For an untrusted shop, a change of owner or a separate developer access step, use a keyboard or mouse in a normal window. Open the repository and commit links if useful. Check the acknowledgement before choosing **Accept New Source**. A previous approval of a single version cannot approve this change.
+4. The shop now points at the new location. Your installation, its receipt and its update source stay as they were. For an intact, pinned copy installed by this shop, choose **Change Update Source** when a newer game is available. **Update & Switch** installs that version and moves future updates. A separate installation, fork or edited game stays independent.
+
+If verification fails, reconnect and refresh the original shop. Keep the installed game, subscription, receipts and backups. Ask the publisher to check a missing declaration or historical revision. A changed proposal, permission or game requires a fresh review. If TeleOS was interrupted during a switch, reopen the same library. The saved receipt tells TeleOS which verified copy to keep. If either tree has changed, keep both copies for manual recovery.
+
+The game ID and play history stay in place. Game authors decide which saves can be read or migrated. Check [Save Data](SAVE-DATA.md) before changing versions. You can keep the old game and its progress while you decide.
+
 ### Keep each installation separate
 
 TeleOS keeps GitHub installation records, curated pins, reminders and recovery paths per library. The first library opened after a 1.9.1 upgrade receives a copy of the previous shared records because that release did not record a library path. The original records remain intact. A second checkout or portable library starts independently. Check the source shown in Settings if you use several installations or change a library’s location. A damaged registry or missing expected pin pauses installation for review.

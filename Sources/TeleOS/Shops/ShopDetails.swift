@@ -293,14 +293,22 @@ extension ShopScreen {
                     }.frame(maxWidth: .infinity, alignment: .leading)
                 }
             }.frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
-            Text(
-                console.allowsDesktop && !pad
-                    ? (source?.sample == false
-                        ? "Trust a shop to install and update games with a controller. You’ll still confirm each download."
-                        : "Review a GitHub repository or choose a local shop folder.")
-                    : "Use a keyboard or mouse in a normal window to change sources."
-            )
-            .font(type(20, .semibold)).foregroundStyle(muted)
+            if let count = source?.catalog?.pendingSources.count, count > 0 {
+                Label(
+                    "Source changes pending (\(count)). Choose Sources to review the games.",
+                    systemImage: "arrow.triangle.branch"
+                )
+                .font(type(20, .bold)).foregroundStyle(accent)
+            } else {
+                Text(
+                    console.allowsDesktop && !pad
+                        ? (source?.sample == false
+                            ? "Trust a shop to install and update games with a controller. You’ll still confirm each download."
+                            : "Review a GitHub repository or choose a local shop folder.")
+                        : "Use a keyboard or mouse in a normal window to change sources."
+                )
+                .font(type(20, .semibold)).foregroundStyle(muted)
+            }
             HStack(spacing: 12) {
                 ForEach(Array(store.manageButtons.enumerated()), id: \.element.id) { index, button in
                     actionButton(button, index)

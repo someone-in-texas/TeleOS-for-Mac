@@ -55,6 +55,7 @@ extension ConsoleChecks {
         try await checkIncludedShop(host)
         try await checkShopTrust(host)
         try await checkShopPermissions(host)
+        try await checkSourceMoves(host)
         try await checkShopPresentation(host)
         store.browse(sample.id)
         store.showItem(store.focus.item)

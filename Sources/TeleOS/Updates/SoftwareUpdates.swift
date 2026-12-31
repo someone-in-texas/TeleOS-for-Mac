@@ -7,6 +7,7 @@ import CartridgeKit
 struct LibraryUpdatePreferences {
     private let defaults: UserDefaults
     private let scope: String
+    private let personal: URL
     private(set) var receipts: [String: InstallReceipt]?
 
     /// A legacy receipt can legitimately omit its pin. For new records,
@@ -26,12 +27,15 @@ struct LibraryUpdatePreferences {
 
     init(defaults: UserDefaults, personal: URL) {
         self.defaults = defaults
+        self.personal = personal
         scope = ReleaseInfo.hash(Data(personal.standardizedFileURL.resolvingSymlinksInPath().path.utf8))
         let registry = key("githubReceipts")
         if let stored = defaults.object(forKey: registry) {
             guard let data = stored as? Data, let ledger = try? JSONDecoder().decode(Ledger.self, from: data),
                 ledger.pinned == Set(ledger.records.compactMapValues(\.pin).keys)
             else { return }
+            do { try ShopMoveJournal.recover(personal: personal, receipts: ledger.records) }
+            catch { return }
             receipts = ledger.records
             return
         }
@@ -66,6 +70,35 @@ struct LibraryUpdatePreferences {
             }
             defaults.set(scope, forKey: "githubLegacyLibrary")
         }
+    }
+
+    func matchesLedger() -> Bool {
+        guard let data = defaults.data(forKey: key("githubReceipts")),
+            let current = try? JSONDecoder().decode(Ledger.self, from: data) else { return false }
+        return current.records == receipts && current.pinned == Set(current.records.compactMapValues(\.pin).keys)
+    }
+
+    /// Activation has already exchanged the two verified folders. A failed
+    /// receipt write must not make a half-migrated game the new update source.
+    mutating func storeMove(_ receipt: InstallReceipt, for id: String) -> Bool {
+        guard let saved = receipts, matchesLedger(), saved[id]?.pin?.shopKey == receipt.pin?.shopKey else {
+            receipts = nil
+            return false
+        }
+        let success = store(receipt, for: id) && defaults.synchronize() && matchesLedger()
+        if !success {
+            guard save(saved), defaults.synchronize(), matchesLedger() else {
+                receipts = nil
+                return false
+            }
+        }
+        guard let records = receipts else { return false }
+        do { try ShopMoveJournal.recover(personal: personal, receipts: records) }
+        catch {
+            receipts = nil
+            return false
+        }
+        return success
     }
 
     mutating func store(_ receipt: InstallReceipt, for id: String) -> Bool {
@@ -444,11 +477,19 @@ final class SoftwareUpdates {
         savePending()
     }
 
-    func installed(_ result: UpdateResult, release: GitHubRelease) {
+    func unchangedReceipts(for item: InstalledPackage?) -> Bool {
+        guard library.matchesLedger() else { return false }
+        guard let item else { return true }
+        return library.receipts?[item.id] == item.receipt
+    }
+
+    @discardableResult
+    func installed(_ result: UpdateResult, release: GitHubRelease) -> Bool {
         let key = InstalledPackage.key(release.info.kind, release.info.id)
-        guard library.store(result.receipt, for: key) else {
+        let stored = result.moved ? library.storeMove(result.receipt, for: key) : library.store(result.receipt, for: key)
+        guard stored else {
             changed()
-            return
+            return false
         }
         observations[key] = nil
         saveObservations()
@@ -459,5 +500,6 @@ final class SoftwareUpdates {
         reminders.hide(key, version: nil)
         saveReminders()
         savePending()
+        return true
     }
 }
