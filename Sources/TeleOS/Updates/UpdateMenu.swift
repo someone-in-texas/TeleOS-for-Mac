@@ -40,7 +40,8 @@ extension Console {
                 if busy { self.software.stop() } else { self.software.refresh(online: true) }
             },
             Choice(
-                "calendar", "Automatic checks", detail: "Check updates, shops and featured covers daily on Home.",
+                "calendar", "Automatic checks",
+                detail: "Check daily on Home. Shops can refresh sooner after a TeleOS upgrade.",
                 value: software.automatic ? "On" : "Off", id: "automatic"
             ) {
                 self.software.setAutomatic(!self.software.automatic)

@@ -42,6 +42,7 @@ extension ShopStore {
         returnToSettings = false
         // A compositor may still be showing the outgoing panel. Include a
         // few frames beyond the Home transition before allowing a photo.
+        tool = nil
         captureAfter = ProcessInfo.processInfo.systemUptime + 0.30
         stopNetwork()
         invalidateConsent()
@@ -92,6 +93,7 @@ extension ShopStore {
     }
 
     func changedPage() {
+        tool = nil
         rememberAction()
         message = nil
         console?.resetPointer()
@@ -153,8 +155,15 @@ extension ShopStore {
         photo = 0
         preferredAction = nil
         changedPage()
-        if shop.subscription == nil && !refreshing.contains(id) { refresh(id, manual: true) }
-        loadVisible()
+        if shop.subscription == nil && !refreshing.contains(id) {
+            refresh(id, manual: true)
+        } else if let console, !console.suspended,
+            dueAfterUpgrade(shop, automatic: canUseNetwork && console.software.automatic)
+        {
+            // Discover may open before Home has finished reading cached covers.
+            refresh(id, manual: false)
+        }
+        loadVisible(localOnly: refreshing.contains(id))
     }
 
     var cardStart: Int {
@@ -176,6 +185,7 @@ extension ShopStore {
     func chooseRow(_ index: Int) {
         let shelves = rows
         guard shelves.indices.contains(index) else { return }
+        tool = nil
         let next = shelves[index]
         if focus.shelf != next.id {
             focus.shelf = next.id
@@ -187,6 +197,7 @@ extension ShopStore {
 
     func chooseItem(_ id: String) {
         guard page == .browse, row?.entries.contains(where: { $0.id == id }) == true else { return }
+        tool = nil
         let start = cardStart
         focus.item = id
         focus.choices[focus.shelf] = id
@@ -476,8 +487,9 @@ extension ShopStore {
         guard let console, active, console.atHome, !console.software.reviewing, !console.changingMode else {
             return
         }
+        console.audio.play(input == .back ? .back : input == .select ? .select : .move)
+        if handleTool(input, pad: fromController) { return }
         if input == .back {
-            console.audio.play(.back)
             back()
             return
         }
@@ -485,7 +497,6 @@ extension ShopStore {
         let vertical = input == .up || input == .down
         let horizontal = input == .left || input == .right
         let shoulder = input == .previous || input == .next
-        console.audio.play(input == .select ? .select : .move)
         switch page {
         case .selector:
             guard !loading else { return }

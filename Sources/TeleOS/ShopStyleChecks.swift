@@ -3,6 +3,91 @@ import AppKit
 import CartridgeKit
 
 extension ConsoleChecks {
+    private static func checkShopToolbar(_ host: ConsoleWindow, gallery: Storefront, sample: Storefront)
+        async throws
+    {
+        let c = host.console
+        let store = c.shops
+        guard let subscription = gallery.subscription else { throw CartridgeError("Missing Gallery") }
+        let fresh = Storefront(subscription)
+        let now = Date()
+        let prior = Storefront(subscription, checked: now)
+        func scheduled(_ elapsed: TimeInterval, automatic: Bool = true, suspended: Bool = false) -> [String] {
+            store.scheduledChecks(
+                [sample, prior], target: sample, now: now.addingTimeInterval(elapsed), automatic: automatic,
+                suspended: suspended
+            ).map(\.id)
+        }
+        try require(
+            scheduled(1) == [prior.id] && scheduled(1, automatic: false).isEmpty
+                && scheduled(1, suspended: true).isEmpty, "Early check did not wait for an eligible shop")
+        try require(
+            !store.dueAfterUpgrade(fresh, automatic: true)
+                && !store.dueAfterUpgrade(prior, automatic: false)
+                && !store.dueAfterUpgrade(sample, automatic: true)
+                && store.dueAfterUpgrade(prior, automatic: true), "Wrong upgrade defaults")
+        store.noteCheck(prior, version: "3.0.2")
+        try require(
+            store.dueAfterUpgrade(prior, automatic: true, version: "3.0.3")
+                && !store.dueAfterUpgrade(prior, automatic: true, version: "3.0.2+99"),
+            "Product version and build numbers confused")
+        store.noteCheck(prior)
+        store.noteCheck(prior, version: "3.0.2")
+        try require(
+            scheduled(1).isEmpty && scheduled(86399).isEmpty && scheduled(86400) == [prior.id]
+                && scheduled(86400, automatic: false).isEmpty, "Upgrade check broke the daily schedule")
+        let reopened = ShopStore(personal: c.personal, defaults: c.defaults, testing: true)
+        try require(
+            !reopened.dueAfterUpgrade(prior, automatic: true, version: "3.0.3")
+                && !reopened.dueAfterUpgrade(prior, automatic: true, version: "3.0.2")
+                && reopened.dueAfterUpgrade(prior, automatic: true, version: "3.0.4")
+                && store.automaticChecks(target: prior, now: Date()).isEmpty, "Repeated or offline check")
+        store.forgetCheck(prior.id)
+        try require(scheduled(1) == [prior.id], "Removed shop kept its check history")
+        store.browse(gallery.id)
+        store.chooseRow(0)
+        try await tap(15, c)
+        let selection = store.focus.item
+        try require(
+            store.canReachTools && store.tools == [.music, .wish, .refresh, .back] && store.wishlist.items.isEmpty,
+            "Missing Gallery shortcuts")
+        try capture(host.homeView, "shops-shortcuts")
+        try await tap(12, c)
+        try require(store.focusedTool == .wish && store.toolLabel == "Add to wishlist", "Up missed Wishlist")
+        try await tap(1, c)
+        try require(store.selected.map(store.saved) == true, "Wrong item saved")
+        try await tap(1, c)
+        try require(store.wishlist.items.isEmpty, "Toolbar could not remove a bookmark")
+        try await tap(14, c)
+        try await tap(1, c)
+        try require(store.focusedTool == .music && store.music == nil, "Toolbar music failed")
+        try await tap(1, c)
+        try await tap(15, c)
+        try await tap(15, c)
+        store.message = nil
+        try require(store.focusedTool == .refresh && store.toolLabel == "Refresh", "Right missed Refresh")
+        try await pause(0.2)
+        try capture(host.homeView, "shops-toolbar")
+        try await tap(0, c)
+        try require(
+            store.focusedTool == nil && store.page == .browse && store.focus.item == selection,
+            "B changed the selected game")
+        try await tap(13, c)
+        try await tap(12, c)
+        try require(store.focusedTool == nil && store.focus.item == selection, "Up skipped a shelf")
+        try await tap(1, c)
+        let button = store.focusedAction
+        try await tap(12, c)
+        try require(store.page == .detail && store.focusedTool == .wish, "Detail missed toolbar")
+        try await tap(13, c)
+        try require(store.focusedTool == nil && store.focusedAction == button, "Lost the listing action")
+        try await tap(0, c)
+        for key in [12, 15, 15, 1] { try await tap(key, c) }
+        try require(store.page == .selector && store.focusedTool == nil, "Toolbar did not switch shops")
+        store.visited[gallery.id] = nil
+        print("PASS shelf and listing toolbar, focus return, wishlist, music and upgrade check schedule")
+    }
+
     static func checkShopPresentation(_ host: ConsoleWindow) async throws {
         let c = host.console
         let store = c.shops
@@ -53,6 +138,8 @@ extension ConsoleChecks {
         c.music = 0
         store.toggleMusic()
         try require(c.music == 0 && store.mutedShops.isEmpty, "Shop overrode global mute")
+        c.music = 3
+        try await checkShopToolbar(host, gallery: gallery, sample: sample)
         c.music = level
         let long = "Beyond the Observatory and the Lanterns of the Northern Night Sky"
         let root = c.personal.appendingPathComponent("Tall theme")
@@ -90,6 +177,18 @@ extension ConsoleChecks {
         window.setFrame(NSRect(x: 0, y: 0, width: 864, height: 515), display: true)
         try await shot("light-theme")
         store.browse(extreme.id)
+        try require(store.tools == [.wish, .refresh, .back], "A silent shop kept a music target")
+        try await tap(12, c)
+        try await tap(15, c)
+        try await tap(1, c)
+        await store.refreshJobs[extreme.id]?.value
+        try require(
+            store.focusedTool == .refresh && store.current?.registration.checked != nil
+                && store.current?.error == nil, "A did not check the selected local shop")
+        try await tap(13, c)
+        try await tap(2, c)
+        await store.refreshJobs[extreme.id]?.value
+        try require(store.focusedTool == nil && store.message == "Catalog is current", "Y did not refresh")
         window.setFrame(NSRect(x: 0, y: 0, width: 1590, height: 598), display: true)
         try await shot("wide-theme")
         window.setFrame(NSRect(x: 0, y: 0, width: 900, height: 980), display: true)

@@ -58,6 +58,7 @@ public struct ShopSubscription: Sendable {
         fileprivate let visited: Set<String>
         let history: [String: ShopCatalog.SourceRecord]
         let sourceHistory: ShopSourceHistory?
+        public var hasSourceHistory: Bool { sourceHistory != nil }
         public var id: String {
             reviewed?.sourceKey ?? ReleaseInfo.hash(Data(("local/" + (local?.path ?? "")).utf8))
         }
@@ -154,10 +155,20 @@ public struct ShopSubscription: Sendable {
         }
 
         public func restoring(_ catalog: ShopCatalog) throws -> ShopSubscription {
+            try restoring(catalog, verified: nil)
+        }
+
+        /// Only a verified Git snapshot or the exact, checked bundle can
+        /// supply a companion that a pre-move reader never recorded. The
+        /// player must already have every listed source at the same pin.
+        func restoring(_ catalog: ShopCatalog, verified revision: ShopRevision?) throws -> ShopSubscription {
             try validate()
+            let legacy =
+                revision != nil && revision == reviewed && sourceHistory == nil
+                && catalog.moves != nil && history.values.allSatisfy { $0.identity == nil }
             guard catalog.id == shopID, catalog.name == name, catalog.manifestDigest == digest,
                 catalog.updatePolicy == policy, catalog.version == version,
-                catalog.moves?.bytes == sourceHistory?.document,
+                legacy || catalog.moves?.bytes == sourceHistory?.document,
                 reviewed != nil || local == catalog.root,
                 catalog.entries.allSatisfy({ entry in
                     guard let saved = history[entry.sourceKey] else { return false }
@@ -166,8 +177,24 @@ public struct ShopSubscription: Sendable {
                 })
             else { throw CartridgeError("The saved catalog changed. Refresh or review this shop again.") }
             var subscription = try ShopSubscription(catalog, reviewed: reviewed)
-            try subscription.catalog.restore(history, prior: sourceHistory)
+            var records = history
+            if legacy {
+                for entry in catalog.entries {
+                    guard let index = history.index(forKey: entry.sourceKey),
+                        history[index].key.utf8.elementsEqual(entry.sourceKey.utf8)
+                    else { throw ShopSourceError.evidence }
+                    let (key, saved) = history[index]
+                    records[key] = ShopCatalog.SourceRecord(
+                        kind: saved.kind, id: saved.id, pin: saved.pin, review: saved.review,
+                        identity: entry.identity)
+                }
+            }
+            try subscription.catalog.restore(records, prior: sourceHistory)
             subscription.visited = visited
+            if legacy {
+                guard subscription.catalog.pendingSources.isEmpty else { throw ShopSourceError.history }
+                try subscription.record.validate()
+            }
             return subscription
         }
 
@@ -241,7 +268,9 @@ public struct ShopSubscription: Sendable {
         /// A missing cache may be recovered without discarding source history
         /// or accepting a policy change, a different owner or a rollback.
         public func recovering(_ catalog: ShopCatalog, reviewed next: ShopRevision?) throws -> ShopSubscription {
-            if next == reviewed && catalog.manifestDigest == digest { return try restoring(catalog) }
+            if next == reviewed && catalog.manifestDigest == digest {
+                return try restoring(catalog, verified: next)
+            }
             try validate()
             guard try offers(catalog, reviewed: next),
                 changedPins(in: catalog).allSatisfy({ $0.release?.revision.commit == $0.commit })

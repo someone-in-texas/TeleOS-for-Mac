@@ -21,12 +21,12 @@ struct TeleOSRelease {
         .init(
             Resources.version, Resources.build, nil,
             [
-                "Review a new game source without losing access to the rest of the shop.",
-                "Choose separately whether to move an installed game’s updates.",
-                "Browse the TeleOS Developer Log one release at a time.",
+                "Press Up from the first shelf to reach Wishlist and Refresh.",
+                "Automatic shop checks run sooner after a TeleOS upgrade.",
+                "Changing an installed game’s update source is a separate choice.",
             ],
             detail:
-                "If a publisher moves a game, open Discover and choose Review New Source. For a trusted shop with the same verified owner, you can use your controller. Your installed copy stays playable while you decide."
+                "If a publisher moves a game, choose Review New Source in Discover. For a trusted shop with the same verified owner, you can use your controller. Your installed copy stays playable while you decide."
         ),
         .init(
             "3.0.2", "29", "Dec 29, 2026",

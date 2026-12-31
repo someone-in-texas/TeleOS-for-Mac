@@ -22,7 +22,7 @@ public struct ShopRegistration: Identifiable, Codable, Sendable {
 
     public func reopen(in cache: URL) throws -> ShopSubscription {
         if let revision = record.reviewed {
-            return try record.restoring(ShopTransfer.cached(revision, in: cache))
+            return try record.restoring(ShopTransfer.cached(revision, in: cache), verified: revision)
         }
         guard let local = record.local else { throw CartridgeError("Select this shop again.") }
         do { return try record.restoring(ShopCatalog(at: local)) } catch {

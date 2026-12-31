@@ -34,7 +34,7 @@ extension Console {
         case home(Int, HomeTool?)
         case panel(Int, LibraryOrder, Int)
         case settings(SettingsCategory, Bool, Int, Int)
-        case shop(Int, ShopSelectorAction?, String, String, ShopAction?, Int, Int)
+        case shop(Int, ShopSelectorAction?, ShopTool?, String, String, ShopAction?, Int, Int)
         case photos(Int, PhotoEffect)
         case stats(Date, PlayPeriod, PlayStats.Focus)
     }
@@ -44,7 +44,7 @@ extension Console {
         case nil: return .home(card, tool)
         case .shops:
             return .shop(
-                shops.cursor, shops.selectorFocus, shops.focus.shelf, shops.focus.item,
+                shops.cursor, shops.selectorFocus, shops.focusedTool, shops.focus.shelf, shops.focus.item,
                 shops.preferredAction, shops.photo, shops.textPage)
         case .settings: return .settings(settingsCategory, settingsRail, row, music)
         case .gallery: return .photos(gallery.cursor, gallery.effect)
@@ -67,7 +67,8 @@ extension Console {
             case .left, .right, .up, .down, .previous, .next:
                 guard before != self.menuPosition else { return }
                 let cover =
-                    self.panel == nil && self.tool == nil || self.browsingShops && self.shops.page == .browse
+                    self.panel == nil && self.tool == nil
+                    || self.browsingShops && self.shops.page == .browse && self.shops.focusedTool == nil
                 if case .gallery = self.panel { cue = .cover } else { cue = cover ? .cover : .tick }
             case .select, .details: cue = .select
             case .back:

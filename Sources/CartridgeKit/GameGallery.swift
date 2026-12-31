@@ -7,7 +7,7 @@ public enum GameGallery {
     public static let folder = "Game Gallery"
     public static let seed: ShopRevision = {
         let source = try! GitHubSource(address)
-        let commit = "6163ce6d3fcd87c567d2a5f7a6067f5a7e4f0928"
+        let commit = "2407e531487d76bbfc8cee7fada546aef78aec62"
         let revision = try! GitRevision(source: source, branch: "main", commit: commit)
         return try! ShopRevision(ownerID: 225_304_264, repositoryID: 1_504_715_970, revision: revision)
     }()
@@ -76,7 +76,7 @@ public enum GameGallery {
 
     public static func restore(_ record: ShopSubscription.Record, in shops: URL) throws -> ShopSubscription? {
         if record.reviewed == seed {
-            return try record.restoring(bundled(in: shops).catalog)
+            return try record.restoring(bundled(in: shops).catalog, verified: seed)
         }
         guard let old = record.reviewed, recognizes(old),
             let item = try archive(in: shops).first(where: {

@@ -190,26 +190,34 @@ struct ShopScreen: View {
                     store.toggleMusic()
                 }
                 .overlay {
-                    if store.focusedSelectorAction == .music { focusBorder(true, radius: 23) }
+                    if store.focusedSelectorAction == .music || store.focusedTool == .music {
+                        focusBorder(true, radius: 23)
+                    }
                 }
-                .accessibilityAddTraits(store.focusedSelectorAction == .music ? .isSelected : [])
+                .accessibilityAddTraits(
+                    store.focusedSelectorAction == .music || store.focusedTool == .music ? .isSelected : []
+                )
                 .onHover { over in
                     if over && console.pointerNavigation && store.page == .selector { store.selectorFocus = .music }
                 }
             }
             if store.page == .browse || store.page == .detail, let selected = store.selected {
                 let saved = store.saved(selected)
-                icon(saved ? "heart.fill" : "heart", saved ? "Remove from wishlist" : "Add to wishlist") {
-                    store.toggleWish()
-                }.foregroundStyle(saved ? accent : paper)
+                toolbarButton(.wish) {
+                    icon(saved ? "heart.fill" : "heart", saved ? "Remove from wishlist" : "Add to wishlist") {
+                        store.toggleWish()
+                    }.foregroundStyle(saved ? accent : paper)
+                }
             }
-            if let source, store.page == .browse {
-                if store.refreshing.contains(source.id) {
-                    pill("Cancel refresh", symbol: "xmark", perform: { store.perform(.refresh, pad: false) })
-                } else if source.error != nil {
-                    pill("Retry", symbol: "arrow.clockwise", perform: { store.perform(.refresh, pad: false) })
-                } else if !source.sample {
-                    icon("arrow.clockwise", "Refresh shop") { store.perform(.refresh, pad: false) }
+            if let source, store.page == .browse, !source.sample {
+                toolbarButton(.refresh) {
+                    if store.refreshing.contains(source.id) {
+                        pill("Cancel refresh", symbol: "xmark") { store.perform(.refresh, pad: false) }
+                    } else if source.error != nil {
+                        pill("Retry", symbol: "arrow.clockwise") { store.perform(.refresh, pad: false) }
+                    } else {
+                        icon("arrow.clockwise", "Refresh shop") { store.perform(.refresh, pad: false) }
+                    }
                 }
             }
             if store.page == .selector {
@@ -225,7 +233,9 @@ struct ShopScreen: View {
                 .accessibilityAddTraits(store.focusedSelectorAction == .manage ? .isSelected : [])
                 .onHover { over in if over && console.pointerNavigation { store.selectorFocus = .manage } }
             } else {
-                pill(store.page == .browse ? "Switch shop" : "Back", symbol: "chevron.left") { store.back() }
+                toolbarButton(.back) {
+                    pill(store.page == .browse ? "Switch shop" : "Back", symbol: "chevron.left") { store.back() }
+                }
             }
         }
     }
@@ -249,12 +259,17 @@ struct ShopScreen: View {
     var footer: some View {
         VStack(spacing: 14) {
             Rectangle().fill(.white.opacity(0.22)).frame(height: 1.5)
-            HStack(spacing: 28) {
+            HStack(spacing: store.page == .browse ? 20 : 28) {
                 if let message = store.message {
                     Text(verbatim: message).lineLimit(2).foregroundStyle(accent)
                         .font(type(20, .bold)).layoutPriority(1)
                 } else if let source, store.page == .browse || store.page == .manage {
-                    if let error = source.error {
+                    if let version = source.catalog?.version, store.page == .browse {
+                        Text("v" + version).monospacedDigit().foregroundStyle(paper).layoutPriority(1)
+                    }
+                    if store.refreshing.contains(source.id) {
+                        Text("Checking for updates…")
+                    } else if let error = source.error {
                         let reason = source.catalog == nil ? error : "Showing saved catalog"
                         Label(
                             reason, systemImage: source.reviewed == nil ? "folder.badge.questionmark" : "wifi.slash"
@@ -263,7 +278,13 @@ struct ShopScreen: View {
                     } else if let checked = source.registration.checked {
                         Text("Refreshed \(checked.formatted(.relative(presentation: .named)))")
                     } else {
-                        Text(source.sample ? "Offline example" : "Included catalog")
+                        if source.sample {
+                            Text("Offline example")
+                        } else if source.reviewed == GameGallery.seed {
+                            Text("Included catalog")
+                        } else {
+                            Text("Saved catalog")
+                        }
                     }
                 } else if store.page == .selector {
                     if store.focusedSelectorAction == .notifications {
@@ -297,43 +318,53 @@ struct ShopScreen: View {
                     }
                 }
                 Spacer(minLength: 6)
-                if store.page == .browse || store.page == .detail, let item = store.selected {
-                    hint(pad ? "X" : "I", store.saved(item) ? "Remove from wishlist" : "Save", .details)
-                }
-                if store.page == .browse {
-                    if store.rows.count > 1 { hint("↑↓", "Collection", .down) }
-                    if store.row?.entries.count ?? 0 > 1 { hint("←→", "Listing", .right) }
-                    if let source, source.error != nil {
-                        hint(pad ? "Y" : "⌫", store.refreshing.contains(source.id) ? "Cancel" : "Retry", .close)
-                    }
-                } else if store.page == .selector {
-                    if source != nil, !store.loading, store.focusedSelectorAction == nil {
-                        hint("↑", "Shop options", .up)
-                    }
-                    if store.catalog?.theme?.music != nil {
-                        hint(pad ? "Y" : "M", "Music", .close)
-                    }
-                    hint(pad ? "X" : "I", "Wishlist", .details)
-                } else if store.page == .wishlist, !store.wishlist.items.isEmpty {
-                    hint("↑↓", "Item", .down)
-                    hint(pad ? "X" : "I", "Remove", .details)
-                } else if store.page == .detail || store.page == .picture {
-                    if store.pictures.count > 1 { hint(pad ? "L R" : "[ ]", "Preview", .next) }
-                } else if store.page == .manage {
-                    hint("↑↓", "Shop", .down)
-                } else if store.page == .text && store.textCount > 1 {
-                    hint("←→", "Page", .next)
-                }
-                hint(pad ? "B" : "Esc", store.page == .selector ? "Home" : "Back", .back)
-                if (store.page != .manage || store.focusedAction != nil)
-                    && (store.page != .wishlist || !store.wishlist.items.isEmpty)
-                {
-                    hint(pad ? "A" : "↵", selectLabel, .select)
+                if store.focusedTool != nil {
+                    toolbarHints
+                } else {
+                    pageHints
                 }
             }
             .lineLimit(1).minimumScaleFactor(0.8).font(type(19, .semibold)).foregroundStyle(muted)
         }
     }
+    @ViewBuilder var pageHints: some View {
+        if store.canReachTools { hint("↑", "Shop options", .up) }
+        if store.page == .browse || store.page == .detail, let item = store.selected {
+            hint(pad ? "X" : "I", "Wishlist", .details)
+                .accessibilityLabel(store.saved(item) ? "Remove from wishlist" : "Add to wishlist")
+        }
+        if store.page == .browse {
+            if let source, !source.sample {
+                hint(pad ? "Y" : "⌫", store.refreshLabel, .close)
+            }
+            if store.rows.count > 1 { hint(store.rowIndex == 0 ? "↓" : "↑↓", "Collection", .down) }
+            if store.row?.entries.count ?? 0 > 1 { hint("←→", "Listing", .right) }
+        } else if store.page == .selector {
+            if source != nil, !store.loading, store.focusedSelectorAction == nil {
+                hint("↑", "Shop options", .up)
+            }
+            if store.catalog?.theme?.music != nil {
+                hint(pad ? "Y" : "M", "Music", .close)
+            }
+            hint(pad ? "X" : "I", "Wishlist", .details)
+        } else if store.page == .wishlist, !store.wishlist.items.isEmpty {
+            hint("↑↓", "Item", .down)
+            hint(pad ? "X" : "I", "Remove", .details)
+        } else if store.page == .detail || store.page == .picture {
+            if store.pictures.count > 1 { hint(pad ? "L R" : "[ ]", "Preview", .next) }
+        } else if store.page == .manage {
+            hint("↑↓", "Shop", .down)
+        } else if store.page == .text && store.textCount > 1 {
+            hint("←→", "Page", .next)
+        }
+        hint(pad ? "B" : "Esc", store.page == .selector ? "Home" : "Back", .back)
+        if (store.page != .manage || store.focusedAction != nil)
+            && (store.page != .wishlist || !store.wishlist.items.isEmpty)
+        {
+            hint(pad ? "A" : "↵", selectLabel, .select)
+        }
+    }
+
     var selectLabel: String {
         switch store.page {
         case .selector:

@@ -299,6 +299,7 @@ The [TeleOS Game Gallery](https://github.com/someone-in-texas/TeleOS-Game-Galler
 
 * **Choose a shop.** Move Left or Right through **My shops**. Press Up from a card or Right past the last card to reach the shop’s notification and read controls. Keep pressing Up or Right to reach the speaker when available, **Wishlist** and **Manage Shops**. Left or Down retraces those steps to the selected card.
 * **Enter a shop.** Press A or Return on its card. Up and Down change collections. Left and Right pick a listing. Open a game to see its screenshots, supported players, developer notes and age or device recommendations when supplied. Use the shoulders or **[** and **]** to page through previews. B or Escape goes back one step. Home returns to the suspended game’s cover.
+* **Reach the top buttons.** Press **Up** from the first shelf or the top row of available actions in a listing. Use **Left** or **Right** to choose a button and **A** to use it. Press **Down** or **B** to return to the same game or action. On the shelf, **X** toggles the heart and **Y** refreshes the shop. Press **Y** again to cancel.
 
 ![Lantern Isles details with captioned previews](docs/images/shop-details.jpg)
 
@@ -316,7 +317,7 @@ You can still view an installed game. Select **Play** or **Resume** to open your
 
 Use a keyboard or mouse in a normal window to manage sources or review downloads from shops you haven’t trusted. Close any suspended game first and wait for screenshots to finish saving. Check the exact repository, version, commit and access in the review. Local listings install a separate copy. Removing a subscription leaves installed games, profiles, saves and authoring folders alone.
 
-**⌘R** checks the selected shop. With automatic checks enabled, TeleOS refreshes a small number of stale shops and featured covers in the background after Home appears. Open a listing for its screenshots. The last verified catalog and cached previews remain available offline. See [updates and privacy](docs/UPDATES.md).
+Check the catalog version beside the refresh status. **⌘R** checks the selected shop. With automatic checks enabled, TeleOS checks saved shops sooner after an upgrade, then resumes its daily checks on Home. Open a listing for its screenshots. The last verified catalog and cached previews remain available offline. See [updates and privacy](docs/UPDATES.md).
 
 ### Install with a controller
 

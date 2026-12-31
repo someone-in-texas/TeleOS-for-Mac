@@ -37,16 +37,16 @@ extension Storefront {
         do { records = try library.registrations() } catch { failed = true }
         let cache = library.cache.appendingPathComponent("Catalogs", isDirectory: true)
         for saved in records {
-            if let restored = try? GameGallery.restore(saved.record, in: bundle) {
-                if saved.record.reviewed == restored.reviewed {
-                    list.append(Storefront(restored, checked: saved.checked, etag: saved.etag))
-                } else {
-                    migrated = true
-                    list.append(Storefront(restored))
-                }
+            let shop: Storefront
+            if let restored = try? GameGallery.restore(saved.record, in: bundle),
+                saved.record.reviewed == restored.reviewed
+            {
+                shop = Storefront(restored, checked: saved.checked, etag: saved.etag)
             } else {
-                list.append(Storefront(saved: saved, cache: cache))
+                shop = Storefront(saved: saved, cache: cache)
             }
+            if !saved.record.hasSourceHistory, shop.catalog?.sourceMovesDigest != nil { migrated = true }
+            list.append(shop)
         }
         // Don't overwrite a newer subscription, fill a removed slot again
         // or discard any user-managed source to make room for a default.
@@ -89,7 +89,11 @@ extension Storefront {
             candidate = result.catalog
             remote = result.revision
             etag = result.etag
-            if subscription == nil, remote != previous, record.needsEarlierSnapshot(for: candidate) {
+            if subscription == nil, remote == previous {
+                let restored = try record.recovering(candidate, reviewed: remote)
+                return Storefront(restored, sample: sample, checked: Date(), etag: etag)
+            }
+            if subscription == nil, record.needsEarlierSnapshot(for: candidate) {
                 do { record = try await transfer.priorRecord(record) } catch is CancellationError {
                     throw CancellationError()
                 } catch { throw ShopSourceError.evidence }
@@ -153,13 +157,10 @@ extension ShopStore {
             guard let self, !Task.isCancelled else { return }
             shops = saved
             saveBlocked = failed
-            if migrated && !failed {
-                if controllerAccess.enabled(for: GameGallery.seed) {
-                    controllerAccess.forgetReviews(for: GameGallery.seed)
-                    savePermissions()
-                }
-                persist()
-            }
+            // Reopening an exact snapshot can add retained evidence, but
+            // does not replace any catalog. Retire version approvals only
+            // when refresh actually changes the corresponding source.
+            if migrated && !failed { persist() }
             if failed { tell("Couldn’t read the subscription list. Your saved files are unchanged.") }
             if current == nil { source = saved.first?.id ?? "" }
             cursor = saved.firstIndex { $0.id == self.source } ?? 0
@@ -248,17 +249,12 @@ extension ShopStore {
                 lastWarm = Date()
                 return
             }
+            // An upgrade can bring forward a daily check. Keep the usual
+            // idle delay and the limit of two shops per Home pass.
             do { try await Task.sleep(for: .seconds(1.5)) } catch { return }
-            // Keep the last shop quick to open and avoid a burst of requests
-            // on launch, even if a player subscribes to dozens of catalogs.
-            let order =
-                [target]
-                + shops.filter { $0.id != target.id && !$0.sample }
-                .sorted { ($0.registration.checked ?? .distantPast) < ($1.registration.checked ?? .distantPast) }
-            for shop in order.filter({
-                $0.reviewed != nil && Date().timeIntervalSince($0.registration.checked ?? .distantPast) >= 86400
-            }).prefix(2) {
+            for shop in automaticChecks(target: target, now: Date()) {
                 guard mayWarm else { return }
+                if console.suspended && dueAfterUpgrade(shop, automatic: automatic) { continue }
                 refresh(shop.id, manual: false)
                 await refreshJobs[shop.id]?.value
             }
@@ -287,6 +283,9 @@ extension ShopStore {
             client = nil
             stopArt()
         }
+        // Mark an attempt, including a cancelled one. Reopening Discover
+        // must not create a loop of automatic network requests.
+        noteCheck(existing)
         refreshing.insert(id)
         refreshJobs[id] = Task { [weak self] in
             guard let self else { return }

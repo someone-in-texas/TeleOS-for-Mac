@@ -263,7 +263,7 @@ struct PanelScreen: View {
                     "For AirPlay, choose Screen Mirroring in Control Center. Switch display modes with the mouse\(console.shortcuts[.fullScreen].map { " or " + $0.display } ?? ""). Use a window for manual imports."
                 )
                 note(
-                    "In Discover, press X or I to save a game. Use the shoulders for previews. Press Y or M for music when choosing a shop."
+                    "In Discover, press Up on the first shelf for shop options. X or I saves a game. Y refreshes the shelf. Use the shoulders for previews."
                 )
             }
         case .closeGame(let target, _):

@@ -3,6 +3,66 @@ import AppKit
 import CartridgeKit
 
 extension ConsoleChecks {
+    /// A pre-move reader may already have accepted this exact Gallery.
+    /// Recovering the companion must preserve its unrelated version review.
+    private static func checkExistingCatalogReview(_ c: Console) async throws {
+        let folder = c.personal.appendingPathComponent("Earlier reader")
+        let files = folder.appendingPathComponent("Test game")
+        try FileManager.default.createDirectory(at: files, withIntermediateDirectories: true)
+        let prior = ShopStore(personal: folder, defaults: c.defaults, testing: true)
+        var catalog = try GameGallery.bundled(in: Resources.shops)
+        guard let item = catalog.catalog.entries.first(where: { $0.presentation.screenshots?.source == .shop }),
+            let id = item.packageID, let identity = item.identity, let commit = item.commit,
+            case .repository(let repo) = item.source
+        else { throw ShopSourceError.evidence }
+        let xml = Data(
+            """
+            <cartridge schema="1" id="\(id)"><title>Test game</title><version>1</version>
+            <runtime type="web"/></cartridge>
+            """.utf8)
+        try xml.write(to: files.appendingPathComponent("cartridge.xml"))
+        try Data("Synthetic page".utf8).write(to: files.appendingPathComponent("index.html"))
+        let release = try GitHubRelease(
+            repositoryID: identity.repository, ownerID: identity.owner,
+            revision: GitRevision(source: repo, branch: "main", commit: commit),
+            info: ReleaseInfo(kind: .game, data: xml))
+        try catalog.resolve(release, at: files)
+        guard let entry = catalog.catalog.entries.first(where: { $0.id == item.id }) else {
+            throw ShopSourceError.invalid
+        }
+        let review = try ShopControllerAccess.Review(
+            subscription: catalog, entry: entry, release: release, runningVersion: Resources.version)
+        prior.controllerAccess.enable(review.shop)
+        try prior.controllerAccess.approve(review)
+        try require(prior.savePermissions(), "Could not save a synthetic review")
+        let registration = ShopRegistration(catalog, checked: Date())
+        let bytes = try JSONEncoder().encode(registration)
+        guard var row = try JSONSerialization.jsonObject(with: bytes) as? [String: Any],
+            var record = row["record"] as? [String: Any],
+            var history = record["history"] as? [String: [String: Any]]
+        else { throw ShopSourceError.evidence }
+        for key in history.keys { history[key]?["identity"] = nil }
+        record["history"] = history
+        record["sourceHistory"] = nil
+        row["record"] = record
+        let legacy = try JSONDecoder().decode(
+            ShopRegistration.self, from: JSONSerialization.data(withJSONObject: row))
+        try prior.library.save([legacy])
+        for _ in 0..<2 {
+            let reopened = ShopStore(personal: folder, defaults: c.defaults, testing: true)
+            reopened.startup()
+            await reopened.firstLoad?.value
+            _ = await reopened.saveJob?.value
+            let saved = try reopened.library.registrations()
+            try require(
+                saved.first?.record.hasSourceHistory == true && saved.first?.checked == registration.checked
+                    && reopened.controllerAccess.allows(review)
+                    && reopened.current?.catalog?.pendingSources.isEmpty == true,
+                "An unchanged catalog lost its review or opened a new decision")
+        }
+        print("PASS earlier reader, exact catalog, retained controller approval and two offline opens")
+    }
+
     /// Use a real, validated fixture with an example repository and simulated
     /// transport evidence. This path never approves or fetches a live source.
     static func checkShopPermissions(_ host: ConsoleWindow) async throws {
@@ -10,6 +70,7 @@ extension ConsoleChecks {
         let store = c.shops
         guard c.testing, !store.canUseNetwork, c.session == nil, !store.loading, let window = host.window
         else { throw CartridgeError("Use an isolated offline library.") }
+        try await checkExistingCatalogReview(c)
         let root = c.personal.appendingPathComponent("Pad review")
         let fm = FileManager.default
         try fm.createDirectory(at: root, withIntermediateDirectories: true)

@@ -106,6 +106,22 @@ extension ConsoleChecks {
         try await menuPress(13, .tick)
         try await menuPress(1, .select)
         try await menuPress(0, .back)
+        c.openShops()
+        await c.shops.firstLoad?.value
+        guard let gallery = c.shops.shops.first(where: \.official), !c.shops.canUseNetwork else {
+            throw CartridgeError("Missing offline Gallery for shop feedback")
+        }
+        c.shops.browse(gallery.id)
+        c.shops.chooseRow(0)
+        try await pause(0.15)
+        try await menuPress(12, .tick)
+        try require(c.shops.focusedTool == .wish, "Up did not select the heart")
+        try await menuPress(12, nil)
+        try await menuPress(15, .tick)
+        try require(c.shops.focusedTool == .refresh, "Right did not select Refresh")
+        try await menuPress(13, .cover)
+        try require(c.shops.focusedTool == nil, "Down did not return to the game")
+        c.dismissPanel()
         c.present(.settings)
         c.chooseCategory(.controllers, enter: true)
         guard let row = c.choices.firstIndex(where: { $0.id == "menuHaptics" }) else {

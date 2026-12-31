@@ -208,7 +208,9 @@ extension ShopScreen {
                     type(42, .bold))
                 Text(source?.error ?? "Check back for new arrivals or try another shop.").foregroundStyle(muted)
                 HStack(spacing: 20) {
-                    pill("Refresh", symbol: "arrow.clockwise", filled: true) { store.perform(.refresh, pad: false) }
+                    pill("Refresh", symbol: "arrow.clockwise", filled: store.focusedTool == nil) {
+                        store.perform(.refresh, pad: false)
+                    }
                     pill("Switch shop", symbol: "storefront") { store.selector() }
                 }
             }
@@ -269,7 +271,7 @@ extension ShopScreen {
     }
 
     func listingCard(_ item: ShopEntry, size: CGFloat) -> some View {
-        let active = item.id == store.focus.item
+        let active = store.focusedTool == nil && item.id == store.focus.item
         let state = store.status(item)
         let shape = RoundedRectangle(cornerRadius: 22, style: .continuous)
         return Button {

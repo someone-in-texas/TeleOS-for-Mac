@@ -52,7 +52,7 @@ public struct ShopTransfer: Sendable {
             source: previous.revision.source, previous: previous, policy: record.policy)
         let restored = try await Self.worker.stage(
             self, (previous, nil), discover: false, recovering: record)
-        return try record.restoring(restored.catalog).record
+        return try record.restoring(restored.catalog, verified: previous).record
     }
 
     public static func cached(_ revision: ShopRevision, in cache: URL) throws -> ShopCatalog {
@@ -113,7 +113,7 @@ public struct ShopTransfer: Sendable {
                 guard expectedID == nil || expectedID == catalog.id else { throw changed }
                 if let record, record.policy == .version, let approved = record.reviewed {
                     if reviewed == approved {
-                        _ = try record.restoring(catalog)
+                        _ = try record.restoring(catalog, verified: reviewed)
                     } else if try !record.offers(catalog, reviewed: reviewed) {
                         // shopRevision already verified ownership, visibility and
                         // ancestry. A README-only tip cannot replace an evicted

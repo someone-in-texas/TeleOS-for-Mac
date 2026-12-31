@@ -82,8 +82,9 @@ extension ShopScreen {
 
     func actionButton(_ button: ShopButton, _ index: Int) -> some View {
         let reason = store.restriction(button.action)
-        let active = store.focusedAction == index
+        let active = store.focusedTool == nil && store.focusedAction == index
         return Button {
+            store.tool = nil
             store.preferredAction = button.action
             store.perform(button.action, pad: false)
         } label: {
@@ -99,7 +100,10 @@ extension ShopScreen {
             .disabled(reason != nil)
             .help(reason ?? button.title)
             .onHover { over in
-                if over && reason == nil && console.pointerNavigation { store.preferredAction = button.action }
+                if over && reason == nil && console.pointerNavigation {
+                    store.tool = nil
+                    store.preferredAction = button.action
+                }
             }
             .accessibilityAddTraits(active ? .isSelected : [])
     }

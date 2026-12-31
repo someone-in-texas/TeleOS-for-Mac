@@ -117,8 +117,44 @@ struct ShopSourceMovesTests {
         var history = try #require(fields["history"] as? [String: [String: Any]])
         for key in history.keys { history[key]?["identity"] = nil }
         fields["history"] = history
+        fields["sourceHistory"] = nil
         return try JSONDecoder().decode(
             ShopSubscription.Record.self, from: JSONSerialization.data(withJSONObject: fields))
+    }
+
+    @Test func previousReaderAlreadyStoredTheDestinationWithoutACompanion() throws {
+        let snapshot = try GameGallery.bundled(in: shops)
+        let record = try legacy(snapshot.record)
+        #expect(!record.hasSourceHistory)
+        #expect(throws: CartridgeError.self) { try record.restoring(snapshot.catalog) }
+        let reopened = try #require(try GameGallery.restore(record, in: shops))
+        let recovered = try record.recovering(snapshot.catalog, reviewed: GameGallery.seed)
+        for shop in [reopened, recovered] {
+            #expect(shop.catalog.pendingSources.isEmpty)
+            #expect(shop.record.history == snapshot.record.history)
+            #expect(shop.record.sourceHistory == snapshot.record.sourceHistory)
+            #expect(shop.arrivals.map(\.id) == snapshot.arrivals.map(\.id))
+            let saved = try shop.record.restoring(snapshot.catalog)
+            #expect(saved.record.sourceHistory == shop.record.sourceHistory)
+        }
+        var fields = try #require(
+            try JSONSerialization.jsonObject(with: JSONEncoder().encode(snapshot.record)) as? [String: Any])
+        fields["sourceHistory"] = nil
+        func read() throws -> ShopSubscription.Record {
+            try JSONDecoder().decode(
+                ShopSubscription.Record.self, from: JSONSerialization.data(withJSONObject: fields))
+        }
+        #expect(throws: CartridgeError.self) { try GameGallery.restore(read(), in: shops) }
+        fields = try #require(
+            try JSONSerialization.jsonObject(with: JSONEncoder().encode(record)) as? [String: Any])
+        var rows = try #require(fields["history"] as? [String: [String: Any]])
+        let item = try #require(snapshot.catalog.entries.first)
+        rows[item.sourceKey]?["pin"] = a
+        fields["history"] = rows
+        #expect(throws: CartridgeError.self) { try GameGallery.restore(read(), in: shops) }
+        rows[item.sourceKey] = nil
+        fields["history"] = rows
+        #expect(throws: CartridgeError.self) { try GameGallery.restore(read(), in: shops) }
     }
 
     @Test func realPreMoveRecordRejectsUndeclaredCatalogAndRecoversWithoutCache() async throws {

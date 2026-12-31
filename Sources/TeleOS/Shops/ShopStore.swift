@@ -30,6 +30,7 @@ struct Storefront: Identifiable, Sendable {
         registration = saved
         do {
             subscription = try saved.reopen(in: cache)
+            sync()
         } catch {
             self.error = "Saved catalog unavailable. Refresh to try again."
         }
@@ -93,6 +94,7 @@ final class ShopStore: ObservableObject {
     @Published var source = ""
     @Published var cursor = 0
     @Published var selectorFocus: ShopSelectorAction?
+    @Published var tool: ShopTool?
     @Published var focus = ShopFocus()
     @Published var photo = 0
     @Published var preferredAction: ShopAction?

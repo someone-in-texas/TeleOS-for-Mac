@@ -202,6 +202,7 @@ extension ShopStore {
         let grant = trusting && serial == generation && desktop != nil && !Task.isCancelled
         serial += 1
         shops = next
+        noteCheck(shop)
         let granted = grant && setTrust(true, for: shop)
         if shop.gallerySource { defaults.removeObject(forKey: galleryRemovedKey) }
         source = shop.id
@@ -224,6 +225,7 @@ extension ShopStore {
         shops = next
         if previous.gallerySource { defaults.set(true, forKey: galleryRemovedKey) }
         forgetNotifications(previous.id)
+        forgetCheck(previous.id)
         visited[previous.id] = nil
         previews = previews.filter { !$0.key.hasPrefix(previous.id + "/") }
         errors = errors.filter { !$0.key.hasPrefix(previous.id + "/") }
