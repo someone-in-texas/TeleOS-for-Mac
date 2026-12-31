@@ -62,6 +62,8 @@ TeleOS keeps GitHub installation records, curated pins, reminders and recovery p
 
 Keep the original library and its settings together. A new pinned installation leaves an empty marker in `.git/teleos-shop-pin` for a checkout or a directory extended attribute for an exported game or controller. An export needs a volume that supports extended attributes. The marker stops a copy with a missing receipt from switching to direct updates. It carries no permissions. Older copies and transfers that strip this metadata lack that safeguard. If a receipt is missing, use the original library and restore its records from backup before updating. Check the source with the shop publisher if recovery is unavailable.
 
+Once you save a catalog with source moves, use TeleOS 3.0.3 or later for that library. Older versions cannot read the new subscription list safely. If you launch an older app by mistake, reopen the updated app to manage shops. Leave the saved list in place.
+
 The [wishlist](../SHOP-SPEC.md#wishlist), saved shop selection, theme mute, shop trust and controller permissions are local to that library. Removing a shop revokes its trust and controller permissions. A bookmarked listing can outlive its catalog. Neither choice changes the GitHub update channel of an installed package.
 
 ### Review an installation

@@ -88,6 +88,9 @@ public struct ShopSubscription: Sendable {
                 guard reviewed != nil else { throw ShopSourceError.history }
                 for (key, source) in sourceHistory.retired { try Self.validate(source, key: key) }
                 for (key, source) in sourceHistory.skipped { try Self.validate(source, key: key) }
+                for (key, prior) in sourceHistory.observed ?? [:] {
+                    for row in prior { try Self.validate(row, key: key) }
+                }
                 _ = try sourceHistory.validate(shop: shopID, records: history)
             }
             for entry in visited {
@@ -221,7 +224,14 @@ public struct ShopSubscription: Sendable {
         }
 
         public func changedPins(in candidate: ShopCatalog) -> [ShopEntry] {
-            candidate.entries.filter { history[$0.sourceKey]?.requiresReview(of: $0.commit) == true }
+            candidate.entries.filter { entry in
+                if let game = entry.packageID, let accepted = sourceHistory?.accepted[game],
+                    accepted != entry.sourceKey, candidate.moves?.paths[game]?.last?.to.key == entry.sourceKey
+                {
+                    return false
+                }
+                return history[entry.sourceKey]?.requiresReview(of: entry.commit) == true
+            }
         }
 
         /// A missing cache may be recovered without discarding source history

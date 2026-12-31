@@ -74,12 +74,28 @@ public struct ShopLibrary: Sendable {
     private static let filename = "Catalogs.json"
     private static let capacity = 16 * 1_048_576
 
+    // An older decoder would ignore the player's accepted source and read
+    // the active catalog as consent. Its array reader must fail closed.
+    private struct Registry: Codable {
+        let format: Int
+        let shops: [ShopRegistration]
+    }
+
     public func registrations() throws -> [ShopRegistration] {
         let file = subscriptions.appendingPathComponent(Self.filename)
         guard FileManager.default.fileExists(atPath: file.path) else { return [] }
         let reader = try ShopResources(root: directory(subscriptions, create: false))
         let data = try reader.read(Self.filename, limit: Self.capacity)
-        let records = try JSONDecoder().decode([ShopRegistration].self, from: data)
+        let decoder = JSONDecoder()
+        let records: [ShopRegistration]
+        if data.first(where: { ![9, 10, 13, 32].contains($0) }) == 0x5b {
+            records = try decoder.decode([ShopRegistration].self, from: data)
+            guard records.allSatisfy({ $0.record.sourceHistory == nil }) else { throw ShopSourceError.history }
+        } else {
+            let registry = try decoder.decode(Registry.self, from: data)
+            guard registry.format == 2 else { throw ShopSourceError.history }
+            records = registry.shops
+        }
         try Self.validate(records)
         return records
     }
@@ -105,7 +121,12 @@ public struct ShopLibrary: Sendable {
         if FileManager.default.fileExists(atPath: file.path) {
             _ = try ShopResources(root: root).file(Self.filename)
         }
-        let data = try JSONEncoder().encode(subscriptions)
+        let data: Data
+        if subscriptions.contains(where: { $0.record.sourceHistory != nil }) {
+            data = try JSONEncoder().encode(Registry(format: 2, shops: subscriptions))
+        } else {
+            data = try JSONEncoder().encode(subscriptions)
+        }
         guard data.count <= Self.capacity else {
             throw CartridgeError("Your shop subscriptions are too large to save.")
         }

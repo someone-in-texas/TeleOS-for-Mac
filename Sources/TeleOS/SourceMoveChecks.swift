@@ -42,7 +42,9 @@ extension ConsoleChecks {
                 <shop format="1"><id>qa.games</id><name>Lantern Arcade</name><publisher>Studio</publisher>
                 <description>Tests</description><version>\(version)</version>
                 <collection name="Featured"><cartridge id="qa.stars"><repository>https://github.com/studio/\(url)</repository>
-                <identity owner="17" repository="\(repo)"/><commit>\(commit)</commit></cartridge></collection></shop>
+                <identity owner="17" repository="\(repo)"/><commit>\(commit)</commit></cartridge>
+                <cartridge id="qa.sky"><repository>https://github.com/studio/sky</repository>
+                <identity owner="17" repository="23"/><commit>\(a)</commit></cartridge></collection></shop>
                 """
             try Data(body.utf8).write(to: root.appendingPathComponent(ShopCatalog.manifest))
             return try ShopCatalog(at: root)
@@ -62,12 +64,35 @@ extension ConsoleChecks {
             info: ReleaseInfo(kind: .game, data: manifest))
         let candidate = try catalog("stars", 21, b, 2).resolving(next, at: game)
         try sub.refresh(candidate, reviewed: revision(published))
+        let sky = Data(String(decoding: manifest, as: UTF8.self).replacingOccurrences(
+            of: "qa.stars", with: "qa.sky").utf8)
+        let skyRelease = try GitHubRelease(
+            repositoryID: 23, ownerID: 17,
+            revision: GitRevision(source: GitHubSource("https://github.com/studio/sky"), branch: "main", commit: a),
+            info: ReleaseInfo(kind: .game, data: sky))
+        try sky.write(to: game.appendingPathComponent("cartridge.xml"))
+        let resolved = try candidate.resolving(skyRelease, at: game)
+        guard let skyEntry = resolved.entries.last, let skyPackage = skyEntry.package else {
+            throw ShopSourceError.invalid
+        }
+        try sub.attach(skyPackage, release: skyRelease, to: skyEntry.id)
+        let unrelated = try ShopControllerAccess.Review(
+            subscription: sub, entry: skyEntry, release: skyRelease, runningVersion: Resources.version)
+        store.controllerAccess.enable(unrelated.shop)
+        try store.controllerAccess.approve(unrelated)
+        try require(store.savePermissions(), "Could not save a different game’s controller review")
         let shop = Storefront(sub)
         // Use precomputed Git object IDs from the same canonical blob encoding.
         let oldBlob = GitHubClient.simulatedBlobID(original)
         let newBlob = GitHubClient.simulatedBlobID(manifest)
         store.simulatedSourceClient = GitHubClient(simulated: { request in
-            guard let url = request.url, url.host == "api.github.com" else { throw ShopSourceError.invalid }
+            guard let url = request.url else { throw ShopSourceError.invalid }
+            if url.host == "raw.githubusercontent.com" {
+                if url.path == "/studio/winter/" + a + "/cartridge.xml" { return original }
+                if url.path == "/studio/stars/" + b + "/cartridge.xml" { return manifest }
+                throw ShopSourceError.invalid
+            }
+            guard url.host == "api.github.com" else { throw ShopSourceError.invalid }
             for (repo, id, sha, bytes, blob) in [
                 ("winter", 20, a, original, oldBlob), ("stars", 21, b, manifest, newBlob),
                 ("shop", 22, published, Data(), ""),
@@ -77,7 +102,8 @@ extension ConsoleChecks {
                 case base:
                     return Data(
                         """
-                        {"id":\(id),"owner":{"id":17},"disabled":false,"full_name":"studio/\(repo)","default_branch":"main"}
+                        {"id":\(id),"owner":{"id":17},"disabled":false,"private":false,
+                        "full_name":"studio/\(repo)","default_branch":"main"}
                         """.utf8)
                 case base + "/git/ref/heads/main":
                     return Data(#"{"ref":"refs/heads/main","object":{"type":"commit","sha":"\#(sha)"}}"#.utf8)
@@ -89,7 +115,6 @@ extension ConsoleChecks {
                         {"sha":"\(sha)","truncated":false,"tree":[{"type":"blob","mode":"100644",
                         "path":"cartridge.xml","sha":"\(blob)","size":\(bytes.count)}]}
                         """.utf8)
-                case base + "/contents/cartridge.xml": return bytes
                 default: continue
                 }
             }
@@ -136,7 +161,8 @@ extension ConsoleChecks {
             press(1)
             press(15)
             press(1)
-            try await wait("armed source consent") { store.controllerPrompt?.armed == true }
+            try await wait("armed source consent") { store.controllerPrompt?.armed == true || !c.software.reviewing }
+            try require(store.controllerPrompt?.armed == true, store.message ?? "Source review stopped")
             try require(
                 window.attachedSheet == nil && store.controllerPrompt?.move != nil
                     && store.controllerPrompt?.choseInstall == false && !c.installing, "Unsafe initial focus")
@@ -240,6 +266,9 @@ extension ConsoleChecks {
         try require(
             store.catalog?.pendingSources.isEmpty == true && !store.installed(item) && !store.trusted,
             "Desktop listing acceptance changed trust or installed software")
+        try require(store.controllerAccess.allows(unrelated), "Consent cleared an unrelated game’s approval")
+        store.controllerAccess.revoke(unrelated.shop)
+        try require(store.savePermissions(), "Could not clean up the synthetic approval")
         print("PASS windowed source review, repository and commit links, lost consent, Cancel and acknowledgement")
         store.selector()
         store.shops.removeAll { $0.id == shop.id }

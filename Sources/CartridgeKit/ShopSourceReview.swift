@@ -14,7 +14,7 @@ public struct ShopSourceOffer: Equatable, Sendable {
     public let trusted: Bool
     public let installed: InstalledPackage?
     let localManifest: URL?
-    let anchors: [String: String]
+    let anchors: [Int64: [ShopCatalog.SourceRecord]]
     public let replacing: Bool
     public let pin: ShopPin
     public let host: String
@@ -63,17 +63,15 @@ public struct ShopSourceOffer: Equatable, Sendable {
         access = entry.access
         self.installed = installed
         self.localManifest = localManifest
-        var anchors = [String: String]()
+        var anchors: [Int64: [ShopCatalog.SourceRecord]] = [:]
         if let state = catalog.sourceHistory, let path = catalog.moves?.paths[id] {
-            for source in path.map(\.from) where source.identity == change.to.identity {
-                guard let record = state.retired[source.key] ?? state.skipped[source.key],
-                    let prior = record.pin
-                else { continue }
-                let branch = record.review?.revision.branch ?? ""
-                if let known = anchors[prior], !branch.isEmpty, !known.isEmpty, branch != known {
-                    throw ShopSourceError.history
+            let endpoints = path.map(\.from) + path.suffix(1).map(\.to)
+            for source in endpoints {
+                let repository = source.identity.repository
+                anchors[repository, default: []].append(contentsOf: state.observed?[source.key] ?? [])
+                if let prior = state.retired[source.key] ?? state.skipped[source.key] {
+                    anchors[repository, default: []].append(prior)
                 }
-                if anchors[prior] == nil || !branch.isEmpty { anchors[prior] = branch }
             }
         }
         self.anchors = anchors
@@ -82,10 +80,27 @@ public struct ShopSourceOffer: Equatable, Sendable {
         self.host = runningVersion
     }
 
+    /// Compare adjacent pins, including a skipped repository whose pin
+    /// changed while the player postponed the move. An unrelated repository
+    /// must never inherit another repository’s ancestry requirement.
+    private func verifyHistory(on tip: GitRevision, repository: Int64, using client: GitHubClient) async throws {
+        var newer = tip
+        for earlier in anchors[repository, default: []].reversed() {
+            guard let commit = earlier.pin,
+                earlier.review == nil || earlier.review?.revision.branch == newer.branch,
+                try await client.contains(commit: commit, on: newer)
+            else { throw ShopSourceError.history }
+            if let tag = earlier.review?.tag {
+                try await client.verifyTag(tag, source: newer.source)
+            }
+            newer = try GitRevision(source: newer.source, branch: newer.branch, commit: commit)
+        }
+    }
+
     /// Check the retained pin independently. The previous repository may have
     /// a completely unrelated commit graph. Only compare within a repository.
     public func verify(using base: GitHubClient) async throws -> ShopSourceReview {
-        let client = base.scoped(to: pin)
+        let client = base.requiringPublicSources()
         let old = change.from
         let next = change.to
         let previous = try await client.pinnedPackage(
@@ -95,11 +110,18 @@ public struct ShopSourceOffer: Equatable, Sendable {
             change.previousReview == nil || change.previousReview == InstallReceipt(previous)
         else { throw ShopSourceError.evidence }
 
+        var route = [GitRevision]()
+        var checked = Set([next.identity.repository])
         for step in change.steps.dropLast() {
             let intermediate = try await client.checkedBranch(step.to.source, branch: nil)
             guard intermediate.ownerID == step.to.identity.owner,
                 intermediate.repositoryID == step.to.identity.repository
             else { throw ShopSourceError.history }
+            if checked.insert(intermediate.repositoryID).inserted {
+                try await verifyHistory(
+                    on: intermediate.tip, repository: intermediate.repositoryID, using: client)
+            }
+            route.append(intermediate.tip)
         }
 
         let needsRelease = replacing && installed?.updatePolicy == .release
@@ -114,11 +136,7 @@ public struct ShopSourceOffer: Equatable, Sendable {
         if old.identity == next.identity, previous.revision.branch != fresh.revision.branch {
             throw ShopSourceError.history
         }
-        for (commit, branch) in anchors {
-            guard branch.isEmpty || branch == fresh.revision.branch,
-                try await client.contains(commit: commit, on: fresh.revision)
-            else { throw ShopSourceError.history }
-        }
+        try await verifyHistory(on: fresh.revision, repository: next.identity.repository, using: client)
         var files: ShopGameFiles?
         if replacing {
             guard let installed, let receipt = installed.receipt, let accepted = receipt.pin else {
@@ -144,13 +162,28 @@ public struct ShopSourceOffer: Equatable, Sendable {
         // A listing decision must also expire if the installed package changes.
         // Keep local paths and fingerprints inside this one in-memory review.
         let manifest = localManifest ?? installed?.folder.appendingPathComponent(PackageKind.game.manifest)
-        let local = try manifest.map { try ReleaseInfo.hash(LocalFile.read($0, limit: 8 * 1_048_576)) }
+        let local = try manifest.map { url in
+            guard url.lastPathComponent == PackageKind.game.manifest,
+                url.standardizedFileURL == url.resolvingSymlinksInPath()
+            else { throw ShopSourceError.stale }
+            return try ReleaseInfo.hash(ShopResources(root: url.deletingLastPathComponent())
+                .read(PackageKind.game.manifest, limit: 8 * 1_048_576))
+        }
         if let installed, local != installed.digest { throw ShopSourceError.stale }
-        if !replacing, let installed, installed.pin?.shopKey == shop.sourceKey {
-            files = try ShopGameFiles.scan(installed.folder, checkout: installed.checkout != nil)
+        if !replacing, let manifest {
+            if let installed, installed.pin?.shopKey == shop.sourceKey {
+                files = try ShopGameFiles.scan(installed.folder, checkout: installed.checkout != nil)
+            } else {
+                // Bind a separate copy to this review without assuming that
+                // its checkout or enclosing project belongs to the shop.
+                let game = try Cartridge(at: manifest)
+                guard game.id == change.id else { throw ShopSourceError.stale }
+                files = try ShopGameFiles.scan(game.site, checkout: true)
+            }
         }
         try Task.checkCancellation()
-        return ShopSourceReview(offer: self, previous: previous, destination: fresh, local: local, files: files)
+        return ShopSourceReview(
+            offer: self, previous: previous, intermediate: route, destination: fresh, local: local, files: files)
     }
 }
 
@@ -179,6 +212,7 @@ extension ShopCatalog {
 public struct ShopSourceReview: Sendable, Equatable {
     public let offer: ShopSourceOffer
     public let previous: GitHubRelease
+    public let intermediate: [GitRevision]
     public let destination: GitHubRelease
     let local: String?
     let files: ShopGameFiles?
@@ -233,6 +267,9 @@ extension ShopSubscription {
         else { throw ShopSourceError.stale }
         var next = self
         next.catalog.sourceHistory?.accepted[decision.change.id] = decision.change.to.key
+        for step in decision.change.steps {
+            next.catalog.sourceHistory?.observed?.removeValue(forKey: step.to.key)
+        }
         try next.record.validate()
         self = next
     }

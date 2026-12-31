@@ -224,6 +224,34 @@ extension ShopSourceMovesTests {
         #expect(try !offer(gated).allowsController)
     }
 
+    @Test func separateGameFilesAndSkippedBranchChangesInvalidateTheReview() async throws {
+        let f = try UpdateFixture()
+        defer { f.finish() }
+        let example = try fixtures.independent
+        let xml = example.xml.replacingOccurrences(of: "</sourceMoves>", with: example.second + "</sourceMoves>")
+        let third = game("second/studio", version: "3", folder: "Star Game", repository: 33, sha: c, owner: 12)
+        let sub = try pending(f, next: third, endpoint: end, route: xml)
+        try f.write(String(decoding: previous.manifest, as: UTF8.self), "cartridge.xml", under: f.gameFolder)
+        try f.write("Local copy", "site/index.html", under: f.gameFolder)
+        let request = try ShopSourceOffer(
+            subscription: sub, listing: sub.catalog.entries[0].id, trusted: true, installed: nil,
+            replacing: false, runningVersion: "3.0.3", localManifest: f.gameFolder.appendingPathComponent("cartridge.xml"))
+        let client = mock(previous, successor, third)
+        let initial = try await request.verify(using: client)
+        #expect(initial.intermediate == [try successor.release.revision])
+        var switched = successor
+        switched.branch = "another"
+        let stale = try await request.verify(using: mock(previous, switched, third))
+        #expect(throws: ShopSourceError.self) {
+            try initial.confirmed(against: stale, controller: false, acknowledged: true)
+        }
+        try f.write("Changed", "site/index.html", under: f.gameFolder)
+        let edited = try await request.verify(using: client)
+        #expect(throws: ShopSourceError.self) {
+            try initial.confirmed(against: edited, controller: false, acknowledged: true)
+        }
+    }
+
     @Test func movingToAnotherFolderKeepsAncestryWithinTheRepository() async throws {
         let f = try UpdateFixture()
         defer { f.finish() }
@@ -254,6 +282,62 @@ extension ShopSourceMovesTests {
         let linear = mock(tip1, destination, firstTip, secondTip)
         let rechecked = try await request.verify(using: linear)
         #expect(verified == rechecked)
+    }
+
+    @Test func postponedListingChecksNewPinsAtReviewWithoutBlockingOtherRefreshes() async throws {
+        let f = try UpdateFixture()
+        defer { f.finish() }
+        var sub = try pending(f, next: successor)
+        let updated = try shop(f, "3", middle, fixtures.independent.xml, pin: c)
+        #expect(sub.record.changedPins(in: updated).isEmpty)
+        let recovered = try sub.record.recovering(updated, reviewed: revision(c))
+        #expect(try sub.refresh(updated, reviewed: revision(c)))
+        #expect(sub.record == recovered.record)
+        let data = try JSONEncoder().encode(sub.record)
+        var reopened = try JSONDecoder().decode(ShopSubscription.Record.self, from: data).restoring(updated)
+        let key = updated.entries[0].sourceKey
+        #expect(reopened.record.sourceHistory?.observed?[key]?.first?.pin == a)
+        let rollback = try shop(f, "4", middle, fixtures.independent.xml, pin: a)
+        #expect(throws: ShopSourceError.self) { try reopened.refresh(rollback, reviewed: revision(a)) }
+
+        var next = game("studio/stars", version: "3", folder: nil, repository: 32, sha: c)
+        try reopened.attach(next.package, release: next.release, to: updated.entries[0].id)
+        let review = try offer(reopened)
+        await #expect(throws: (any Error).self) { try await review.verify(using: mock(previous, next)) }
+        next.ancestor = a
+        let fresh = try await review.verify(using: mock(previous, next))
+        let accepted = try fresh.confirmed(against: fresh, controller: true, acknowledged: false)
+        try reopened.acceptSource(accepted, trusted: true, installed: nil, runningVersion: "3.0.3")
+        #expect(reopened.catalog.pendingSources.isEmpty)
+        #expect(reopened.record.sourceHistory?.observed?[key] == nil)
+        let ordinary = try shop(f, "4", middle, fixtures.independent.xml, pin: b)
+        #expect(reopened.record.changedPins(in: ordinary).count == 1)
+        #expect(throws: CartridgeError.self) { try reopened.refresh(ordinary, reviewed: revision(a)) }
+    }
+
+    @Test func skippedRepositoryCannotHideDivergenceInPostponedPins() async throws {
+        let f = try UpdateFixture()
+        defer { f.finish() }
+        var sub = try pending(f, next: successor)
+        let updated = try shop(f, "3", middle, fixtures.independent.xml, pin: c)
+        #expect(try sub.refresh(updated, reviewed: revision(c)))
+        let example = try fixtures.independent
+        let xml = example.xml.replacingOccurrences(of: "</sourceMoves>", with: example.second + "</sourceMoves>")
+        let d = String(repeating: "d", count: 40)
+        let third = game("second/studio", version: "4", folder: "Star Game", repository: 33, sha: d, owner: 12)
+        var changed = try shop(f, "4", end, xml, pin: d)
+        try changed.attach(third.package, release: third.release, to: changed.entries[0].id)
+        #expect(try sub.refresh(changed, reviewed: revision(d)))
+        let request = try offer(sub)
+        #expect(request.change.steps.count == 2 && !request.allowsController)
+        var intermediate = game("studio/stars", version: "3", folder: nil, repository: 32, sha: c)
+        let divergent = mock(previous, intermediate, third)
+        await #expect(throws: (any Error).self) { try await request.verify(using: divergent) }
+        intermediate.ancestor = a
+        let review = try await request.verify(using: mock(previous, intermediate, third))
+        let approved = try review.confirmed(against: review, controller: false, acknowledged: true)
+        try sub.acceptSource(approved, trusted: true, installed: nil, runningVersion: "3.0.3")
+        #expect(sub.catalog.pendingSources.isEmpty && sub.record.sourceHistory?.observed?.isEmpty == true)
     }
 
     @Test func newPinOrNewAccessDuringReviewCancelsTheDecision() async throws {

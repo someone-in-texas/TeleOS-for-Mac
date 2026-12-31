@@ -232,6 +232,7 @@ public struct ShopCatalog: Identifiable, Sendable {
             guard let known = prior.history[key] else { continue }
             if item.expectedID == nil { result.entries[index].expectedID = known.id }
             guard item.release == nil else { continue }
+            if result.pendingSource(for: item) != nil, known.pin != item.commit { continue }
             if known.requiresReview(of: item.commit) {
                 throw CartridgeError("Validate the newly pinned package before refreshing this shop.")
             }

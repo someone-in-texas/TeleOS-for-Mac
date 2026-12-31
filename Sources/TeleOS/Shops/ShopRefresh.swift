@@ -403,7 +403,11 @@ extension ShopStore {
     }
 
     private func cards(_ items: [ShopEntry], shop: String, details: Bool, online: Bool, force: Bool) async {
+        // Keep a shelf scroll or automatic refresh from contacting an
+        // unaccepted destination. Its catalog artwork is still available.
+        let moves = Set(shops.first { $0.id == shop }?.catalog?.pendingSources.map(\.newEntryID) ?? [])
         let entries = items.filter {
+            guard details || !moves.contains($0.id) else { return false }
             if case .repository = $0.source { return true }
             return false
         }
@@ -452,13 +456,13 @@ extension ShopStore {
             }
             guard let base = client else { return }
             let official = shops.first { $0.id == shop }?.gallerySource == true
-            let client = official ? base.requiringPublicSources() : base
             for offset in stride(from: 0, to: pending.count, by: 2) {
                 guard !Task.isCancelled, generation == artGeneration else { return }
                 let pair = pending.dropFirst(offset).prefix(2)
                 await withTaskGroup(of: (ShopEntry, Result<ShopPreview, Error>).self) { group in
                     for item in pair {
                         working.insert(key(item, in: shop))
+                        let client = official || moves.contains(item.id) ? base.requiringPublicSources() : base
                         group.addTask {
                             do {
                                 return (

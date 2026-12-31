@@ -10,6 +10,9 @@ struct ShopSourceHistory: Codable, Sendable, Equatable {
     /// A pending intermediate release remains an ancestry constraint. It never
     /// becomes eligible as the source of an installed copy or a bookmark.
     var skipped: [String: ShopCatalog.SourceRecord]
+    /// A pending destination can advance without the player ever asking
+    /// to contact it. Recheck these pins in order when review begins.
+    var observed: [String: [ShopCatalog.SourceRecord]]?
 
     init(_ moves: ShopSourceMoves, previous: Self?) {
         document = moves.bytes
@@ -17,12 +20,16 @@ struct ShopSourceHistory: Codable, Sendable, Equatable {
         accepted = previous?.accepted ?? [:]
         retired = previous?.retired ?? [:]
         skipped = previous?.skipped ?? [:]
+        observed = previous?.observed
     }
 
     func validate(shop: String, records: [String: ShopCatalog.SourceRecord]) throws -> ShopSourceMoves {
         guard accepted.count <= 128, retired.count + skipped.count <= 128,
             Set(retired.keys).isDisjoint(with: skipped.keys), digest == ReleaseInfo.hash(document)
         else { throw ShopSourceError.history }
+        guard (observed ?? [:]).values.reduce(0, { $0 + $1.count }) <= 256 else {
+            throw ShopSourceError.history
+        }
         let moves = try ShopSourceMoves(document, shop: shop)
         var expected = Set<String>()
         for (id, steps) in moves.paths {
@@ -42,10 +49,24 @@ struct ShopSourceHistory: Codable, Sendable, Equatable {
             }
             for point in before {
                 if let old = retired[point.key] ?? skipped[point.key] {
-                    guard point.matches(old, id: id) else { throw ShopSourceError.history }
+                    // A later, skipped source cannot be promoted to an approved
+                    // installation origin by an inconsistent history record.
+                    guard point.matches(old, id: id),
+                        retired[point.key] == nil || endpoints.prefix(while: { $0 != point })
+                            .allSatisfy({ $0.key != chosen })
+                    else { throw ShopSourceError.history }
                     expected.insert(point.key)
                 }
             }
+        }
+        for (key, earlier) in observed ?? [:] {
+            guard let record = records[key] ?? skipped[key], let game = record.id,
+                let chosen = accepted[game], key != chosen, !earlier.isEmpty,
+                let path = moves.paths[game],
+                let source = (path.map(\.from) + path.suffix(1).map(\.to)).first(where: { $0.key == key }),
+                earlier.allSatisfy({ source.matches($0, id: game) }),
+                Set(earlier.compactMap(\.pin) + [record.pin].compactMap { $0 }).count == earlier.count + 1
+            else { throw ShopSourceError.history }
         }
         guard Set(retired.keys).union(skipped.keys) == expected,
             accepted.allSatisfy({ id, key in
@@ -102,7 +123,19 @@ extension ShopCatalog {
             }
             guard point.matches(old, id: game) else { throw ShopSourceError.evidence }
             if state.accepted[game] == nil { state.accepted[game] = key }
-            guard let listing, listing.sourceKey != key else { continue }
+            guard let listing else { continue }
+            if listing.sourceKey == key {
+                if state.accepted[game] != key && old.pin != listing.commit {
+                    var prior = state.observed ?? [:]
+                    guard prior.values.reduce(0, { $0 + $1.count }) < 256,
+                        prior[key]?.contains(where: { $0.pin == listing.commit }) != true
+                    else { throw ShopSourceError.history }
+                    prior[key, default: []].append(old)
+                    state.observed = prior
+                    history.removeValue(forKey: key)
+                }
+                continue
+            }
             guard records[listing.sourceKey] == nil, point != points.last else { throw ShopSourceError.history }
             if state.accepted[game] == key { state.retired[key] = old } else { state.skipped[key] = old }
             history.removeValue(forKey: key)

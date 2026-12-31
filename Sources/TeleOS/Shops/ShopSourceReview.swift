@@ -24,7 +24,7 @@ extension ShopSourceReview {
     }
 
     var versionLine: String {
-        let from = offer.installed?.version ?? previous.displayVersion
+        let from = offer.replacing ? offer.installed?.displayVersion ?? previous.displayVersion : previous.displayVersion
         return "v\(from) → v\(destination.displayVersion)  ·  "
             + (destination.info.allowsHTTPS ? "Requests HTTPS access" : "Plays offline")
     }
@@ -60,8 +60,11 @@ extension ShopSourceReview {
         }
         describe(offer.change.from, "Previous source")
         package(previous)
-        for step in offer.change.steps {
+        for (index, step) in offer.change.steps.enumerated() {
             describe(step.to, step.to == offer.change.to ? "New source" : "Intermediate source")
+            if intermediate.indices.contains(index) {
+                lines += ["Branch  " + intermediate[index].branch, "Tip  " + intermediate[index].commit]
+            }
             if let reason = step.reason { lines += ["Shop’s explanation  “" + reason + "”"] }
         }
         package(destination)
@@ -297,8 +300,10 @@ extension ShopStore {
         guard let request = choice.sourceReview, let shop = current else { throw ShopSourceError.stale }
         let simulated = fixtureClient
         let base = try await Task.detached { try simulated ?? GitHubClient(useGitHubCLI: request.login) }.value
-        let live = try await request.offer.verify(using: base)
         try await shop.verifyCatalog(in: library, login: request.login, client: base)
+        try authorize(choice)
+        // The final package recheck includes the local game's files.
+        let live = try await request.offer.verify(using: base)
         try authorize(choice)
         return live
     }
@@ -321,7 +326,7 @@ extension ShopStore {
             try library.registrations().first(where: { $0.id == source })?.record == subscription.record
         else { throw ShopSourceError.stale }
         if review.offer.replacing {
-            let client = try GitHubClient(useGitHubCLI: request.login)
+            let client = try GitHubClient(useGitHubCLI: request.login).requiringPublicSources()
             try await activate(
                 client, release: review.destination, pin: review.offer.pin,
                 previous: review.offer.installed, decision: decision, migration: approval)
@@ -337,10 +342,8 @@ extension ShopStore {
         // This skips the normal background save queue only after it has drained.
         try library.save(next.filter { !$0.sample }.map(\.registration))
         shops = next
-        if controllerAccess.enabled(for: review.offer.shop) {
-            controllerAccess.forgetReviews(for: review.offer.shop)
-            savePermissions()
-        }
+        // Refresh retired all grants for the old catalog. Keep reviews
+        // of unrelated listings made since then on this exact revision.
         preferredAction = nil
         rememberAction()
         console.software.shopsChanged()

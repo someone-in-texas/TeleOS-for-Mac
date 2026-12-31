@@ -181,7 +181,16 @@ struct ShopSourceMovesTests {
         let folder = try UpdateFixture()
         defer { folder.finish() }
         let store = ShopLibrary(personal: folder.personal, cache: folder.root.appendingPathComponent("Absent"))
+        let registry = folder.personal.appendingPathComponent("MyShops/Subscriptions/Catalogs.json")
         try store.save([ShopRegistration(missing)])
+        let protected = try Data(contentsOf: registry)
+        #expect(throws: DecodingError.self) {
+            try JSONDecoder().decode([ShopRegistration].self, from: protected)
+        }
+        // Stripping the registry wrapper must not turn a proposal into an ordinary subscription.
+        try JSONEncoder().encode([ShopRegistration(missing)]).write(to: registry)
+        #expect(throws: ShopSourceError.self) { try store.registrations() }
+        try protected.write(to: registry)
         let record = try #require(try store.registrations().first?.record)
         var reopened = try #require(try GameGallery.restore(record, in: shops))
         #expect(reopened.catalog.pendingSources == [move])
@@ -299,5 +308,10 @@ struct ShopSourceMovesTests {
         #expect(reopened.catalog.pendingSources == [change])
         let middleKey = change.steps[0].to.key
         #expect(reopened.catalog.change(latest.entries[0], from: middleKey) == nil)
+        var forgedHistory = try #require(reopened.catalog.sourceHistory)
+        forgedHistory.retired[middleKey] = forgedHistory.skipped.removeValue(forKey: middleKey)
+        #expect(throws: ShopSourceError.self) {
+            try forgedHistory.validate(shop: reopened.catalog.id, records: reopened.catalog.history)
+        }
     }
 }
