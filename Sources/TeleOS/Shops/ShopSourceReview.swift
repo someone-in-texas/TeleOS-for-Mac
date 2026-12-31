@@ -24,7 +24,8 @@ extension ShopSourceReview {
     }
 
     var versionLine: String {
-        let from = offer.replacing ? offer.installed?.displayVersion ?? previous.displayVersion : previous.displayVersion
+        let from =
+            offer.replacing ? offer.installed?.displayVersion ?? previous.displayVersion : previous.displayVersion
         return "v\(from) → v\(destination.displayVersion)  ·  "
             + (destination.info.allowsHTTPS ? "Requests HTTPS access" : "Plays offline")
     }
@@ -174,7 +175,7 @@ extension ShopStore {
             let shop = current, let subscription = shop.subscription, console.software.receiptsValid
         else { throw ShopSourceError.stale }
         let installed = package(item)
-        guard (!replacing || installed != nil), console.software.unchangedReceipts(for: installed)
+        guard !replacing || installed != nil, console.software.unchangedReceipts(for: installed)
         else { throw ShopSourceError.ineligible }
         let offer = try ShopSourceOffer(
             subscription: subscription, listing: item.id, trusted: trusts(shop), installed: installed,

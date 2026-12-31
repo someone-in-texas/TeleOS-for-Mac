@@ -34,8 +34,7 @@ struct LibraryUpdatePreferences {
             guard let data = stored as? Data, let ledger = try? JSONDecoder().decode(Ledger.self, from: data),
                 ledger.pinned == Set(ledger.records.compactMapValues(\.pin).keys)
             else { return }
-            do { try ShopMoveJournal.recover(personal: personal, receipts: ledger.records) }
-            catch { return }
+            do { try ShopMoveJournal.recover(personal: personal, receipts: ledger.records) } catch { return }
             receipts = ledger.records
             return
         }
@@ -74,7 +73,8 @@ struct LibraryUpdatePreferences {
 
     func matchesLedger() -> Bool {
         guard let data = defaults.data(forKey: key("githubReceipts")),
-            let current = try? JSONDecoder().decode(Ledger.self, from: data) else { return false }
+            let current = try? JSONDecoder().decode(Ledger.self, from: data)
+        else { return false }
         return current.records == receipts && current.pinned == Set(current.records.compactMapValues(\.pin).keys)
     }
 
@@ -93,8 +93,7 @@ struct LibraryUpdatePreferences {
             }
         }
         guard let records = receipts else { return false }
-        do { try ShopMoveJournal.recover(personal: personal, receipts: records) }
-        catch {
+        do { try ShopMoveJournal.recover(personal: personal, receipts: records) } catch {
             receipts = nil
             return false
         }
@@ -486,7 +485,8 @@ final class SoftwareUpdates {
     @discardableResult
     func installed(_ result: UpdateResult, release: GitHubRelease) -> Bool {
         let key = InstalledPackage.key(release.info.kind, release.info.id)
-        let stored = result.moved ? library.storeMove(result.receipt, for: key) : library.store(result.receipt, for: key)
+        let stored =
+            result.moved ? library.storeMove(result.receipt, for: key) : library.store(result.receipt, for: key)
         guard stored else {
             changed()
             return false

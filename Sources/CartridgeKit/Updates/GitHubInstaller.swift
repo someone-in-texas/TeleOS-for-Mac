@@ -42,8 +42,10 @@ public struct GitHubInstaller: Sendable {
         return path
     }
 
-    private func checkDestination(_ release: GitHubRelease, old: InstalledPackage?, pin: ShopPin?,
-                                  migration: ShopSourceApproval?) throws {
+    private func checkDestination(
+        _ release: GitHubRelease, old: InstalledPackage?, pin: ShopPin?,
+        migration: ShopSourceApproval?
+    ) throws {
         if let migration {
             try migration.verifyInstallation(release, previous: old, pin: pin)
         }
@@ -96,9 +98,10 @@ public struct GitHubInstaller: Sendable {
         }
     }
 
-    private func checkSource(_ release: GitHubRelease, updating old: InstalledPackage?, pin: ShopPin?,
-                             migration: ShopSourceApproval?) async throws
-    {
+    private func checkSource(
+        _ release: GitHubRelease, updating old: InstalledPackage?, pin: ShopPin?,
+        migration: ShopSourceApproval?
+    ) async throws {
         let current: GitHubRelease
         if let migration {
             let verified = try await migration.review.offer.verify(using: client)
@@ -233,8 +236,10 @@ public struct GitHubInstaller: Sendable {
             application: nil)
     }
 
-    private func publishGame(_ release: GitHubRelease, at folder: URL, old: InstalledPackage?, pin: ShopPin?,
-                             migration: ShopSourceApproval?) throws
+    private func publishGame(
+        _ release: GitHubRelease, at folder: URL, old: InstalledPackage?, pin: ShopPin?,
+        migration: ShopSourceApproval?
+    ) throws
         -> UpdateResult
     {
         let fm = FileManager.default
@@ -259,8 +264,9 @@ public struct GitHubInstaller: Sendable {
                 try? fm.removeItem(at: backup.deletingLastPathComponent())
                 throw error
             }
-            return UpdateResult(receipt: receipt, folder: old.folder, backup: backup, application: nil,
-                                moved: migration != nil)
+            return UpdateResult(
+                receipt: receipt, folder: old.folder, backup: backup, application: nil,
+                moved: migration != nil)
         }
         // Never exchange an arbitrary external directory, which may contain
         // unrelated documents. Install a new personal copy and keep the old one.

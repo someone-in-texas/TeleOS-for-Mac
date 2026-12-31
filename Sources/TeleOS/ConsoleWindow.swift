@@ -6,8 +6,10 @@ import SwiftUI
 /// Keep test sheets off the desktop too. The live window and every non-hidden
 /// check retain AppKit's regular positioning and interaction.
 private final class TestableWindow: NSWindow {
-    override func beginSheet(_ sheetWindow: NSWindow,
-                             completionHandler handler: ((NSApplication.ModalResponse) -> Void)? = nil) {
+    override func beginSheet(
+        _ sheetWindow: NSWindow,
+        completionHandler handler: ((NSApplication.ModalResponse) -> Void)? = nil
+    ) {
         if alphaValue == 0 && ignoresMouseEvents {
             sheetWindow.alphaValue = 0
             sheetWindow.ignoresMouseEvents = true

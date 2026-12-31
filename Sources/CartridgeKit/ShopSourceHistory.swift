@@ -52,8 +52,9 @@ struct ShopSourceHistory: Codable, Sendable, Equatable {
                     // A later, skipped source cannot be promoted to an approved
                     // installation origin by an inconsistent history record.
                     guard point.matches(old, id: id),
-                        retired[point.key] == nil || endpoints.prefix(while: { $0 != point })
-                            .allSatisfy({ $0.key != chosen })
+                        retired[point.key] == nil
+                            || endpoints.prefix(while: { $0 != point })
+                                .allSatisfy({ $0.key != chosen })
                     else { throw ShopSourceError.history }
                     expected.insert(point.key)
                 }

@@ -261,7 +261,8 @@ extension Console {
 
     func showRelease(_ index: Int) {
         guard case .teleOSLog = panel, TeleOSRelease.all.indices.contains(index),
-            index != releaseIndex, !changingMode else { return }
+            index != releaseIndex, !changingMode
+        else { return }
         releaseIndex = index
         audio.play(.move)
     }

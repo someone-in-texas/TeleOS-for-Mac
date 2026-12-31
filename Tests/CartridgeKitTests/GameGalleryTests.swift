@@ -106,8 +106,9 @@ struct GameGalleryTests {
         for entry in snapshots {
             let catalog = try GameGallery.previous(entry, in: shops)
             let old = try ShopSubscription(catalog, reviewed: revision(entry.commit))
-            var object = try #require(try JSONSerialization.jsonObject(
-                with: JSONEncoder().encode(old.record)) as? [String: Any])
+            var object = try #require(
+                try JSONSerialization.jsonObject(
+                    with: JSONEncoder().encode(old.record)) as? [String: Any])
             object["visited"] = catalog.entries.dropFirst().map(\.id)
             var history = try #require(object["history"] as? [String: [String: Any]])
             // Older hosts did not record identity constraints separately.

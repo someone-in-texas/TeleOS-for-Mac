@@ -166,8 +166,9 @@ public struct ShopSourceOffer: Equatable, Sendable {
             guard url.lastPathComponent == PackageKind.game.manifest,
                 url.standardizedFileURL == url.resolvingSymlinksInPath()
             else { throw ShopSourceError.stale }
-            return try ReleaseInfo.hash(ShopResources(root: url.deletingLastPathComponent())
-                .read(PackageKind.game.manifest, limit: 8 * 1_048_576))
+            return try ReleaseInfo.hash(
+                ShopResources(root: url.deletingLastPathComponent())
+                    .read(PackageKind.game.manifest, limit: 8 * 1_048_576))
         }
         if let installed, local != installed.digest { throw ShopSourceError.stale }
         if !replacing, let manifest {

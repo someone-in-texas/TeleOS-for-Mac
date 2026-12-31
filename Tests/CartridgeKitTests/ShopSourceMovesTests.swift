@@ -42,6 +42,12 @@ struct ShopSourceMovesTests {
             try ShopSourceMoves(Data(xml.utf8), shop: example.shop)
         }
         let valid = try read(example.xml)
+        let label = example.xml.replacingOccurrences(of: "Stars moved", with: "The label xmlns=Stars moved")
+        #expect(try read("\u{feff}" + label).preserves(valid))
+        for mark in ["\u{00a0}", "\u{0085}", "\u{200b}", "\u{feff}"] {
+            let mixed = example.xml.replacingOccurrences(of: "<from ", with: mark + "<from ")
+            #expect(throws: ShopSourceError.self) { try read(mixed) }
+        }
         for parts in example.invalid {
             let range = try #require(example.xml.range(of: parts[1]))
             let bad = example.xml.replacingCharacters(in: range, with: parts[2])

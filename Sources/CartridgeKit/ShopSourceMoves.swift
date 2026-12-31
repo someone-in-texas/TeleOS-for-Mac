@@ -94,19 +94,40 @@ struct ShopSourceMoves: Sendable {
         return try Self(files.read(filename, limit: limit), shop: shop, entries: entries)
     }
 
+    // Foundation's whitespace set also accepts separators such as U+200B.
+    // Keep the companion grammar independent of that platform-specific set.
+    private static func checkContent(_ element: XMLElement) throws {
+        guard (element.namespaces ?? []).isEmpty else { throw ShopSourceError.invalid }
+        for child in element.children ?? [] {
+            if let nested = child as? XMLElement {
+                try checkContent(nested)
+            } else if element.name != "reason",
+                !(child.stringValue ?? "").utf8.allSatisfy({ [9, 10, 13, 32].contains($0) })
+            {
+                throw ShopSourceError.invalid
+            }
+        }
+    }
+
     init(_ bytes: Data, shop: String, entries: [ShopEntry] = []) throws {
         self.bytes = bytes
         do {
+            // A byte order mark is legal once at the start of the file.
+            // XMLDocument may silently discard it at a text-node boundary.
+            let marker = Data([0xef, 0xbb, 0xbf])
             guard (1...Self.limit).contains(bytes.count), let text = String(data: bytes, encoding: .utf8),
-                !text.contains("<!"), text.range(of: #"\sxmlns\s*[:=]"#, options: .regularExpression) == nil
+                !text.contains("<!"), bytes.dropFirst(bytes.starts(with: marker) ? 3 : 0).range(of: marker) == nil,
+                text.range(of: #"&#(?:x0*[fF][eE][fF][fF]|0*65279);"#, options: .regularExpression) == nil
             else { throw ShopSourceError.invalid }
             try ShopXML.check(bytes)
-            let document = try XMLDocument(data: bytes, options: [.nodeLoadExternalEntitiesNever])
+            let document = try XMLDocument(
+                data: bytes, options: [.nodeLoadExternalEntitiesNever, .nodePreserveWhitespace])
             guard let root = document.rootElement(), root.name == "sourceMoves",
                 root.attribute(forName: "format")?.stringValue == "1",
                 root.attribute(forName: "shop")?.stringValue == shop,
                 shop.contains("."), Cartridge.validIdentifier(shop)
             else { throw ShopSourceError.invalid }
+            try Self.checkContent(root)
             try root.check(["format", "shop"], children: ["move"])
             let nodes = root.elements(forName: "move")
             guard (1...128).contains(nodes.count) else { throw ShopSourceError.invalid }

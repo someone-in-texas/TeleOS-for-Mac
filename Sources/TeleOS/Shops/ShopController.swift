@@ -328,7 +328,8 @@ extension ShopStore {
         else { throw CancellationError() }
         if let request = decision.sourceReview {
             guard request.offer.allowsController, prompt.review == nil,
-                prompt.move == nil || prompt.move?.offer == request.offer else { throw CancellationError() }
+                prompt.move == nil || prompt.move?.offer == request.offer
+            else { throw CancellationError() }
             return
         }
         if decision.trustedGame != nil {

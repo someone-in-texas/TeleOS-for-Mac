@@ -238,7 +238,8 @@ extension ShopStore {
             result.append(ShopButton("Review New Source", "arrow.triangle.branch", .reviewSource))
         } else if installed(item) {
             if let previous = package(item), let shop = current?.reviewed,
-                catalog?.installationChange(for: previous, entry: item, shop: shop) != nil {
+                catalog?.installationChange(for: previous, entry: item, shop: shop) != nil
+            {
                 result.append(ShopButton("Change Update Source", "arrow.down.circle", .changeChannel))
             } else if update(item) != nil {
                 result.append(ShopButton("Update", "arrow.down.circle", .update))
@@ -423,7 +424,8 @@ extension ShopStore {
             if let sha = item.commit ?? item.release?.revision.commit { lines.append("Commit  ·  " + sha) }
             if let installed = package(item) {
                 if let shop = current?.reviewed,
-                    catalog?.installationChange(for: installed, entry: item, shop: shop) != nil {
+                    catalog?.installationChange(for: installed, entry: item, shop: shop) != nil
+                {
                     lines.append("Choose Change Update Source to review an update to the new location.")
                 } else if !installed.source.matches(source) {
                     lines.append("Installed from a different source. Updates follow your copy.")
@@ -596,8 +598,10 @@ extension ShopStore {
             browse(source)
             // An identical, publisher-authored shelf may already contain the full set.
             let ids = pending.map(\.newEntryID)
-            guard let shelf = rows.firstIndex(where: { $0.id == "system/sources" })
-                ?? rows.firstIndex(where: { $0.entries.map(\.id) == ids }) else { return }
+            guard
+                let shelf = rows.firstIndex(where: { $0.id == "system/sources" })
+                    ?? rows.firstIndex(where: { $0.entries.map(\.id) == ids })
+            else { return }
             chooseRow(shelf)
             if pending.count == 1 { showItem(change.newEntryID) }
         case .reviewSource, .changeChannel:

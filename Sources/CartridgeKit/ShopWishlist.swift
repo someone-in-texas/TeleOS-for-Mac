@@ -109,7 +109,9 @@ public struct ShopWishlist: Codable, Equatable, Sendable {
     public func contains(_ entry: ShopEntry, in shop: ShopSubscription) -> Bool {
         guard !items.isEmpty, Self.current(entry, in: shop) else { return false }
         let id = Self.key(entry, shop.record.id)
-        return items.contains { ($0.id == id && Self.agrees($0, entry, shop)) || Self.moved($0, to: entry, in: shop) }
+        return items.contains {
+            ($0.id == id && Self.agrees($0, entry, shop)) || Self.moved($0, to: entry, in: shop)
+        }
     }
 
     public mutating func toggle(_ entry: ShopEntry, in shop: ShopSubscription, title: String) throws {

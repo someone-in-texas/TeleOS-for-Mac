@@ -90,9 +90,9 @@ extension Storefront {
             remote = result.revision
             etag = result.etag
             if subscription == nil, remote != previous, record.needsEarlierSnapshot(for: candidate) {
-                do { record = try await transfer.priorRecord(record) }
-                catch is CancellationError { throw CancellationError() }
-                catch { throw ShopSourceError.evidence }
+                do { record = try await transfer.priorRecord(record) } catch is CancellationError {
+                    throw CancellationError()
+                } catch { throw ShopSourceError.evidence }
             }
         } else if let folder = record.local {
             candidate = try ShopCatalog(at: folder)

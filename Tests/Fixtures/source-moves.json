@@ -233,6 +233,56 @@
         "direct text",
         "<from ",
         "authorize<from "
+      ],
+      [
+        "unused namespace",
+        "<move ",
+        "<move xmlns:ignored=\"urn:unused\" "
+      ],
+      [
+        "empty namespace",
+        "<to ",
+        "<to xmlns=\"\" "
+      ],
+      [
+        "nonbreaking indentation",
+        "<move ",
+        "&#160;<move "
+      ],
+      [
+        "next line character",
+        "<move ",
+        "&#x85;<move "
+      ],
+      [
+        "hidden separator",
+        "<from ",
+        "&#x200b;<from "
+      ],
+      [
+        "embedded byte order mark",
+        "<from ",
+        "&#xfeff;<from "
+      ],
+      [
+        "embedded mark in address",
+        "https://github.com/studio/old",
+        "&#065279;https://github.com/studio/old"
+      ],
+      [
+        "embedded mark in explanation",
+        "Stars moved",
+        "&#xFEFF;Stars moved"
+      ],
+      [
+        "hidden endpoint text",
+        "repository=\"32\"/>",
+        "repository=\"32\">&#x2028;</to>"
+      ],
+      [
+        "closing text",
+        "</move>",
+        "</move>&#xfeff;"
       ]
     ]
   }

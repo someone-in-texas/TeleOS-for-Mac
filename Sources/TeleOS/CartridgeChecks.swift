@@ -43,14 +43,17 @@ extension ConsoleChecks {
         let c = host.console
         c.perform(.settings)
         c.chooseCategory(.help, enter: true)
-        guard let index = c.choices.firstIndex(where: { $0.id == "teleOSLog" }) else { throw ShopSourceError.invalid }
+        guard let index = c.choices.firstIndex(where: { $0.id == "teleOSLog" }) else {
+            throw ShopSourceError.invalid
+        }
         c.row = index
         c.handle(.select)
         guard case .teleOSLog = c.panel else { throw CartridgeError("Missing TeleOS log") }
         let notes = TeleOSRelease.all
-        try require(notes.first?.version == Resources.version && notes.first?.build == Resources.build
-            && notes.count == Set(notes.map(\.version)).count && notes.allSatisfy { !$0.changes.isEmpty }
-            && notes.first?.detail != nil && notes.last?.detail == nil, "Incomplete TeleOS history")
+        try require(
+            notes.first?.version == Resources.version && notes.first?.build == Resources.build
+                && notes.count == Set(notes.map(\.version)).count && notes.allSatisfy { !$0.changes.isEmpty }
+                && notes.first?.detail != nil && notes.last?.detail == nil, "Incomplete TeleOS history")
         try await pause(0.32)
         try capture(host.homeView, "teleos-history")
         try await tap(13, c)

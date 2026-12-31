@@ -116,7 +116,9 @@ public struct ShopSubscription: Sendable {
             }
             let folder = "folder/"
             if key.utf8.starts(with: folder.utf8) {
-                guard source.id != nil, source.pin == nil, source.review == nil, source.identity == nil else { throw invalid }
+                guard source.id != nil, source.pin == nil, source.review == nil, source.identity == nil else {
+                    throw invalid
+                }
                 try ShopResources.validate(String(key.unicodeScalars.dropFirst(folder.count)))
                 return
             }
@@ -176,7 +178,8 @@ public struct ShopSubscription: Sendable {
             try GameGallery.check(candidate, at: next)
             if next == nil, candidate.moves != nil { throw ShopSourceError.history }
             if next != nil, next == reviewed,
-                candidate.manifestDigest != digest || candidate.moves?.bytes != sourceHistory?.document {
+                candidate.manifestDigest != digest || candidate.moves?.bytes != sourceHistory?.document
+            {
                 throw ShopSourceError.history
             }
             if let state = sourceHistory {
@@ -215,7 +218,8 @@ public struct ShopSubscription: Sendable {
             else { return }
             guard prior.identity?.matches(release) != false,
                 prior.review?.accepts(release) != false, release.revision.commit == entry.commit,
-                try await client.contains(commit: previous, on: release.revision) else {
+                try await client.contains(commit: previous, on: release.revision)
+            else {
                 throw ShopSourceError.history
             }
             if let tag = prior.review?.tag {

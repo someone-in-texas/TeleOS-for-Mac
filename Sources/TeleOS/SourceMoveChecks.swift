@@ -64,8 +64,10 @@ extension ConsoleChecks {
             info: ReleaseInfo(kind: .game, data: manifest))
         let candidate = try catalog("stars", 21, b, 2).resolving(next, at: game)
         try sub.refresh(candidate, reviewed: revision(published))
-        let sky = Data(String(decoding: manifest, as: UTF8.self).replacingOccurrences(
-            of: "qa.stars", with: "qa.sky").utf8)
+        let sky = Data(
+            String(decoding: manifest, as: UTF8.self).replacingOccurrences(
+                of: "qa.stars", with: "qa.sky"
+            ).utf8)
         let skyRelease = try GitHubRelease(
             repositoryID: 23, ownerID: 17,
             revision: GitRevision(source: GitHubSource("https://github.com/studio/sky"), branch: "main", commit: a),
@@ -161,7 +163,9 @@ extension ConsoleChecks {
             press(1)
             press(15)
             press(1)
-            try await wait("armed source consent") { store.controllerPrompt?.armed == true || !c.software.reviewing }
+            try await wait("armed source consent") {
+                store.controllerPrompt?.armed == true || !c.software.reviewing
+            }
             try require(store.controllerPrompt?.armed == true, store.message ?? "Source review stopped")
             try require(
                 window.attachedSheet == nil && store.controllerPrompt?.move != nil

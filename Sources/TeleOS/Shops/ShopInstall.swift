@@ -34,7 +34,8 @@ extension Storefront {
             }
             return
         }
-        let transfer = try ShopTransfer(cache: library.catalogs(), client: client ?? GitHubClient(useGitHubCLI: login))
+        let transfer = try ShopTransfer(
+            cache: library.catalogs(), client: client ?? GitHubClient(useGitHubCLI: login))
         let next = try await transfer.fetch(
             source: reviewed.revision.source, previous: reviewed, policy: registration.record.policy,
             reusing: subscription)
@@ -100,9 +101,13 @@ extension ShopStore {
         else { throw CancellationError() }
         if case .repository = item.source, !console.software.receiptsValid { throw CancellationError() }
         if let request = receipt.sourceReview {
-            guard receipt.trustedGame == nil, request == (try? makeSourceRequest(replacing: request.offer.replacing)),
-                !receipt.controller || request.offer.allowsController else { throw ShopSourceError.stale }
-        } else if catalog?.pendingSource(for: item) != nil { throw ShopSourceError.pending }
+            guard receipt.trustedGame == nil,
+                request == (try? makeSourceRequest(replacing: request.offer.replacing)),
+                !receipt.controller || request.offer.allowsController
+            else { throw ShopSourceError.stale }
+        } else if catalog?.pendingSource(for: item) != nil {
+            throw ShopSourceError.pending
+        }
         if let offer = receipt.trustedGame {
             guard !refreshing.contains(source), trustedOffer(updating: receipt.update) == offer else {
                 throw CancellationError()
@@ -134,7 +139,8 @@ extension ShopStore {
         if let offer = decision.trustedGame { try offer.verify(release, pin: pin) }
         if let move = decision.sourceReview {
             guard move.offer.replacing, pin == move.offer.pin, release.info == move.offer.preview.info,
-                release.revision == move.offer.preview.revision else { throw ShopSourceError.stale }
+                release.revision == move.offer.preview.revision
+            else { throw ShopSourceError.stale }
         }
         if decision.controller {
             guard let prompt = controllerPrompt, prompt.working, prompt.choseInstall,
@@ -297,8 +303,10 @@ extension ShopStore {
         decision: ShopDecision, migration: ShopSourceApproval? = nil
     ) async throws {
         try authorize(decision)
-        guard (migration == nil) == (decision.sourceReview == nil), migration?.review.offer == decision.sourceReview?.offer,
-            let console, release.info.kind != .system else { throw CancellationError() }
+        guard (migration == nil) == (decision.sourceReview == nil),
+            migration?.review.offer == decision.sourceReview?.offer,
+            let console, release.info.kind != .system
+        else { throw CancellationError() }
         try release.info.checkCompatibility(with: Resources.version)
         let installer = GitHubInstaller(
             client: client, personal: console.personal, games: console.games,

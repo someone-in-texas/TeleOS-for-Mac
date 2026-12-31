@@ -322,7 +322,8 @@ final class ShopStore: ObservableObject {
     func status(_ entry: ShopEntry) -> String? {
         if catalog?.pendingSource(for: entry) != nil { return "Source Change Pending" }
         if let installed = package(entry), let shop = current?.reviewed,
-            catalog?.installationChange(for: installed, entry: entry, shop: shop) != nil {
+            catalog?.installationChange(for: installed, entry: entry, shop: shop) != nil
+        {
             return "Installed · Original update source"
         }
         if let version = requiredUpgrade(entry) {

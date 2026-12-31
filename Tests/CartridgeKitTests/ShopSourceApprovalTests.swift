@@ -235,7 +235,8 @@ extension ShopSourceMovesTests {
         try f.write("Local copy", "site/index.html", under: f.gameFolder)
         let request = try ShopSourceOffer(
             subscription: sub, listing: sub.catalog.entries[0].id, trusted: true, installed: nil,
-            replacing: false, runningVersion: "3.0.3", localManifest: f.gameFolder.appendingPathComponent("cartridge.xml"))
+            replacing: false, runningVersion: "3.0.3",
+            localManifest: f.gameFolder.appendingPathComponent("cartridge.xml"))
         let client = mock(previous, successor, third)
         let initial = try await request.verify(using: client)
         #expect(initial.intermediate == [try successor.release.revision])

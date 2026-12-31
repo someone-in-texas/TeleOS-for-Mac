@@ -58,10 +58,13 @@ struct ShopConsentScreen: View {
                     Spacer(minLength: 8)
                     Text("← →   Page      B   Cancel      X   Return to confirmation").foregroundStyle(Color.mist)
                 } else {
-                    Text(review.offer.replacing ? "Switch the installed game’s update source?" : "Review new source")
-                        .font(.system(size: 42, weight: .bold, design: .rounded)).lineLimit(1).minimumScaleFactor(0.7)
+                    Text(
+                        review.offer.replacing ? "Switch the installed game’s update source?" : "Review new source"
+                    )
+                    .font(.system(size: 42, weight: .bold, design: .rounded)).lineLimit(1).minimumScaleFactor(0.7)
                     HStack {
-                        Text(verbatim: review.destination.info.title).font(.system(size: 30, weight: .bold, design: .rounded))
+                        Text(verbatim: review.destination.info.title).font(
+                            .system(size: 30, weight: .bold, design: .rounded))
                         Spacer()
                         Text(verbatim: review.offer.name).foregroundStyle(accent)
                     }.lineLimit(1).minimumScaleFactor(0.65)
