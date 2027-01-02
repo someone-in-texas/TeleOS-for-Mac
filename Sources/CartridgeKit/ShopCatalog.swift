@@ -80,7 +80,7 @@ public struct ShopCatalog: Identifiable, Sendable {
         try self.init(at: selection, savedManifest: nil)
     }
 
-    init(at selection: URL, savedManifest: Data?, omitTheme: Bool = false) throws {
+    init(at selection: URL, savedManifest: Data?, savedMoves: Data? = nil, omitTheme: Bool = false) throws {
         let folder =
             selection.lastPathComponent == Self.manifest ? selection.deletingLastPathComponent() : selection
         let files = try ShopResources(root: folder)
@@ -156,7 +156,14 @@ public struct ShopCatalog: Identifiable, Sendable {
             }
         }
         entries = items
-        moves = try savedManifest == nil ? ShopSourceMoves.read(files, shop: id, entries: items) : nil
+        if savedManifest == nil {
+            moves = try ShopSourceMoves.read(files, shop: id, entries: items)
+        } else if let savedMoves {
+            // Restore only the declarations accompanying this exact archived catalog.
+            moves = try ShopSourceMoves(savedMoves, shop: id, entries: items)
+        } else {
+            moves = nil
+        }
         collections = shelves
         budget = files.budget
         collectionRevision = ReleaseInfo.hash(Data(items.map(\.id).sorted().joined(separator: "\n").utf8))

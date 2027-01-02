@@ -81,11 +81,18 @@ extension ConsoleChecks {
             try await webWait(web, "Number(document.querySelector('#timer').textContent)<=\(second)", timeout: 70)
         }
         try await page("title")
-        // Observe the actual Web Audio nodes with no network, microphone,
-        // mock decoder or dependence on a connected audio output device.
+        // Music streams through media elements. Short effects use Web Audio.
+        // Observe playback in this test page without replacing either decoder.
         _ = try await js(
             web,
             """
+            window.flightStreams=[]
+            const playStream=HTMLMediaElement.prototype.play
+            HTMLMediaElement.prototype.play=function(...args){
+                this.muted=true
+                flightStreams.push(this)
+                return playStream.apply(this,args)
+            }
             window.flightsHeard=[]
             const beginSound=AudioBufferSourceNode.prototype.start
             AudioBufferSourceNode.prototype.start=function(...args){
@@ -95,14 +102,20 @@ extension ConsoleChecks {
             document.getElementById('radio').click()
             """)
         try await page("radio")
-        try await check("document.querySelectorAll('.station').length===9")
-        try await check("flightsHeard.some(p=>p.loop && p.duration>38)")
-        try await preview("radio")
-        _ = try await js(web, "document.getElementById('station6').click()")
+        try await check("document.querySelectorAll('.presets .station').length===6")
+        try await check("document.querySelectorAll('.songs .station').length===14")
         try await check(
-            "localStorage.getItem('comet.station')==='midnight' && flightsHeard.filter(p=>p.loop).length>=2")
+            "flightStreams.some(p=>p.src.endsWith('/meridian.mp3') && !p.paused && p.duration>150 && p.currentTime>0)")
+        try await preview("radio")
+        _ = try await js(web, "document.getElementById('tune-midnight').click()")
+        try await check(
+            """
+            localStorage.getItem('comet.station')==='midnight' &&
+              flightStreams.some(p=>p.src.endsWith('/midnight.mp3') &&
+                p.loop && !p.paused && p.duration>38 && p.currentTime>0)
+            """)
         _ = try await js(
-            web, "document.getElementById('station-1').click();document.getElementById('back').click()")
+            web, "document.getElementById('tune-auto').click();document.getElementById('back').click()")
         try await press(12, 12, 12, 12)
         try await chooseQuickRace(c, web)
         try await press(14)

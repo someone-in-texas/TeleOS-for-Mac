@@ -201,6 +201,18 @@ struct ShopSourceMovesTests {
         #expect(throws: CartridgeError.self) { try restored.refresh(conflict, reviewed: next) }
         #expect(throws: CartridgeError.self) { try saved.recovering(conflict, reviewed: next) }
         #expect(restored.catalog.version == "1.2.0")
+
+        // A player may have seen the proposal in 3.0.3 and left it pending.
+        // Recover the earlier destination pin with no cache, then check the new catalog.
+        let priorSeed = try #require(snapshots.first { $0.commit == "2407e531487d76bbfc8cee7fada546aef78aec62" })
+        let priorRevision = try revision(priorSeed.commit, official: true)
+        var priorCatalog = try GameGallery.previous(priorSeed, in: shops)
+        // A pin shared by both catalogs must resolve to identical package bytes.
+        for entry in saved.changedPins(in: priorCatalog) { try attach(entry, to: &priorCatalog) }
+        let proposed = try saved.recovering(priorCatalog, reviewed: priorRevision)
+        let retained = try #require(try GameGallery.restore(proposed.record, in: shops))
+        let earlierMove = try #require(retained.catalog.pendingSources.first)
+        #expect(earlierMove.destinationPin == "91a4250f5a5adeff37ee7ddf550b48f5dfb5940d")
         var current = try GameGallery.bundled(in: shops).catalog
         #expect(current.pendingSources.isEmpty)
         #expect(current.moves?.bytes == Data(vectors.companion.utf8))
@@ -209,6 +221,11 @@ struct ShopSourceMovesTests {
         for entry in saved.changedPins(in: current) { try attach(entry, to: &current) }
         #expect(try restored.refresh(current, reviewed: GameGallery.seed))
         let missing = try saved.recovering(current, reviewed: GameGallery.seed)
+        let carried = try retained.record.recovering(current, reviewed: GameGallery.seed)
+        let recovered = try #require(try GameGallery.restore(carried.record, in: shops))
+        #expect(recovered.catalog.pendingSources == missing.catalog.pendingSources)
+        let observations = recovered.record.sourceHistory?.observed?[earlierMove.to.key]
+        #expect(observations?.compactMap(\.pin) == [earlierMove.destinationPin])
         #expect(restored.catalog.pendingSources == missing.catalog.pendingSources)
         #expect(restored.catalog.pendingSources.count == 1)
         let move = try #require(missing.catalog.pendingSources.first)
@@ -216,7 +233,7 @@ struct ShopSourceMovesTests {
         #expect(move.to.identity.repository == 1_514_345_102 && move.sameOwner)
         #expect(
             move.previousPin == previous.review["commit"]
-                && move.destinationPin == vectors.conflict.review["commit"])
+                && move.destinationPin == CometRelease.bundled.commit)
         #expect(move.to.subdirectory == nil && move.from.subdirectory == "Cartridges/CometRun")
         #expect(restored.arrivals.isEmpty && missing.arrivals.isEmpty)
         #expect(missing.record.trustKey == saved.trustKey && missing.record.trustedByDefault)
@@ -251,14 +268,15 @@ struct ShopSourceMovesTests {
         // Finish with the original published package bytes on both sides,
         // including the destination's game-defined Universal Saves validator.
         let destination = try Data(
-            contentsOf: base.appendingPathComponent("Tests/Fixtures/SourceMoves/destination.xml"))
+            contentsOf: base.appendingPathComponent("Tests/Fixtures/SourceMoves/destination-5.1.xml"))
         let validator = try Data(contentsOf: base.appendingPathComponent("Tests/Saves/fixtures/pilot-v1.json"))
         let inputs = ShopResources.Preview(
             blobs: ["cartridge.xml": destination, "cover.jpg": cover, "site/validators/pilot-v1.json": validator],
             html: ["site/index.html", "site/flight-log.html"])
         let nextPackage = try ShopPackage(kind: .game, in: ShopResources(preview: inputs))
         #expect(
-            nextPackage.info.digest == vectors.conflict.review["manifest"] && nextPackage.info.version == "5.0.0")
+            nextPackage.info.digest == "08c49bf672221590ae6a234ffc0e29552dca11b327e987d6c919d4877f1e7ce3"
+                && nextPackage.info.version == CometRelease.bundled.version)
         func remote(_ endpoint: ShopEndpoint, _ pin: String, _ bytes: Data) -> Remote {
             Remote(
                 name: endpoint.source.slug, owner: endpoint.identity.owner, repo: endpoint.identity.repository,
@@ -266,10 +284,33 @@ struct ShopSourceMovesTests {
         }
         let from = remote(move.from, move.previousPin, manifest)
         let to = remote(move.to, move.destinationPin, destination)
-        try reopened.attach(nextPackage, release: to.release, to: move.newEntryID)
-        let offer = try ShopSourceOffer(
-            subscription: reopened, listing: move.newEntryID, trusted: reopened.record.trustedByDefault,
-            installed: nil, replacing: false, runningVersion: "3.0.3")
+        func review(_ subscription: inout ShopSubscription) throws -> ShopSourceOffer {
+            try subscription.attach(nextPackage, release: to.release, to: move.newEntryID)
+            return try ShopSourceOffer(
+                subscription: subscription, listing: move.newEntryID, trusted: subscription.record.trustedByDefault,
+                installed: nil, replacing: false, runningVersion: "3.0.3")
+        }
+        // Exhaust the public quota between preview and the independent acceptance check.
+        let pending = try review(&reopened)
+        _ = try await pending.verify(using: mock(from, to))
+        let limited = GitHubClient(read: { request, _ in
+            guard let url = request.url,
+                let response = HTTPURLResponse(url: url, statusCode: 429, httpVersion: nil, headerFields: nil)
+            else { throw URLError(.badServerResponse) }
+            try GitHubClient.checkStatus(response)
+            return Data()
+        })
+        await #expect(throws: CartridgeError.self) { try await pending.verify(using: limited) }
+        #expect(try Data(contentsOf: registry) == protected)
+        let offline = try #require(try store.registrations().first?.record)
+        #expect(offline == record)
+        reopened = try #require(try GameGallery.restore(offline, in: shops))
+        #expect(reopened.catalog.pendingSources == [move])
+        for entry in reopened.catalog.entries where entry.packageID != move.id {
+            #expect(try reopened.pin(for: entry)?.commit == entry.commit)
+        }
+        // After the limit resets, review the restored pins from the beginning.
+        let offer = try review(&reopened)
         let first = try await offer.verify(using: mock(from, to))
         let verified = try await offer.verify(using: mock(from, to))
         #expect(first.offer.allowsController && first.previous == release)

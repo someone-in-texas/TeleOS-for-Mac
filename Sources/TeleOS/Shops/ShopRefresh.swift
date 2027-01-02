@@ -232,7 +232,7 @@ extension ShopStore {
 
     func warm() {
         guard !loading, let console, console.atHome, !active, warmJob == nil else { return }
-        let automatic = canUseNetwork && console.software.automatic
+        let automatic = canUseNetwork && console.software.automaticShops
         let due = lastWarm.map { Date().timeIntervalSince($0) >= 86400 } ?? true
         guard due else { return }
         let target = current.flatMap { $0.sample ? nil : $0 } ?? shops.first { !$0.sample }
@@ -268,7 +268,7 @@ extension ShopStore {
     }
 
     private var mayWarm: Bool {
-        !Task.isCancelled && !active && console?.atHome == true && console?.software.automatic == true
+        !Task.isCancelled && !active && console?.atHome == true && console?.software.automaticShops == true
             && console?.software.reviewing == false
     }
 

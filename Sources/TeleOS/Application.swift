@@ -71,6 +71,7 @@ final class Application: NSObject, NSApplicationDelegate, NSMenuItemValidation {
             object: Bundle.main.bundleIdentifier)
         console.shops.startup()
         console.software.startup()
+        console.offerPackageChecks()
         let center = NSWorkspace.shared.notificationCenter
         for name in [
             NSWorkspace.willSleepNotification, NSWorkspace.screensDidSleepNotification,

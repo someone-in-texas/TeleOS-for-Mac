@@ -39,7 +39,7 @@ extension ShopStore {
     func automaticChecks(target: Storefront, now: Date) -> [Storefront] {
         guard let console else { return [] }
         return scheduledChecks(
-            shops, target: target, now: now, automatic: canUseNetwork && console.software.automatic,
+            shops, target: target, now: now, automatic: canUseNetwork && console.software.automaticShops,
             suspended: console.suspended)
     }
 

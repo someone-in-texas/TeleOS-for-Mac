@@ -43,7 +43,7 @@ enum Panel {
     case player(Int)
     case testPad(Int)
     case order(moving: Int?)
-    case updates
+    case updates, packageChecks
     case updateItem(String)
     case paired, settings, keyboardMouse, help, teleOSLog, about, stats, gallery, shops
     case power(UUID, controller: Bool)

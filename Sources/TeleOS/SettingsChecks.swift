@@ -71,7 +71,7 @@ extension ConsoleChecks {
             ["keyboardMouse"], ["motion"],
             ["saves-all","saves-import","saves-export","saves-backup","saves-history","saves-storage",
              "saves-gallery","saves-removed"],
-            ["manageShops"], ["updates"], ["about"], ["help", "teleOSLog", "website"],
+            ["manageShops", "shopChecks"], ["updates"], ["about"], ["help", "teleOSLog", "website"],
         ]
         c.perform(.settings)
         try require(c.settingsCategory == .help && c.settingsRail, "Lost in-session category")

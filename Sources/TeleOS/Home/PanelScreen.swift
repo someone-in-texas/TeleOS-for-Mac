@@ -111,6 +111,7 @@ struct PanelScreen: View {
         case .paired: return "Paired Controllers"
         case .player(let i): return "Player \(i+1)"
         case .testPad(let i): return "Player \(i+1)  ·  Test Controls"
+        case .packageChecks: return "Game and controller updates"
         case .updates: return "Updates"
         case .updateItem(let id): return console.software.packages.first { $0.id == id }?.title ?? "Updates"
         case .settings: return "Settings"
@@ -221,6 +222,8 @@ struct PanelScreen: View {
             } else {
                 note("Controller disconnected. Press a button to wake it and restore this player’s connection.")
             }
+        case .packageChecks:
+            note(console.packageCheckQuestion)
         case .updates:
             note(console.updateSummary)
         case .updateItem(let id):

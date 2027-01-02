@@ -2,11 +2,11 @@
 
 ![Twin cyan trails pass through the gold ring beside Campaign, Endless, Daily Run and Quick Race](images/comet-run.jpg)
 
-Version 5 brings seven new skies, banked turns, lit road surfaces and a clearer view of the next gate. The cover, course layouts and controls stay the same.
+[Comet Run 5.1.0](https://github.com/someone-in-texas/Comet-Run-for-TeleOS/tree/bdea7440bc73122929ba80ed659dadbc21ddc281) adds rings that flash blue as you fly through them, a checkered finish line and [Flight Radio](#flight-radio) with 14 race tracks. Your existing pilots, checkpoints and best ghosts carry over.
 
 Choose **Campaign → New pilot** and give your pilot a name. In the first course, First Light, catch four rings and stay in the air for 90 seconds. A red rock in the way? Tap boost just before it reaches your ship. The shield lasts a little under a second.
 
-![An orange ship banks toward a gold ring between two rocks in First Light](images/comet-canyon.jpg)
+![A ship earns 150 points for a perfect pass through a gold ring in First Light](images/comet-canyon.jpg)
 
 Watch for a glint circling the hoop on a perfect pass. On the red fences, arrows point into the opening. The lit rails, overhead structures and reflections are scenery.
 
@@ -67,7 +67,7 @@ Returning from version 3? Continue your flight or take your favorite paint back 
 
 | Aurora Fjord | Voltage City |
 | --- | --- |
-| ![A gold hoop and drifting rocks on blue ice](images/comet-fjord.jpg) | ![An elevated train beside the city track and a red gate ahead](images/comet-city.jpg) |
+| ![A gold hoop and drifting rocks on blue ice](images/comet-fjord.jpg) | ![A gold ring marks the opening between red barriers in Voltage City](images/comet-city.jpg) |
 | **Glow Gardens** | **Black Sun** |
 | ![Gathering a crystal trail with a magnet](images/comet-gardens.jpg) | ![Dodging rocks under an eclipse](images/comet-eclipse.jpg) |
 | **Ember Gorge** | **Midnight Fjord** |
@@ -112,14 +112,18 @@ The original 60-second Sunset Canyon race keeps its existing high score and clas
 
 Look for the number above your ship and the matching score at the top. The results show the winning ship, or all the leaders in a tie.
 
-| Boost over the ice | Check the finishing order |
-| --- | --- |
-| ![Four numbered ships racing side by side at night](images/comet-crew.jpg) | ![The winning ship and all four scores at the finish](images/comet-podium.jpg) |
+| Boost over the ice | Race to the line | Check the finishing order |
+| --- | --- | --- |
+| ![Four pilots race across the ice under a full moon](images/comet-crew.jpg) | ![The checkered finish in Sunset Canyon with one second left](images/comet-finish.jpg) | ![The winning ship and all four scores at the finish](images/comet-podium.jpg) |
 
 ### Flight radio
 
-Choose **Radio** from the title screen. **By world** follows the course, or pick a favorite track and keep it through sector changes. **Original synth** plays the classic score. Use **Audio** on the title, radio or pause screen to switch between music and effects, effects alone and silence. All tracks play from disk.
+Open **Radio** from the title or pause screen. Choose **By world** to alternate between each world’s two songs or pick one song to loop across courses. Use the shoulder buttons or the `[` and `]` keys to skip. **Original synth** brings back the classic score.
 
-The ship banks into a turn while the road twists, rises and dips ahead. With **System Settings → Accessibility → Display → Reduce motion** enabled, title and Hangar poses hold still, the camera stays level and lighting and scenery stay steady. The ghost flies level too. The game skips speed streaks, screen shake, glint sweeps and drifting smoke. Targets, controls, collision points and countdowns stay the same.
+![Flight Radio plays Wild Meridian and lists the new and original tracks for each world](images/comet-radio.jpg)
+
+**Title music** controls the menu theme, *Airglow*. Use **Music** to change the volume or **Audio** to play just sound effects or silence everything. The game remembers these settings on this device. All tracks play offline.
+
+The ship banks into a turn while the road twists, rises and dips ahead. With **System Settings → Accessibility → Display → Reduce motion** enabled, title and Hangar poses hold still, the camera stays level and lighting and scenery stay steady. The ghost flies level too. The game skips moving markers, overhead spans, the finish fly-through, speed streaks, screen shake, glint sweeps and drifting smoke. Targets, controls, collision points and countdowns stay the same.
 
 [TeleOS Home](../README.md) · [Cartridge manifest](https://github.com/someone-in-texas/Comet-Run-for-TeleOS/blob/main/cartridge.xml) · [Flight log](https://github.com/someone-in-texas/Comet-Run-for-TeleOS/blob/main/site/flight-log.html) · [Artwork and sound](ART.md)

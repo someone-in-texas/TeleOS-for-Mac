@@ -1,12 +1,12 @@
 # GitHub installs and updates
 
-TeleOS runs installed games from disk. A network connection is optional. For the first check, choose **Settings → Updates → Check Now**. A failed check leaves your installed files alone.
+TeleOS runs installed games from disk. A network connection is optional. For a manual check, choose **Settings → Updates → Review updates → Check Now**. A failed check leaves your installed files alone.
 
 ## What gets checked
 
 | Installation | Source TeleOS follows |
 | --- | --- |
-| TeleOS built from a local Git clone | The origin and current branch recorded by the build. Comet Run and the bundled controllers come with it. |
+| TeleOS built from a local Git clone | The origin and branch recorded by the build. Bundled controllers come with it. Comet Run updates separately. |
 | A game or controller in its own Git checkout | That project's origin and branch, even when the XML names an upstream project. |
 | A shared game folder or controller XML | The optional `<repository>https://github.com/OWNER/REPO</repository>` in the manifest. TeleOS checks the default branch and looks for a newer published version. Unversioned copies use the manifest digest. |
 | A mapping imported from GitHub | The repository and branch you reviewed, saved in local preferences alongside the mapping's digest. Only the XML is installed. |
@@ -41,7 +41,7 @@ A shop version controls its shelves. Each listed package has its own revision. T
 * A **local folder** installs as a separate copy. Updates require separate review. A controller mapping imports only its XML. The original folder stays intact.
 * A third-party developer may require an external step. Open the displayed HTTPS address only if you trust the operator. The developer controls access to the software on GitHub. TeleOS never processes payment or collects age or account details. Review the actual repository separately.
 
-On Home, automatic checks can revisit up to two stale catalog sources and the first four listings of a featured shelf per pass. With automatic checks enabled, a new TeleOS version can check saved shops once before the daily interval expires. TeleOS tries when you reach Home or open the shop, even if the previous version checked recently. Starting the same version again or installing a different build of it leaves the normal schedule in place. Disabling automatic checks stops background GitHub work. Opening a shop or a detail page loads the requested information, and **⌘R** requests a fresh check. TeleOS loads repository screenshots and developer notes on demand. A shop can include its own screenshots and use a cover as a fallback or override. These choices affect the listing only. Private access always uses the existing GitHub CLI opt-in. A network error never grants permission to install from stale evidence.
+On Home, **Settings → Shops → Automatic shop checks** can revisit up to two stale catalog sources and the first four listings of a featured shelf per pass. With shop checks enabled, a new TeleOS version can check saved shops once before the daily interval expires. TeleOS tries when you reach Home or open the shop, even if the previous version checked recently. Starting the same version again or installing a different build of it leaves the normal schedule in place. Disabling automatic checks stops background GitHub work. Opening a shop or a detail page loads the requested information, and **⌘R** requests a fresh check. TeleOS loads repository screenshots and developer notes on demand. A shop can include its own screenshots and use a cover as a fallback or override. These choices affect the listing only. Private access always uses the existing GitHub CLI opt-in. A network error never grants permission to install from stale evidence.
 
 ### Review a source change
 
@@ -105,14 +105,21 @@ The [shop format](../SHOP-SPEC.md#refresh-and-arrivals) uses the same version ru
 
 ## Reminders and privacy
 
-**Automatic checks** and **GitHub CLI access** start off. Enabling automatic checks runs a check and allows another after a day when TeleOS is active on Home. A TeleOS version upgrade can bring forward the next shop check. Turning it off leaves manual checks available. **Stop Checking** cancels a check. TeleOS never installs in the background.
+Open **Settings → Updates → Review updates** to choose which sources TeleOS checks daily on Home. Checks never install software.
+
+- **TeleOS checks** are on by default. The default check uses the official TeleOS for Mac repository on `main` without signing in. A portable app or a separately linked library does not supply a console checkout. A fork or another branch needs an explicit choice before a scheduled request. The existing Mac branch and commit rules still apply.
+- **Game and controller checks** are off by default. On first launch or an upgrade without a previous choice, **Yes** enables daily checks for eligible packages. **Not now**, Back or closing the prompt waits for a newer TeleOS version. **No** explains how to enable checks and stops future invitations.
+- **Check Now** checks the eligible console, games and controllers once, even when scheduled checks are off. Open a single item to check only that source. **Stop Checking** cancels a check.
+- **GitHub CLI access** and **Settings → Shops → Automatic shop checks** are independent and start off. The invitation changes neither. A TeleOS upgrade can bring forward a shop check only when shop checks are enabled.
+
+An explicit choice made with the old combined switch carries over to each check it controlled. Each new switch can be changed independently. A missing old preference uses the defaults above. Opting out or back in through Settings counts as a decision. Your console and package schedules have separate daily timers. Launching with `TELEOS_OFFLINE=1` skips scheduled console and package checks for that session.
 
 Checking requests repository metadata, the [branch reference](https://docs.github.com/en/rest/git/refs#get-a-reference) and the [manifest at that commit](https://docs.github.com/en/rest/repos/contents#get-repository-content) from GitHub. GitHub receives the requested repositories and references, the connection information and your account if you chose to authenticate. Checks do not upload local files, photos, controller data, play history or saves. TeleOS remembers available versions, reminder choices and installation receipts locally. A cached reminder cannot authorize an install.
 
 * A **gold badge** beside TeleOS means an installed item has an available update. Open it or go to **Settings → Updates**. A **blue dot** on a game means the local game has changed since you played it. New listings in a shop are separate. Refreshing a catalog cannot light the software badge.
 * Choose **Hide This Version on Home** for one offer, following the table above. Choose **Mute All Updates for This Item** to suppress its future reminders. Both choices are reversible and keep the item in Settings.
 * **Local copy** means the current version is available on disk. A repository can be private, renamed, offline or inaccessible. No account is needed to keep playing. If you're invited, install [GitHub CLI](https://cli.github.com/), complete [`gh auth login --hostname github.com`](https://cli.github.com/manual/gh_auth_login) and enable **GitHub CLI access**. TeleOS requests the token as needed. Never enter it into a repository field. Disable the setting to stop using that login.
-* Checking many repositories can reach [GitHub's request limits](https://docs.github.com/en/rest/using-the-rest-api/rate-limits-for-the-rest-api). Check again later. Muting changes reminders, so use the automatic checks switch to control scheduled requests.
+* Checking many repositories can reach [GitHub's request limits](https://docs.github.com/en/rest/using-the-rest-api/rate-limits-for-the-rest-api). Check again later. Muting changes reminders, so use the corresponding switch to control scheduled requests.
 
 ![A sample game shows separate controls for one version and all reminders](images/update-item.jpg)
 

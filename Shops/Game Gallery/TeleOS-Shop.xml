@@ -3,7 +3,7 @@
   <id>org.teleos.game-gallery</id>
   <name>TeleOS Game Gallery</name>
   <publisher>TeleOS</publisher>
-  <version>1.2.8</version>
+  <version>1.2.12</version>
   <updatePolicy>version</updatePolicy>
   <description>Free games for TeleOS, handpicked for evenings on the couch. Play solo or bring a few friends.</description>
   <theme>
@@ -35,7 +35,7 @@
     <cartridge id="games.lantern-isles">
       <repository>https://github.com/someone-in-texas/Lantern-Isles-For-TeleOS</repository>
       <identity owner="225304264" repository="1504416979"/>
-      <commit>f81678d87422cda0a9bac0e2599c0f1c1d9aba57</commit>
+      <commit>68fa813a1a5eae2ac7b287a1aaa670515972736a</commit>
       <label>Lantern Isles</label>
       <genre>Exploration &amp; puzzles</genre>
       <description>Carry a lantern across six quiet shores. Solve a puzzle by the water, visit a sleepy neighbor or row into the sunset in Scroll to Sleep.</description>
@@ -46,27 +46,30 @@
         <screenshot src="site/journal/waypost.jpg" caption="Look for the painted arrows to choose your next shore."/>
         <screenshot src="site/journal/bellwater.jpg" caption="Sail beside a whale at Bellwater."/>
         <screenshot src="site/journal/sunset.jpg" caption="Paddle with a reed as wooden numbers drift past at sunset."/>
+        <screenshot src="site/journal/starlight.jpg" caption="Drift past number 117 under a crescent moon in Scroll to Sleep."/>
       </screenshots>
     </cartridge>
     <cartridge id="teleos.comet-run">
       <repository>https://github.com/someone-in-texas/Comet-Run-for-TeleOS</repository>
       <identity owner="225304264" repository="1514345102"/>
-      <commit>91a4250f5a5adeff37ee7ddf550b48f5dfb5940d</commit>
+      <commit>bdea7440bc73122929ba80ed659dadbc21ddc281</commit>
       <label>Comet Run</label>
       <genre>Arcade racing</genre>
-      <description>Bank through gold rings and dodge the gates on 14 courses. Chase your best time or race up to three friends on one screen.</description>
+      <description>Fly through glowing rings on 14 courses. Pick a song on Flight Radio and race solo or with up to three friends on one screen.</description>
       <cover src="assets/comet-run.webp" mode="fallback"/>
       <screenshots source="repository">
-        <screenshot src="docs/images/comet-canyon.jpg" caption="Line up a golden ring in the canyon sunset."/>
+        <screenshot src="docs/images/comet-canyon.jpg" caption="Light up a gold ring with a perfect pass in Sunset Canyon."/>
         <screenshot src="docs/images/comet-city.jpg" caption="Pick a path through the neon gates."/>
         <screenshot src="docs/images/comet-crew.jpg" caption="Four pilots race above Midnight Fjord."/>
+        <screenshot src="docs/images/comet-finish.jpg" caption="Race to the checkered line in Sunset Canyon."/>
+        <screenshot src="docs/images/comet-radio.jpg" caption="Choose from 14 race songs on Flight Radio."/>
         <screenshot src="docs/images/comet-hangar.jpg" caption="Choose a finish and upgrade a ship in the Hangar."/>
       </screenshots>
     </cartridge>
     <cartridge id="games.splitstone">
       <repository>https://github.com/someone-in-texas/Splitstone-for-TeleOS</repository>
       <identity owner="225304264" repository="1504420840"/>
-      <commit>6dc1df74cd1961cbdb68a3301aa8f494bbec4e7c</commit>
+      <commit>d2163e2deb56a3f2444978f980c8e7635b27cead</commit>
       <label>Splitstone</label>
       <genre>Co-op puzzle platformer</genre>
       <description>Four little rocks have a friend to find. Raise bridges and spring across gaps together, or swap between all four on your own.</description>
@@ -76,12 +79,14 @@
         <screenshot src="site/scenes/pilot.png" caption="Steer a paper boat through the caves."/>
         <screenshot src="site/scenes/junction.png" caption="Four views of the Midnight Local."/>
         <screenshot src="site/scenes/moonball.png" caption="Keep a four-player rally going in the moonlight."/>
+        <screenshot src="site/scenes/trestle.png" caption="Jump the fruit baskets on the Night Mail in Trestle Dash."/>
+        <screenshot src="site/scenes/party.png" caption="Vote for the next game in Party Night. Three friends picked Trestle Dash."/>
       </screenshots>
     </cartridge>
     <cartridge id="games.sustain">
       <repository>https://github.com/someone-in-texas/Sustain</repository>
       <identity owner="225304264" repository="1502881953"/>
-      <commit>21419a238a4b88831342f596cedee27f9b76cce3</commit>
+      <commit>e0fec5f7b4b745103402fc034dcba54b760b76ea</commit>
       <label>Sustain</label>
       <genre>Musical adventure</genre>
       <description>Your train is late in Bellweather, Colorado. Record a tune on the station piano and follow the road past the motel as the sun sets.</description>
@@ -101,21 +106,21 @@
     </cartridge>
     <cartridge id="games.splitstone">
       <repository>https://github.com/someone-in-texas/Splitstone-for-TeleOS</repository>
-      <commit>6dc1df74cd1961cbdb68a3301aa8f494bbec4e7c</commit>
+      <commit>d2163e2deb56a3f2444978f980c8e7635b27cead</commit>
     </cartridge>
     <cartridge id="teleos.comet-run">
       <repository>https://github.com/someone-in-texas/Comet-Run-for-TeleOS</repository>
-      <commit>91a4250f5a5adeff37ee7ddf550b48f5dfb5940d</commit>
+      <commit>bdea7440bc73122929ba80ed659dadbc21ddc281</commit>
     </cartridge>
   </collection>
   <collection name="Unwind">
     <cartridge id="games.sustain">
       <repository>https://github.com/someone-in-texas/Sustain</repository>
-      <commit>21419a238a4b88831342f596cedee27f9b76cce3</commit>
+      <commit>e0fec5f7b4b745103402fc034dcba54b760b76ea</commit>
     </cartridge>
     <cartridge id="games.lantern-isles">
       <repository>https://github.com/someone-in-texas/Lantern-Isles-For-TeleOS</repository>
-      <commit>f81678d87422cda0a9bac0e2599c0f1c1d9aba57</commit>
+      <commit>68fa813a1a5eae2ac7b287a1aaa670515972736a</commit>
     </cartridge>
   </collection>
 </shop>

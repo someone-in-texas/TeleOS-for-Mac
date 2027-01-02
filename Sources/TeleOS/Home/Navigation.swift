@@ -609,6 +609,7 @@ extension Console {
                     })
             }
             return items
+        case .packageChecks: return packageCheckChoices
         case .updates: return updateChoices
         case .updateItem(let id): return packageActions(for: id)
         case .keyboardMouse: return shortcutChoices

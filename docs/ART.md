@@ -24,6 +24,12 @@ The [example shop](../Shops/Orbit%20Arcade/TeleOS-Shop.xml) is available in the 
 
 The game repository has the [artwork and sound credits](https://github.com/someone-in-texas/Comet-Run-for-TeleOS/blob/main/docs/ART.md), [landscape prompts](https://github.com/someone-in-texas/Comet-Run-for-TeleOS/blob/main/docs/landscapes.md) and [Blender source](https://github.com/someone-in-texas/Comet-Run-for-TeleOS/blob/main/scripts/comet-models.py). Both editions install the same [cover](https://github.com/someone-in-texas/Comet-Run-for-TeleOS/blob/main/cover.jpg) and runtime artwork. The offline package includes the license and notice.
 
+The [Comet Run guide](COMET-RUN.md) and README use [5.1.0 game captures](https://github.com/someone-in-texas/Comet-Run-for-TeleOS/tree/bdea7440bc73122929ba80ed659dadbc21ddc281/docs/images) for the canyon, city, four-pilot race, finish line, pilot files, Hangar, results and Flight Radio. The title, starting grid, ghost and other five worlds were captured from the same game revision at 1440 × 782 in headless Chromium using simulated controllers and a temporary pilot. Keep the [game media notice](https://github.com/someone-in-texas/Comet-Run-for-TeleOS/blob/bdea7440bc73122929ba80ed659dadbc21ddc281/NOTICE) with these images.
+
+The [Gallery](images/gallery.jpg) and [Neon Glow](images/photo-filters.jpg) views use the Mac Gallery and its image filters with a temporary album, sample dates and a test host. The four-pilot race and Midnight Fjord images come from 1920 × 1080 gameplay of that same 5.1.0 revision. The album also contains the finish, gardens, title and [Home](images/home.jpg) screenshots.
+
+The [Updates screenshot](images/updates.jpg) uses the Mac SwiftUI menu and Home badge in a hidden test window over the [Home screenshot](images/home.jpg). A simulated manual check finds an update for Sky Lab. All dates and package details are examples.
+
 ## Illustration prompts
 
 These paintings and covers were made with the built-in image generation tool. The prompts below document art direction and requested sizes. The shipped paintings are 1672 × 941. The covers are square and larger than a tile on a 4K TV.

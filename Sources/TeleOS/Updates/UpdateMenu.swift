@@ -19,6 +19,46 @@ extension InstalledPackage {
 
 @MainActor
 extension Console {
+    func offerPackageChecks() {
+        guard !testing, atHome, panel == nil, session == nil, !software.reviewing, software.receiptsValid,
+            software.checks.shouldAsk(version: Resources.version)
+        else { return }
+        // Back, dismissal and quitting all mean Not now. Only an explicit
+        // answer can grant access or suppress future invitations.
+        software.checks.deferPackages(version: Resources.version)
+        present(.packageChecks)
+        row = choices.firstIndex { $0.id == "laterChecks" } ?? 0
+    }
+
+    var packageCheckQuestion: String {
+        let access = software.useLogin ? " Your enabled GitHub CLI login applies." : ""
+        return "Would you like TeleOS to check for game and controller updates daily on Home? "
+            + "GitHub receives repository names." + access + " Nothing installs automatically."
+    }
+
+    var packageCheckChoices: [Choice] {
+        [
+            Choice("checkmark", "Yes", detail: "Turn on daily checks.", id: "enableChecks") {
+                guard case .packageChecks = self.panel else { return }
+                self.dismissPanel()
+                self.software.setAutomatic(true)
+                self.notify("Game and controller checks are on")
+            },
+            Choice("clock", "Not now", detail: "Ask again after the next TeleOS upgrade.", id: "laterChecks") {
+                self.dismissPanel()
+            },
+            Choice("xmark", "No", detail: "Keep checks off and don’t ask again.", id: "declineChecks") {
+                guard case .packageChecks = self.panel else { return }
+                self.dismissPanel()
+                self.software.setAutomatic(false)
+                self.present(.problem(
+                    "Game and controller checks",
+                    "These checks are off. We won’t ask again. To turn them on, go to Settings → Updates → Review updates → Game and controller checks."
+                ))
+            },
+        ]
+    }
+
     var updateSummary: String {
         if let work = software.checking { return work }
         if let message = software.message { return message }
@@ -40,8 +80,16 @@ extension Console {
                 if busy { self.software.stop() } else { self.software.refresh(online: true) }
             },
             Choice(
-                "calendar", "Automatic checks",
-                detail: "Check daily on Home. Shops can refresh sooner after a TeleOS upgrade.",
+                "desktopcomputer", "TeleOS checks",
+                detail: Resources.updateCheckout == nil ? "A linked checkout is required." :
+                    "Check GitHub daily on Home. Nothing installs automatically.",
+                value: software.consoleAutomatic ? "On" : "Off", id: "consoleChecks"
+            ) {
+                self.software.setConsoleAutomatic(!self.software.consoleAutomatic)
+            },
+            Choice(
+                "calendar", "Game and controller checks",
+                detail: "Check GitHub daily on Home. Nothing installs automatically.",
                 value: software.automatic ? "On" : "Off", id: "automatic"
             ) {
                 self.software.setAutomatic(!self.software.automatic)
@@ -155,7 +203,7 @@ extension Console {
                     "arrow.clockwise", busy ? "Stop Checking" : "Check Now", id: "checkNow",
                     enabled: software.receiptsValid
                 ) {
-                    if busy { self.software.stop() } else { self.software.refresh(online: true) }
+                    if busy { self.software.stop() } else { self.software.refresh(online: true, only: item.id) }
                 })
         }
         entries.append(

@@ -158,7 +158,7 @@ extension ShopStore {
         if shop.subscription == nil && !refreshing.contains(id) {
             refresh(id, manual: true)
         } else if let console, !console.suspended,
-            dueAfterUpgrade(shop, automatic: canUseNetwork && console.software.automatic)
+            dueAfterUpgrade(shop, automatic: canUseNetwork && console.software.automaticShops)
         {
             // Discover may open before Home has finished reading cached covers.
             refresh(id, manual: false)

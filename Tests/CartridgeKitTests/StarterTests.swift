@@ -45,7 +45,7 @@ struct StarterTests {
         let game = try x.game()
         let install = x.library
         #expect(game.id == "teleos.comet-run")
-        #expect(game.version == "5.0.0")
+        #expect(game.version == "5.1.0")
         #expect(game.repository?.matches(CometRelease.source) == true)
         #expect(game.manifest.deletingLastPathComponent().path == install.destination.path)
         #expect(StarterLibrary.reviewed(game, resources: x.resources))
@@ -158,7 +158,7 @@ struct StarterTests {
     @Test func checkDigestAndCanonicalRegularFiles() throws {
         let x = StarterExample()
         var plain = try Data(contentsOf: x.resources.appendingPathComponent("CometRun.tar"))
-        #expect(try CometPackage.unpack(plain).count == 105)
+        #expect(try CometPackage.unpack(plain).count == 115)
         plain[514] ^= 1
         #expect(throws: CartridgeError.self) { try CometPackage(plain, release: .bundled) }
         for (offset, change) in [(0, "../hack"), (156, "2"), (156, "1"), (345, "Elsewhere"), (124, "77777777777")] {
@@ -183,9 +183,9 @@ struct StarterTests {
         }
         let eligible = entry("5.10.0", "3.0.1")
         #expect(try choose([entry("5.9.9", "3.0.0"), entry("6.0.0", "3.1.0"), eligible]) == "5.10.0")
-        #expect(try choose([entry("4.1.0", "0.0.0")]) == nil)
+        #expect(try choose([entry("5.1.0", "0.0.0"), entry("5.0.0", "0.0.0")]) == nil)
         #expect(throws: CartridgeError.self) { try choose([eligible, eligible]) }
-        #expect(throws: CartridgeError.self) { try choose([entry("5.1.0-rc.1", "3.0.0")]) }
+        #expect(throws: CartridgeError.self) { try choose([entry("5.2.0-rc.1", "3.0.0")]) }
     }
 
     @Test func removalPreservesTheWholeGameAndDoesNotBlockReinstallation() throws {
@@ -250,9 +250,9 @@ struct StarterTests {
         let x = StarterExample()
         defer { x.remove() }
         var tar = try Data(contentsOf: x.resources.appendingPathComponent("CometRun.tar"))
-        let from = Data("<version>5.0.0</version>".utf8)
+        let from = Data("<version>5.1.0</version>".utf8)
         let range = try #require(tar.range(of: from))
-        tar.replaceSubrange(range, with: Data("<version>5.1.0</version>".utf8))
+        tar.replaceSubrange(range, with: Data("<version>5.2.0</version>".utf8))
         let bytes = tar
         let digest = ReleaseInfo.hash(bytes)
         let sha = String(repeating: "a", count: 40)
@@ -275,19 +275,19 @@ struct StarterTests {
                 #expect(url.absoluteString == "https://raw.githubusercontent.com/\(source)/\(sha)/installer.json")
                 return Data("""
                 {"format":1,"id":"teleos.comet-run","releases":[
-                {"version":"5.1.0","minimumTeleOSVersion":"0.0.0","commit":"\(sha)","bytes":\(bytes.count),"sha256":"\(digest)"},
+                {"version":"5.2.0","minimumTeleOSVersion":"0.0.0","commit":"\(sha)","bytes":\(bytes.count),"sha256":"\(digest)"},
                 {"version":"6.0.0","minimumTeleOSVersion":"3.1.0","commit":"\(sha)","bytes":\(bytes.count),"sha256":"\(digest)"}]}
                 """.utf8)
             }
         }
         let result = try await CometRelease.latest(host: "3.0.1", client: repository(1514345102)) { url, size in
-            #expect(url.absoluteString == "https://github.com/\(source)/releases/download/v5.1.0/CometRun.tar")
+            #expect(url.absoluteString == "https://github.com/\(source)/releases/download/v5.2.0/CometRun.tar")
             #expect(size == bytes.count)
             return bytes
         }
         #expect(try x.library.install(offer: result))
         let game = try Cartridge(at: x.library.destination.appendingPathComponent("cartridge.xml"))
-        #expect(game.version == "5.1.0")
+        #expect(game.version == "5.2.0")
         for client in [repository(1), repository(1514345102, visibility: "private")] {
             await #expect(throws: CartridgeError.self) {
                 try await CometRelease.latest(host: "3.0.1", client: client) { _, _ in

@@ -21,6 +21,16 @@ struct TeleOSRelease {
         .init(
             Resources.version, Resources.build, nil,
             [
+                "Choose TeleOS checks separately from game and controller checks.",
+                "Decide whether to check your games and controllers each day.",
+                "New setups include Game Gallery 1.2.12 and Comet Run 5.1.0.",
+            ],
+            detail:
+                "Open Settings → Updates → Review updates to change your choices. Checks never install software. You can manage shop checks in Settings → Shops."
+        ),
+        .init(
+            "3.0.3", "31", "Jan 1, 2027",
+            [
                 "Press Up from the first shelf to reach Wishlist and Refresh.",
                 "Automatic shop checks run sooner after a TeleOS upgrade.",
                 "Changing an installed game’s update source is a separate choice.",

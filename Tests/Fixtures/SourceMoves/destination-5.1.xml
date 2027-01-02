@@ -1,0 +1,17 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<cartridge schema="1" id="teleos.comet-run">
+  <title>Comet Run</title>
+  <version>5.1.0</version>
+  <repository>https://github.com/someone-in-texas/Comet-Run-for-TeleOS</repository>
+  <updatePolicy>version</updatePolicy>
+  <developer>TeleOS</developer>
+  <updated>2027-01-01</updated>
+  <genre>Arcade</genre>
+  <players min="1" max="4"/>
+  <description>Bank through sunlit canyons and race across moonlit ice. Chase 42 stars on 14 courses, upgrade your ship or take on up to three friends.</description>
+  <controls>Steer with a stick, D-pad, arrow keys, A/D or pointer. Press A, Space or click to boost. Pause with +, Menu or Esc. In Quick Race, press A to join.</controls>
+  <runtime type="web" root="site" entry="index.html" suspension="managed"/>
+  <portableSaves api="1" model="independent" slots="6" schema="1" validator="validators/pilot-v1.json"/>
+  <developerLog src="flight-log.html"/>
+  <icon src="cover.jpg"/>
+</cartridge>

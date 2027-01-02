@@ -25,7 +25,7 @@ extension Panel {
         case .saveData: return "Save Data"
         case .about: return "TeleOS for Mac"
         case .keyboardMouse: return "Keyboard & Mouse"
-        case .updates, .updateItem: return "Updates"
+        case .updates, .updateItem, .packageChecks: return "Updates"
         case .help: return "Controls & AirPlay"
         case .teleOSLog: return "TeleOS Developer Log"
         case .stats: return "Play Stats"

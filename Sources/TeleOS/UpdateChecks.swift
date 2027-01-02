@@ -242,7 +242,10 @@ extension ConsoleChecks {
         }
         let next = try release("1.1")
         try checkShopReminders(c, game: game, direct: list, next: next)
-        try require(!software.automatic && !software.useLogin && software.count == 0, "Access must start off")
+        try require(software.consoleAutomatic && !software.automatic && !software.automaticShops
+            && !software.useLogin && software.count == 0, "Only console checks should start on")
+        try require(c.updateChoices.prefix(4).map(\.id) == ["checkNow", "consoleChecks", "automatic", "login"],
+            "Check preferences must stay together")
         software.replace(with: list)
         try software.record(try release("1.0.0+draft"), for: item)
         try require(software.count == 0 && item.updatePolicy == .version, "Same version raised a badge")

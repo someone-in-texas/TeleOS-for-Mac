@@ -63,6 +63,7 @@ struct GameGalleryTests {
         #expect(seed.ownerID == 225_304_264 && seed.repositoryID == 1_504_715_970)
         #expect(seed.revision.branch == "main" && seed.tag == nil)
         #expect(bundled.catalog.id == "org.teleos.game-gallery" && bundled.catalog.updatePolicy == .version)
+        #expect(bundled.catalog.version == "1.2.12")
         #expect(
             bundled.catalog.entries.map(\.packageID) == [
                 "games.soccer-breaker", "games.lantern-isles", "teleos.comet-run", "games.splitstone",
@@ -70,13 +71,16 @@ struct GameGalleryTests {
             ])
         #expect(bundled.arrivals.isEmpty)
         let notice = try String(contentsOf: bundled.catalog.root.appendingPathComponent("NOTICE"), encoding: .utf8)
+        let counts = [
+            "games.soccer-breaker": 7, "games.lantern-isles": 6, "teleos.comet-run": 6,
+            "games.splitstone": 6, "games.sustain": 4,
+        ]
         for entry in bundled.catalog.entries {
             #expect(entry.access == nil && entry.release == nil && entry.package == nil)
             #expect(entry.identity != nil && entry.previews.isEmpty)
             #expect(entry.genre != nil && entry.summary != nil)
             #expect(entry.presentation.cover?.mode == .fallback && entry.presentation.artwork != nil)
-            let counts = ["games.soccer-breaker": 7, "games.lantern-isles": 5]
-            #expect(entry.captions.count == counts[entry.packageID ?? "", default: 4])
+            #expect(entry.captions.count == counts[entry.packageID ?? ""])
             if entry.packageID == "games.sustain" {
                 #expect(entry.pictures.count == 4 && entry.presentation.screenshots?.source == .shop)
             } else {
@@ -102,7 +106,8 @@ struct GameGalleryTests {
 
     @Test func eachExactHistoricalSnapshotRecoversWithOriginalEvidenceAndVisits() throws {
         let snapshots = try GameGallery.archive(in: shops)
-        #expect(snapshots.count == 13)
+        #expect(snapshots.count == 19)
+        #expect(snapshots.filter { $0.sourceMoves != nil }.count == 6)
         for entry in snapshots {
             let catalog = try GameGallery.previous(entry, in: shops)
             let old = try ShopSubscription(catalog, reviewed: revision(entry.commit))
@@ -111,6 +116,11 @@ struct GameGalleryTests {
                     with: JSONEncoder().encode(old.record)) as? [String: Any])
             object["visited"] = catalog.entries.dropFirst().map(\.id)
             var history = try #require(object["history"] as? [String: [String: Any]])
+            // Confirm the real move-aware registration as well as the older cache format.
+            let exact = try #require(try GameGallery.restore(old.record, in: shops))
+            #expect(exact.catalog.moves?.bytes == entry.sourceMoves.map { Data($0.utf8) })
+            #expect(exact.record.hasSourceHistory == (entry.sourceMoves != nil))
+            object["sourceHistory"] = nil
             // Older hosts did not record identity constraints separately.
             for key in history.keys { history[key]?["identity"] = nil }
             object["history"] = history

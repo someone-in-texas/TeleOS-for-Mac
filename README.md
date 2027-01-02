@@ -2,7 +2,7 @@
 
 [Official website · teleos.games](https://teleos.games/)
 
-Turn a Mac into a living-room console. Pick a game, play solo or with friends, and press Home to suspend and resume. Comet Run and two controller profiles are included. Open [Discover](#browse-shops) to browse free games in the [TeleOS Game Gallery](https://teleos.games/game-gallery/). See [what’s new in TeleOS 3.0.3](docs/releases/v3.0.3.md).
+Turn a Mac into a living-room console. Pick a game, play solo or with friends, and press Home to suspend and resume. Comet Run and two controller profiles are included. Open [Discover](#browse-shops) to browse free games in the [TeleOS Game Gallery](https://teleos.games/game-gallery/). See [what’s new in TeleOS 3.0.4](docs/releases/v3.0.4.md).
 
 On Windows or Linux? Try the [TeleOS Universal development preview](https://github.com/someone-in-texas/TeleOS-Universal).
 
@@ -12,11 +12,11 @@ On Windows or Linux? Try the [TeleOS Universal development preview](https://gith
 
 **[Pass the controller](https://teleos.games/overview/)** · 2:55 · See TeleOS on Mac and the Universal development preview for Windows and Linux.
 
-[Download in 1080p](https://github.com/someone-in-texas/TeleOS-for-Mac/releases/download/v3.0.1/TeleOS-3.0.1-Overview.mp4) · [Transcript](docs/overview/Transcript.md) · [English captions](docs/overview/TeleOS.en.vtt)
+[Download in 1080p](https://teleos.games/media/overview.mp4) · [Transcript](docs/overview/Transcript.md) · [English captions](docs/overview/TeleOS.en.vtt)
 
 **[Follow the compass](https://teleos.games/overview/release/)** · 1:21 · Move a pilot between computers and back up the Gallery.
 
-[Download the trailer](https://github.com/someone-in-texas/TeleOS-for-Mac/releases/download/v3.0.1/TeleOS-3.0.1-Trailer.mp4) · [Transcript](docs/overview/Trailer.md) · [English captions](docs/overview/Trailer.en.vtt)
+[Download the trailer](https://teleos.games/media/launch.mp4) · [Transcript](docs/overview/Trailer.md) · [English captions](docs/overview/Trailer.en.vtt)
 
 ## How to install
 
@@ -91,17 +91,19 @@ The [optional tool check](docs/agent-game-instructions.md#get-the-mac-ready-toge
 
 ## Updates
 
-Open **Settings → Updates → Review updates → Check Now**. You can opt into daily checks and, separately, use your GitHub CLI login to check private repositories. A gold Home badge appears when an update is available. Choose one item to hide that version, mute future reminders or review the update. Muted items stay in Settings.
+Open **Settings → Updates → Review updates**. On an official linked installation, **TeleOS checks** are on by default. Turn it off here if you prefer. **Game and controller checks** are off by default. When asked, choose **Yes** to check daily, **Not now** to wait for the next TeleOS upgrade or **No** to stop future prompts. Each check looks for updates on GitHub. Installing one always requires a separate decision.
+
+Choose **Check Now** to check all eligible sources once. GitHub CLI access for private repositories is optional. A gold Home badge appears when an update is available. Choose one item to hide that version, mute future reminders or review the update. Muted items stay in Settings.
 
 Open a game or controller in Updates to see what triggers an alert. Authors can choose [newer versions, published GitHub releases or every commit](docs/UPDATES.md#package-update-policies). With version alerts, a README edit stays quiet. The installation review shows any change to future alerts.
 
 Console maintainers can end a commit message with [`TeleOS-Update: quiet`](docs/UPDATES.md) on its own line after a blank line. This skips a new reminder for that commit, regardless of which files changed. Earlier offers stay available.
 
-Close any suspended game first. For [games from trusted shops](#install-with-a-controller), choose **Update** in Discover with your controller. For updates in **Settings**, use a mouse or keyboard in a normal window and review the exact GitHub address and commit. A TeleOS update asks again before building native code and restarting. The built-in game and controllers update with TeleOS. Independent projects follow their own GitHub origins, including forks. A shared folder can supply an optional `<repository>` URL. You can keep playing offline if a repository is unavailable.
+Close any suspended game first. For [games from trusted shops](#install-with-a-controller), choose **Update** in Discover with your controller. For updates in **Settings**, use a mouse or keyboard in a normal window and review the exact GitHub address and commit. A TeleOS update asks again before building native code and restarting. The bundled controller profiles update with TeleOS. Independent projects follow their own GitHub origins, including forks. A shared folder can supply an optional `<repository>` URL. You can keep playing offline if a repository is unavailable.
 
-![Settings shows an available update for an example game](docs/images/updates.jpg)
+![TeleOS checks on, game and controller checks off, with a sample game update after a manual check](docs/images/updates.jpg)
 
-Setup puts the latest compatible [Comet Run](https://github.com/someone-in-texas/Comet-Run-for-TeleOS) in `MyCartridges`. It includes an offline copy and checks the game’s public GitHub repository once. Later game updates are independent of TeleOS. To uninstall, close the game and choose **Game Details → Remove from Library**. Your pilots stay in Save Data. You can reinstall from **Discover → Game Gallery**.
+On first setup, TeleOS checks [Comet Run](https://github.com/someone-in-texas/Comet-Run-for-TeleOS) for a newer compatible release. If the check fails or you’re offline, it installs [5.1.0](https://github.com/someone-in-texas/Comet-Run-for-TeleOS/tree/bdea7440bc73122929ba80ed659dadbc21ddc281) in `MyCartridges`. Updating TeleOS leaves an existing game in place. Check for later game versions in Discover or Updates. To uninstall, close the game and choose **Game Details → Remove from Library**. Your pilots stay in Save Data. You can reinstall from **Discover → Game Gallery**.
 
 For manual updates, quit TeleOS and run the following commands in the original checkout after reviewing your origin and confirming you have no local edits. See [source checks and recovery](docs/UPDATES.md) before resolving local changes.
 
@@ -181,7 +183,7 @@ Select a title to **Play**, **Go To** its Home cover, read its **Developer Log**
 
 Press **Capture** on a controller or **⇧⌘S** while playing or browsing TeleOS. Each press saves the foreground game or TeleOS screen. TeleOS pauses capture in Discover and during software reviews. Home, All Games, Settings, Gallery and the developer log reader all record **TeleOS** and the screen name, even with a game selected or suspended. During play, screenshots identify the running game's ID, title and version when supplied. A confirmation appears after the file is saved.
 
-![Gallery with a Comet Run flight and TeleOS menu screenshots](docs/images/gallery.jpg)
+![Five Comet Run screenshots and the TeleOS Home screen in Gallery](docs/images/gallery.jpg)
 
 Choose **Gallery** on Home. Use the arrows, stick, mouse wheel or trackpad to move. Change pages with L and R, Page Up and Page Down or `[` and `]`. X or I cycles through newest, oldest, game, time of day, last saved and filter. Click a photo or press A or Return to view it. A short shutter chime plays when a screenshot saves successfully. **Settings → Sound → Menu sounds** controls the chime.
 
@@ -189,7 +191,7 @@ Choose **Gallery** on Home. Use the arrows, stick, mouse wheel or trackpad to mo
 * Choose **Filters** to preview Sepia, B&W, Wireframe, Neon Glow, Pixel, Twilight, Halftone or Instant. Switch between the source and preview with **Before / After** (X or I).
 * Choose **Save a Copy** to write a new full-resolution PNG. B or Escape exits the preview without saving. The original stays untouched. You can apply another filter to a copy.
 
-![Filter previews and the Save a Copy action](docs/images/photo-filters.jpg)
+![Neon Glow on a four-pilot Comet Run race with Save a Copy selected](docs/images/photo-filters.jpg)
 
 Local builds use `MyPhotos/` in the checkout. Portable builds use `~/Games/TeleOS/MyPhotos/`. Use the folder button in windowed Gallery to open it. Each PNG carries the capture time, time-zone offset, source, version, dimensions and TeleOS version. Copies retain that information and add the filter, save time and links to the source and original IDs. To back up or move photos, copy the PNGs. Refresh Gallery with ⌘R after changing files in Finder.
 
@@ -251,7 +253,9 @@ In full screen, **Add Game** lets you browse **Discover**. You can [install and 
 
 ## Games and logs
 
-**[Comet Run](docs/COMET-RUN.md)** opens with the Starfall Circuit. Bank through a gold ring in First Light or take the headlights out on Moonwake’s fractured ice. Version 5 lights the track with passing reflections in seven worlds and keeps your checkpoints, upgrades and best ghosts. Name one of six pilots and collect up to 42 stars across 14 courses. Endless and Daily Run use the same pilot files. For a quick race, choose **Fly now** or **Start together** with up to four players. The [game entry](https://github.com/someone-in-texas/Comet-Run-for-TeleOS/blob/main/site/index.html) also runs directly in a browser.
+**[Comet Run](docs/COMET-RUN.md)** opens with the Starfall Circuit. Bank through a gold ring in First Light or take the headlights out on Moonwake’s fractured ice. In 5.1, rings flash blue as you pass through them. Pick a soundtrack on Flight Radio and race to the checkered line. Name one of six pilots and collect up to 42 stars across 14 courses. Endless and Daily Run use the same pilot files. For a quick race, choose **Fly now** or **Start together** with up to four players. The [game entry](https://github.com/someone-in-texas/Comet-Run-for-TeleOS/blob/main/site/index.html) also runs directly in a browser.
+
+![A pilot flies through a gold ring in the sunset and earns a perfect pass](docs/images/comet-canyon.jpg)
 
 ### Local game repositories
 
@@ -293,7 +297,7 @@ Marking a game preserves its saves, play time and position on Home. See [Update 
 
 Choose the **Discover** compass on Home or press **⌘B**, even during a game. TeleOS keeps the game suspended while you browse. You can also select **Add Game** on a controller to go straight to Discover.
 
-The [TeleOS Game Gallery](https://github.com/someone-in-texas/TeleOS-Game-Gallery) is the **Official** shop. It features only free games from the TeleOS team and accepts no outside submissions. Browse the [full lineup](https://teleos.games/game-gallery/) without a purchase, account or age check. Comet Run comes installed. The included covers and Sustain’s four screenshots are available offline from the first visit.
+The [TeleOS Game Gallery](https://github.com/someone-in-texas/TeleOS-Game-Gallery) is the **Official** shop. It features only free games from the TeleOS team and accepts no outside submissions. Browse the [full lineup](https://teleos.games/game-gallery/) without a purchase, account or age check. The included [Gallery 1.2.12](https://github.com/someone-in-texas/TeleOS-Game-Gallery/tree/1b7994e8e41a737829f1e857ecdd30cd6f380696) lists Comet Run and four more games. The covers and Sustain’s four screenshots are available offline from the first visit.
 
 ![Discover with the official TeleOS Game Gallery selected and notifications on](docs/images/shop-selector.jpg)
 
@@ -317,7 +321,7 @@ You can still view an installed game. Select **Play** or **Resume** to open your
 
 Use a keyboard or mouse in a normal window to manage sources or review downloads from shops you haven’t trusted. Close any suspended game first and wait for screenshots to finish saving. Check the exact repository, version, commit and access in the review. Local listings install a separate copy. Removing a subscription leaves installed games, profiles, saves and authoring folders alone.
 
-Check the catalog version beside the refresh status. **⌘R** checks the selected shop. With automatic checks enabled, TeleOS checks saved shops sooner after an upgrade, then resumes its daily checks on Home. Open a listing for its screenshots. The last verified catalog and cached previews remain available offline. See [updates and privacy](docs/UPDATES.md).
+Check the catalog version beside the refresh status. **⌘R** checks the selected shop. With **Settings → Shops → Automatic shop checks** enabled, TeleOS checks saved shops sooner after an upgrade, then resumes its daily checks on Home. Open a listing for its screenshots. The last verified catalog and cached previews remain available offline. See [updates and privacy](docs/UPDATES.md).
 
 ### Install with a controller
 

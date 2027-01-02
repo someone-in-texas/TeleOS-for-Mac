@@ -91,21 +91,32 @@ public struct StarterLibrary: Sendable {
         return hashes
     }
 
+    private static func fingerprint(_ files: [String: String]) -> String {
+        let list = files.keys.sorted().map { $0 + "\t" + files[$0]! + "\n" }.joined()
+        return ReleaseInfo.hash(Data(list.utf8))
+    }
+
     static func original(_ folder: URL) -> Bool {
         guard let files = try? contents(of: folder) else { return false }
-        let list = files.keys.sorted().map { $0 + "\t" + files[$0]! + "\n" }.joined()
         return [
             "2a0f7599db40e3fcdee7a4464b41895165a6c3c9e30133fbd557578c7842c737", // 4.1.0
             "92cca789d0b7f1aed8858c24d6b5157482ed168594f0f9b7e3729208fb769d7f", // 4.0.1
-        ].contains(ReleaseInfo.hash(Data(list.utf8)))
+        ].contains(fingerprint(files))
     }
 
     public static func reviewed(_ game: Cartridge, resources: URL) -> Bool {
         let root = game.manifest.deletingLastPathComponent()
-        guard game.id == CometRelease.id, game.version == CometRelease.bundled.version,
+        guard game.id == CometRelease.id, game.version == CometRelease.bundled.version || game.version == "5.0.0",
             root.deletingLastPathComponent().lastPathComponent == "MyCartridges",
-            let files = try? contents(of: root, packageOnly: true),
-            let starter = try? CometPackage(resources: resources)
+            let files = try? contents(of: root, packageOnly: true)
+        else { return false }
+        // A console update leaves the installed starter alone. Preserve its save
+        // origin only for the complete, previously reviewed 5.0.0 file set.
+        if game.version == "5.0.0" {
+            return files.count == 105
+                && fingerprint(files) == "54b1c88b71d17e4eb1e140253de19d35dc33687d809b256e6eea8e94cf155f42"
+        }
+        guard let starter = try? CometPackage(resources: resources)
         else { return false }
         return files == starter.files.mapValues(ReleaseInfo.hash)
     }

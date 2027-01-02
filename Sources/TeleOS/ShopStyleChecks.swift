@@ -37,11 +37,17 @@ extension ConsoleChecks {
             scheduled(1).isEmpty && scheduled(86399).isEmpty && scheduled(86400) == [prior.id]
                 && scheduled(86400, automatic: false).isEmpty, "Upgrade check broke the daily schedule")
         let reopened = ShopStore(personal: c.personal, defaults: c.defaults, testing: true)
+        let parts = Resources.version.split(separator: ".")
+        guard let patch = parts.last.flatMap({ Int($0) }), patch < Int.max else {
+            throw CartridgeError("Expected a numeric product version")
+        }
+        let next = (parts.dropLast().map(String.init) + [String(patch + 1)]).joined(separator: ".")
         try require(
-            !reopened.dueAfterUpgrade(prior, automatic: true, version: "3.0.3")
-                && !reopened.dueAfterUpgrade(prior, automatic: true, version: "3.0.2")
-                && reopened.dueAfterUpgrade(prior, automatic: true, version: "3.0.4")
-                && store.automaticChecks(target: prior, now: Date()).isEmpty, "Repeated or offline check")
+            !reopened.dueAfterUpgrade(prior, automatic: true)
+                && !reopened.dueAfterUpgrade(prior, automatic: true, version: "3.0.2"),
+            "Repeated an upgrade check after reopening")
+        try require(reopened.dueAfterUpgrade(prior, automatic: true, version: next), "Missed the next upgrade")
+        try require(store.automaticChecks(target: prior, now: Date()).isEmpty, "Started an offline check")
         store.forgetCheck(prior.id)
         try require(scheduled(1) == [prior.id], "Removed shop kept its check history")
         store.browse(gallery.id)

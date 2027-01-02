@@ -148,13 +148,18 @@ extension Console {
                     self.openShops()
                     self.shops.returnToSettings = true
                     self.shops.perform(.manage, pad: self.usingPad)
-                }
+                },
+                Choice(
+                    "calendar", "Automatic shop checks",
+                    detail: "Refresh eligible shops daily or after a TeleOS upgrade.",
+                    value: software.automaticShops ? "On" : "Off", id: "shopChecks"
+                ) { self.software.setAutomaticShops(!self.software.automaticShops) }
             ]
         case .updates:
             return [
                 Choice(
                     "arrow.down.circle", "Review updates",
-                    detail: "Check sources, manage reminders and review available versions.",
+                    detail: "Manage automatic checks and review available versions.",
                     value: software.count > 0 ? software.badge : nil, id: "updates"
                 ) { self.present(.updates) }
             ]

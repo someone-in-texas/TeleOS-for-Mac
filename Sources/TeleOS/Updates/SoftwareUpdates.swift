@@ -182,15 +182,27 @@ final class SoftwareUpdates {
     var message: String? { receiptsValid ? checkMessage : Self.receiptIssue }
     private var scan: Task<Void, Never>?
     private var serial = 0
+    private var reschedule = false
+    private var scheduled: CheckScope = []
+    private var unavailableHere: CheckScope = []
     var installing: String? { didSet { changed() } }
     var reviewing = false { didSet { changed() } }
     #if DEBUG
     var fixture: GitHubRelease?
     #endif
 
-    var automatic: Bool { defaults.bool(forKey: "checkGitHub") }
+    var checks: AutomaticChecks { AutomaticChecks(defaults: defaults) }
+    var automatic: Bool { checks.packages }
+    var consoleAutomatic: Bool { checks.console }
+    var automaticShops: Bool { checks.shops }
     var useLogin: Bool { defaults.bool(forKey: "useGitHubCLI") }
-    var lastCheck: Date? { defaults.object(forKey: library.key("githubLastChecked")) as? Date }
+    private func last(_ key: String) -> Date? {
+        defaults.object(forKey: library.key(key)) as? Date
+            ?? defaults.object(forKey: library.key("githubLastChecked")) as? Date
+    }
+    private var lastConsole: Date? { last("githubConsoleChecked") }
+    private var lastPackages: Date? { last("githubPackagesChecked") }
+    var lastCheck: Date? { [lastConsole, lastPackages].compactMap { $0 }.max() }
     var count: Int {
         packages.filter { item in
             guard let notice = notice(for: item) else { return false }
@@ -218,10 +230,28 @@ final class SoftwareUpdates {
     }
 
     func setAutomatic(_ enabled: Bool) {
-        defaults.set(enabled, forKey: "checkGitHub")
+        checks.setPackages(enabled)
+        preferenceChanged(.packages, enabled: enabled)
+    }
+
+    func setConsoleAutomatic(_ enabled: Bool) {
+        checks.setConsole(enabled)
+        preferenceChanged(.console, enabled: enabled)
+    }
+
+    private func preferenceChanged(_ scope: CheckScope, enabled: Bool) {
+        unavailableHere.remove(scope)
+        if !enabled && scheduled.contains(scope) { stop() }
+        // An answer may arrive while the initial console check is in flight.
+        // Re-evaluate both clocks when that check finishes.
+        if scan == nil { startup() } else if enabled { reschedule = true }
+        changed()
+    }
+
+    func setAutomaticShops(_ enabled: Bool) {
+        checks.setShops(enabled)
         console?.shops.lastWarm = nil
         if enabled { console?.shops.warm() } else { console?.shops.stopNetwork() }
-        if enabled { refresh(online: true) } else { stop() }
         changed()
     }
 
@@ -282,13 +312,19 @@ final class SoftwareUpdates {
 
     func startup() {
         guard let console, !console.testing, console.atHome, scan == nil else { return }
-        let due = automatic && (lastCheck.map { Date().timeIntervalSince($0) >= 86400 } ?? true)
-        if due || (!pending.isEmpty && packages.isEmpty) { refresh(online: due) }
+        var due = checks.due(now: Date(), lastConsole: lastConsole, lastPackages: lastPackages)
+        if ProcessInfo.processInfo.environment["TELEOS_OFFLINE"] == "1" { due = [] }
+        due.subtract(unavailableHere)
+        if Resources.updateCheckout == nil { due.remove(.console) }
+        if !due.isEmpty { refresh(online: true, background: due) }
+        else if !pending.isEmpty && packages.isEmpty { refresh(online: false) }
     }
 
     func stop() {
         serial += 1
         scan?.cancel()
+        scheduled = []
+        reschedule = false
         scan = nil
         checking = nil
         changed()
@@ -296,7 +332,7 @@ final class SoftwareUpdates {
 
     /// Always refresh the local inventory before a network check. Switching
     /// a library or changing a clone cannot reuse another source's reminder.
-    func refresh(online: Bool) {
+    func refresh(online: Bool, background: CheckScope = [], only: String? = nil) {
         guard let c = console, let saved = library.receipts, !reviewing, installing == nil, checking == nil else {
             return
         }
@@ -308,6 +344,7 @@ final class SoftwareUpdates {
             #endif
         }
         stop()
+        scheduled = background
         let ticket = serial
         let games = c.games
         let catalog = c.hub.catalog
@@ -334,14 +371,32 @@ final class SoftwareUpdates {
                 if self.serial == ticket {
                     self.scan = nil
                     self.checking = nil
+                    self.scheduled = []
                     self.changed()
+                    if self.reschedule {
+                        self.reschedule = false
+                        self.startup()
+                    }
                 }
             }
-            guard online, !list.packages.isEmpty else { return }
+            guard online, self.console?.atHome == true else { return }
+            let items = list.packages.filter { item in
+                if background.isEmpty { return only == nil || item.id == only }
+                return background.includes(item.kind)
+                    && (item.kind != .system || self.checks.allowsConsole(source: item.source, branch: item.branch))
+            }
             do {
-                let client = try await Task.detached(priority: .utility) { try GitHubClient(useGitHubCLI: login) }
-                    .value
-                for item in list.packages {
+                var client: GitHubClient?
+                var authenticated = false
+                for item in items {
+                    guard self.serial == ticket, self.console?.atHome == true else { return }
+                    let useCLI = login && (background.isEmpty || item.kind != .system || self.checks.consoleChosen)
+                    if client == nil || useCLI != authenticated {
+                        client = try await Task.detached(priority: .utility) { try GitHubClient(useGitHubCLI: useCLI) }
+                            .value
+                        authenticated = useCLI
+                    }
+                    guard let client, self.serial == ticket else { return }
                     if item.pin != nil {
                         await self.console?.shops.firstLoad?.value
                         guard self.console?.shops.loading == false else { continue }
@@ -376,7 +431,16 @@ final class SoftwareUpdates {
                 guard self.serial == ticket else { return }
                 self.checkMessage = error.localizedDescription
             }
-            self.defaults.set(Date(), forKey: self.library.key("githubLastChecked"))
+            guard self.serial == ticket else { return }
+            let now = Date()
+            // A portable copy, a fork or an empty library did not make a
+            // request. Skip another scan until the inventory changes.
+            if items.contains(where: { $0.kind == .system }) {
+                self.defaults.set(now, forKey: self.library.key("githubConsoleChecked"))
+            } else if background.contains(.console) { self.unavailableHere.insert(.console) }
+            if only == nil && items.contains(where: { $0.kind != .system }) {
+                self.defaults.set(now, forKey: self.library.key("githubPackagesChecked"))
+            } else if background.contains(.packages) { self.unavailableHere.insert(.packages) }
         }
     }
 
@@ -384,6 +448,7 @@ final class SoftwareUpdates {
         guard receiptsValid else { return }
         let previous = packages
         packages = list.packages
+        if packages != previous { unavailableHere = [] }
         issues = list.issues
         let same = Set(packages.filter { previous.contains($0) }.map(\.id))
         checked.formIntersection(same)
